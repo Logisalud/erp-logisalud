@@ -2,7 +2,7 @@
 // adaptadores (demo y Supabase); no tienen lógica.
 
 import type {
-  CambioEntrada, Checklist, DatosOrganoleptica, DestinatarioAlerta, Decision, EstadoActa, EstadoLineaSolicitud, EstadoRegistroCompras,
+  CambioEntrada, Checklist, DatosOrganoleptica, DestinatarioAlerta, Decision, DestinoSugerido, EstadoActa, EstadoLineaSolicitud, EstadoRegistroCompras,
   EstadoSolicitud, PasoSolicitud, RolFirma, TipoAlerta, TipoDocumentoExpediente, TipoIngreso, VerificacionLinea,
 } from './entradas'
 import type { Estado } from './tipos'
@@ -238,6 +238,18 @@ export interface OrganolepticaVista {
   regimenMuestreo?: RegimenMuestreo
   tablaMuestreo?: string
   referencia?: string
+  /** 0071: la OC de la solicitud (va en su propio campo del acta, no en «N.° de guía/DAM»). */
+  ocCodigo?: string
+  /** 0071: la guía del proveedor que trae la solicitud (o el ingreso). */
+  guiaProveedor?: string
+  /** 0071: N.° de guía/DAM escrito en el acta (si la solicitud no lo traía; p. ej. la DAM de una importación). */
+  guiaDam?: string
+  /** 0071: el proveedor de la OC (o la contraparte de la solicitud: quien devuelve, en una devolución). */
+  proveedor?: string
+  /** 0071: el destino que decidió Dirección Técnica al firmar (Sandra propone `datos.destinoSugerido`). */
+  destinoFinal?: DestinoSugerido
+  /** 0071: datos de la ficha que faltan y bloquean aprobar (según el parámetro `ficha_campos_obligatorios`). */
+  faltanFicha?: string[]
   /** El producto es de un cliente de almacenamiento: lo libera el DT del cliente (LS-POE.04.05), no Dirección Técnica de Logissa. */
   esDeCliente?: boolean
   /** Unidades de este lote que siguen esperando decisión. */
@@ -467,6 +479,8 @@ export interface DatosOrganolepticaGuardar {
   observacion?: string
   destinoSugerido?: 'APROBADO' | 'DEVOLUCION' | 'BAJA' | null
   conclusion?: 'CONFORME' | 'NO_CONFORME' | null
+  /** 0071: N.° de guía/DAM escrito en el acta cuando la solicitud no lo trae (vacío = quitarlo). */
+  guiaDam?: string
 }
 
 export interface FirmaEntrada {

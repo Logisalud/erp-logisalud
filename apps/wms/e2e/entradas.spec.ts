@@ -330,7 +330,7 @@ test.describe('calidad', () => {
   test('la cola de Dirección Técnica lista lo pendiente', async ({ page }, info) => {
     await entrarComo(page, 'direccion_tecnica')
     await page.goto('/wms/calidad')
-    await expect(page.getByTestId('cola-dt')).toContainText('Pendientes de Dirección Técnica')
+    await expect(page.getByTestId('cola-dt')).toContainText('Listas para firma de DT')
     await expect(page.getByTestId('fila-organoleptica').first()).toBeVisible()
     await sinDesborde(page)
     await capturar(page, info, 'calidad-cola', { completa: true })

@@ -20,6 +20,8 @@ export interface Panorama {
   productos: ProductoConReg[]
   lotes: Lote[]
   saldos: Saldo[]
+  /** 0071: datos de la ficha que bloquean aprobar un lote (parámetro `ficha_campos_obligatorios`; sin dato = registro sanitario y su vencimiento). */
+  camposFichaObligatorios?: import('./regulatorio').CampoFicha[]
 }
 
 export interface FilaStock {

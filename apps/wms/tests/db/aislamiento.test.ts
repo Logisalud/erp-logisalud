@@ -357,6 +357,8 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     // Recepción con stock (0070): Cuarentena prevista y alerta de 24 horas en Recepción; `_stock_recepcion_linea`, `_revertir_stock_linea`,
     // `_mover_recepcion_a_cuarentena`, `_devolver_a_recepcion`, `_emitir_acta_recepcion`, `_acta_recepcion_en_curso` y `_lote_de_relleno` son internas
     'elegir_cuarentena_prevista', 'revisar_stock_en_recepcion',
+    // 0071: nombre del producto (excepción PIL-8), firma del acta organoléptica con destino y campos de la ficha que bloquean aprobar; `_campos_ficha_obligatorios` es interna
+    'renombrar_producto', 'firmar_acta_organoleptica', 'cambiar_campos_ficha_obligatorios',
   ]
 
   it('solo la API conocida tiene EXECUTE para authenticated; los ayudantes internos no', async () => {

@@ -50,9 +50,45 @@ export function autorizarEdicionRegulatoria(roles: readonly Rol[]): string | nul
   return puedeEditarRegulatorio(roles) ? null : 'Solo Dirección Técnica (Katia o Sandra) y el Administrador editan los datos regulatorios.'
 }
 
-/** Todo cambio regulatorio lleva su motivo. Devuelve el mensaje de error o null. */
-export function validarMotivoRegulatorio(motivo: string | undefined): string | null {
-  return motivo?.trim() ? null : 'Cuéntanos por qué cambia: el motivo es obligatorio.'
+/**
+ * 0071 (Gerencia, 27-nov-2026): completar un dato VACÍO no pide motivo; corregir uno que YA tenía valor pide un motivo corto. Sin `actual`/`datos` (llamada antigua)
+ * se comporta como antes: el motivo es obligatorio. Devuelve el mensaje de error o null.
+ */
+export const MENSAJE_MOTIVO_CORREGIR = 'Para corregir un dato que ya tenía valor escribe un motivo corto.'
+export function validarMotivoRegulatorio(motivo: string | undefined, actual?: object | undefined, datos?: DatosRegulatorios): string | null {
+  if (motivo?.trim()) return null
+  if (datos === undefined) return 'Cuéntanos por qué cambia: el motivo es obligatorio.'
+  return corrigeDatoExistente(actual, datos) ? MENSAJE_MOTIVO_CORREGIR : null
+}
+
+/** ¿La edición cambia algún dato que ya tenía valor? (lo que pide motivo). `sinMaterialEnvase` siempre tiene valor (sí/no). */
+export function corrigeDatoExistente(actualObj: object | undefined, datos: DatosRegulatorios): boolean {
+  const actual = actualObj as Record<string, unknown> | undefined
+  for (const [k, crudo] of Object.entries(datos)) {
+    if (crudo === undefined) continue
+    const despues = String(crudo).trim()
+    if (k === 'sinMaterialEnvase') { if (esSi(despues) !== (actual?.sinMaterialEnvase === true)) return true; continue }
+    const antes = actual?.[k] == null ? '' : String(actual[k]).trim()
+    if (antes && antes !== despues) return true
+  }
+  return false
+}
+
+/** Un cambio de nombre del producto (0071, excepción PIL-8): queda en `wms.producto_nombre_cambios`. */
+export interface CambioNombreProducto { id: string; productoId: string; anterior: string; nuevo: string; usuario: string; ts: string; motivo: string }
+
+/** Solo Katia (direccion_tecnica) y Sandra (asistente_dt) cambian el nombre; pide nombre y motivo (la base exige lo mismo). */
+export const puedeRenombrarProducto = (roles: readonly Rol[]) => roles.includes('direccion_tecnica') || roles.includes('asistente_dt')
+export function validarNombreProducto(nombre: string | undefined, motivo: string | undefined, roles: readonly Rol[]):
+  { ok: true; nombre: string } | { ok: false; mensaje: string; errores?: Record<string, string> } {
+  if (!puedeRenombrarProducto(roles)) return { ok: false, mensaje: 'Solo Dirección Técnica (Katia) o su asistente (Sandra) cambian el nombre de un producto.' }
+  const n = (nombre ?? '').replace(/\s+/g, ' ').trim()
+  const errores: Record<string, string> = {}
+  if (!n) errores.nombre = 'Escribe el nombre nuevo del producto.'
+  else if (n.length > 200) errores.nombre = 'El nombre tiene más de 200 caracteres.'
+  if (!motivo?.trim()) errores.motivo = 'Escribe el motivo del cambio de nombre.'
+  if (Object.keys(errores).length) return { ok: false, mensaje: Object.values(errores)[0], errores }
+  return { ok: true, nombre: n }
 }
 
 /** Los datos regulatorios que se envían a editar (texto tal como lo escribe la persona; vacío = quitar el dato). */

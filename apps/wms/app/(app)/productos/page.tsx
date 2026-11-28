@@ -21,7 +21,7 @@ export default async function PaginaProductos({
 }: { searchParams: { q?: string; rs?: string; creado?: string } }) {
   const ctx = await exigirContexto()
   const [p, piloto] = await Promise.all([repositorio().panorama(), modoPilotoActivo()])
-  const porCompletar = sinGemelosBonificacion(p.productos).filter((x) => !productoCompleto(x.reg)).length
+  const porCompletar = sinGemelosBonificacion(p.productos).filter((x) => !productoCompleto(x.reg, p.camposFichaObligatorios)).length
   const q = (searchParams.q ?? '').trim()
   const rs = RS.find((v) => v === searchParams.rs)
 
@@ -87,7 +87,7 @@ export default async function PaginaProductos({
                 {filas.map(({ prod, sit }) => (
                   <tr key={prod.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3">
-                      <Link href={`/productos/${prod.id}`} className="font-medium text-gray-900 hover:underline">{prod.descripcion}</Link>{!productoCompleto(prod.reg) && <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900" data-testid="chip-pendiente-dt" title={`Falta: ${datosFaltantes(prod.reg).join(', ')}`}><ClipboardList className="h-3 w-3" aria-hidden />Pendiente de Dirección Técnica</span>}
+                      <Link href={`/productos/${prod.id}`} className="font-medium text-gray-900 hover:underline">{prod.descripcion}</Link>{!productoCompleto(prod.reg, p.camposFichaObligatorios) && <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900" data-testid="chip-pendiente-dt" title={`Falta: ${datosFaltantes(prod.reg, p.camposFichaObligatorios).join(', ')}`}><ClipboardList className="h-3 w-3" aria-hidden />Pendiente de Dirección Técnica</span>}
                       <p className="text-xs text-gray-600">{prod.codigo}{prod.presentacion ? ` · ${prod.presentacion}` : ''}</p>
                     </td>
                     <td className="tabular px-4 py-3 text-gray-800">{prod.reg?.registroSanitario ?? '—'}</td>
@@ -110,7 +110,7 @@ export default async function PaginaProductos({
                   <p className="tabular mt-2 text-sm text-gray-800">RS {prod.reg?.registroSanitario ?? '—'} · vence {formatoFecha(prod.reg?.rsVence)}</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {prod.reg && <ChipRS situacion={sit} />}
-                    {!productoCompleto(prod.reg) && <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900" data-testid="chip-pendiente-dt" title={`Falta: ${datosFaltantes(prod.reg).join(', ')}`}><ClipboardList className="h-3 w-3" aria-hidden />Pendiente de Dirección Técnica</span>}
+                    {!productoCompleto(prod.reg, p.camposFichaObligatorios) && <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900" data-testid="chip-pendiente-dt" title={`Falta: ${datosFaltantes(prod.reg, p.camposFichaObligatorios).join(', ')}`}><ClipboardList className="h-3 w-3" aria-hidden />Pendiente de Dirección Técnica</span>}
                   </div>
                 </Link>
               </li>

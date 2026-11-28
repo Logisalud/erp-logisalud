@@ -6,7 +6,9 @@ import { modoDemoActivo } from '@/lib/demo'
 import { COOKIE_ROL_DEMO, personaDemoDesdeCookie } from '@/lib/sesion-demo'
 import { repositorio } from '@/services/repositorio-actual'
 import { buscar } from '@/domain/panorama'
-import type { CambioEntrada, Decision, EntradaSolicitud } from '@/domain/entradas'
+import type { CambioEntrada, Decision, DestinoSugerido, EntradaSolicitud } from '@/domain/entradas'
+import type { DatosRegulatorios } from '@/domain/productos'
+import type { CampoFicha } from '@/domain/regulatorio'
 import type { DatosEdicionRecepcion, DatosOrganolepticaGuardar, DatosVerificacion, FirmaEntrada } from '@/domain/entradas-vistas'
 import type { FormatoControlado } from '@/domain/formatos'
 import type { Actor, ResultadoAccion } from '@/services/repositorio'
@@ -78,6 +80,24 @@ export async function guardarOrganolepticaAccion(id: string, datos: DatosOrganol
 }
 export async function decidirOrganolepticaAccion(id: string, decision: Decision, observacion: string | undefined): Promise<ResultadoAccion> {
   return repositorio().decidirOrganoleptica(id, decision, observacion, await quien())
+}
+/** 0071: Katia firma eligiendo el destino (puede cambiar el que propuso Sandra). */
+export async function firmarOrganolepticaAccion(id: string, destino: DestinoSugerido, observacion: string | undefined): Promise<ResultadoAccion> {
+  return repositorio().firmarOrganoleptica(id, destino, observacion, await quien())
+}
+/** 0071: Sandra o Katia completan (o corrigen, con motivo) el registro sanitario, su vencimiento y el fabricante desde el acta. Misma regla que la ficha. */
+export async function editarFichaDesdeActaAccion(productoId: string, datos: Pick<DatosRegulatorios, 'registroSanitario' | 'rsVence' | 'fabricante'>, motivo: string): Promise<ResultadoAccion<{ cambios: number }>> {
+  const limpio: DatosRegulatorios = {}
+  for (const k of ['registroSanitario', 'rsVence', 'fabricante'] as const) if (datos[k] !== undefined) limpio[k] = datos[k]
+  return repositorio().editarRegulatorio(productoId, limpio, motivo, await quien())
+}
+/** 0071 (excepción PIL-8): Katia o Sandra cambian el nombre del producto, con motivo. */
+export async function renombrarProductoAccion(productoId: string, nombre: string, motivo: string): Promise<ResultadoAccion<{ cambio: boolean }>> {
+  return repositorio().renombrarProducto(productoId, nombre, motivo, await quien())
+}
+/** 0071: Dirección Técnica o el Administrador eligen qué datos de la ficha bloquean aprobar un lote. */
+export async function cambiarCamposFichaAccion(campos: CampoFicha[]): Promise<ResultadoAccion> {
+  return repositorio().cambiarCamposFichaObligatorios(campos, await quien())
 }
 
 // ── Alertas y expediente ────────────────────────────────────────────────────

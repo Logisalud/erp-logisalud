@@ -51,6 +51,14 @@ describe('valores del formato LS-FR.55.02', () => {
     const a = base(); a.datos.checklist = { mediato_sin_deterioro: 'C', mediato_sin_manchas: 'NC' }
     expect(valoresActaOrganoleptica(a).M23?.texto).toBe('X')   // SÍ hay deterioro o manchas
   })
+  it('0071: guía/DAM en T7, OC en su propio campo, proveedor o «Cliente: …» en F14 y el destino que decidió DT', () => {
+    const a = { ...base(), ocCodigo: 'OC-1', guiaProveedor: 'T001-5', proveedor: 'Intipharma S.A.C.', destinoFinal: 'BAJA' as const }
+    const v = valoresActaOrganoleptica(a)
+    expect(v.T7?.texto).toBe('T001-5'); expect(v.N9?.texto).toBe('N° O/C:'); expect(v.Q9?.texto).toBe('OC-1'); expect(v.F14?.texto).toBe('Intipharma S.A.C.')
+    expect(v.AD35?.texto).toBe('X'); expect(v.H35).toBeUndefined()   // Sandra propuso Aprobado; Katia decidió Baja
+    expect(valoresActaOrganoleptica({ ...a, guiaProveedor: undefined, guiaDam: 'DAM 118-2026' }).T7?.texto).toBe('DAM 118-2026')
+    expect(valoresActaOrganoleptica({ ...a, esDeCliente: true, propietario: 'AJR LABS' }).F14?.texto).toBe('Cliente: AJR LABS')
+  })
   it('motivo, destino, conclusión, certificado y datos del producto van en sus celdas', () => {
     const v = valoresActaOrganoleptica(base(), { contraparte: 'PROVEEDOR SAC', cantidadPedida: 120 })
     expect(v.L7?.texto).toBe('X'); expect(v.H35?.texto).toBe('X'); expect(v.M37?.texto).toBe('X'); expect(v.AE13?.texto).toBe('SI')
@@ -74,7 +82,11 @@ describe('el Excel es la plantilla oficial llena', () => {
     const ws = await hoja(await xlsxActaOrganoleptica(a, { contraparte: 'PROVEEDOR SAC', cantidadPedida: 77 }))
     expect(String(ws.getCell('F11').value)).toBe(a.producto)
     expect(String(ws.getCell('X11').value)).toBe(a.lote)
-    expect(String(ws.getCell('F14').value)).toBe('PROVEEDOR SAC')
+    // 0071: el proveedor de la OC (nunca «Propietario» para Logissa); la guía en «N° DAM/Guía Remisión» y la OC en su propio campo (fila 9)
+    expect(String(ws.getCell('F14').value)).toBe(a.proveedor ?? 'PROVEEDOR SAC')
+    expect(String(ws.getCell('F14').value)).not.toMatch(/LOGISSA/i)
+    if (a.guiaProveedor) expect(String(ws.getCell('T7').value)).toBe(a.guiaProveedor)
+    if (a.ocCodigo) { expect(String(ws.getCell('N9').value)).toBe('N° O/C:'); expect(String(ws.getCell('Q9').value)).toBe(a.ocCodigo) }
     expect(String(ws.getCell('X12').value)).toBe('77')
     expect(String(ws.getCell('C33').value)).toMatch(/^OBSERVACION:/)
   })
@@ -84,7 +96,7 @@ describe('el PDF dibuja esa misma hoja', () => {
   it('trae los textos del formato oficial y los datos del acta', async () => {
     const a = await unaActa()
     const texto = textoDelPdf(await renderActaOrganoleptica(a, { contraparte: 'PROVEEDOR SAC', cantidadPedida: 77 })).replace(/\s+/g, ' ')
-    for (const t of ['ACTA DE EVALUACIÓN ORGANOLÉPTICA', 'LS-POE.04.05', 'LS-FR.55.02', 'Fecha de vigencia', 'MOTIVO', 'Nombre del producto:', 'Registro Sanitario:', 'Embalaje:', 'Envase Mediato:', 'Envase Inmediato:', 'Rotulado Mediato:', 'Rotulado Inmediato:', 'OBSERVACION:', 'DESTINO:', 'CONCLUSION:', 'Fecha y hora:', 'Vº Bº DIRECTOR TECNICO', 'LOGISSA S.A.C.', a.producto, 'PROVEEDOR SAC']) {
+    for (const t of ['ACTA DE EVALUACIÓN ORGANOLÉPTICA', 'LS-POE.04.05', 'LS-FR.55.02', 'Fecha de vigencia', 'MOTIVO', 'Nombre del producto:', 'Registro Sanitario:', 'Embalaje:', 'Envase Mediato:', 'Envase Inmediato:', 'Rotulado Mediato:', 'Rotulado Inmediato:', 'OBSERVACION:', 'DESTINO:', 'CONCLUSION:', 'Fecha y hora:', 'Vº Bº DIRECTOR TECNICO', 'LOGISSA S.A.C.', a.producto, a.proveedor ?? 'PROVEEDOR SAC', ...(a.ocCodigo ? ['N° O/C:', a.ocCodigo] : [])]) {
       expect(texto, `falta «${t}»`).toContain(t)
     }
     expect(texto).not.toContain('REVISADO POR')

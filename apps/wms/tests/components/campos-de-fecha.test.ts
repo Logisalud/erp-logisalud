@@ -26,7 +26,7 @@ describe('campos de fecha del WMS', () => {
 
   it('los formularios conocidos con vencimiento siguen usándolo', () => {
     const usa = (ruta: string) => fuentes.find((f) => f.ruta === ruta)!.texto.includes('CampoVencimiento')
-    for (const r of ['components/entradas/form-nueva-solicitud.tsx', 'components/entradas/lineas-solicitud.tsx', 'components/form-producto.tsx', 'components/form-regulatorio.tsx']) {
+    for (const r of ['components/entradas/form-nueva-solicitud.tsx', 'components/entradas/lineas-solicitud.tsx', 'components/form-producto.tsx', 'components/form-regulatorio.tsx', 'components/calidad/ficha-en-acta.tsx']) {
       expect(usa(r), r).toBe(true)
     }
   })

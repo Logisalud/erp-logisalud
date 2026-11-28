@@ -13,7 +13,12 @@ const rutas: [string, { piloto: boolean; con0008: boolean }][] = [
 
 describe.each(rutas)('PIL-8 · %s', (_nombre, opciones) => {
   let base: BaseDePrueba
-  beforeAll(async () => { base = await crearBaseDePrueba(opciones) }, 120_000)
+  // 0071: los datos que bloquean salen del parámetro `ficha_campos_obligatorios` (por defecto solo el registro y su vencimiento). Estas pruebas fijan los seis
+  // de la 0041 para seguir probando cada uno; lo de por defecto está en tests/db/organoleptica-y-ficha.test.ts.
+  beforeAll(async () => {
+    base = await crearBaseDePrueba(opciones)
+    await base.admin.query(`update wms.parametros set valor = 'registro_sanitario,rs_vence,fabricante,forma_presentacion,concentracion,condicion_almacenamiento' where clave = 'ficha_campos_obligatorios'`)
+  }, 120_000)
   afterAll(async () => { await base?.cerrar() })
   const P = () => base.personas
   const foto = async () => (await base.admin.query(`select md5(string_agg(t::text, '|' order by t::text)) m from catalogo.productos t`)).rows[0].m as string

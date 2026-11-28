@@ -79,7 +79,7 @@ describe('Katia y Sandra los editan desde el WMS', () => {
     for (const quien of [P().charlie, P().aux, P().auditor, P().sinRol] /* D-196: el Administrador ya edita (queda por validar) */) {
       expect((await falla(editar(quien.id, id, { presentacion: 'X' }))).code).toBe('42501')
     }
-    expect((await falla(editar(P().katia.id, id, { presentacion: 'X' }, '  '))).message).toMatch(/necesita su motivo/)
+    expect((await falla(editar(P().katia.id, id, { presentacion: 'X' }, '  '))).message).toMatch(/motivo corto/)
     expect((await falla(editar(P().katia.id, '00000000-0000-0000-0000-000000000000', { presentacion: 'X' }))).message).toMatch(/no existe en el catálogo/)
     expect((await base.admin.query('select presentacion from catalogo.productos where id = $1', [id])).rows[0].presentacion).toBe('Caja x 30')
   })

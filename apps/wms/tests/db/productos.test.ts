@@ -75,10 +75,10 @@ describe('edición de datos regulatorios', () => {
     expect((await base.admin.query('select fabricante from wms.producto_regulatorio where producto_id = $1', [id])).rows[0].fabricante).toBe('Fabricante')
   })
 
-  it('el motivo es obligatorio', async () => {
+  it('corregir un dato que ya tenía valor pide motivo (0071: completar uno vacío, no)', async () => {
     const id = await alta(P().sandra.id, 'EDI-3')
-    expect((await falla(editar(P().sandra.id, id, { fabricante: 'X' }, null))).message).toMatch(/necesita su motivo/)
-    expect((await falla(editar(P().sandra.id, id, { fabricante: 'X' }, '   '))).message).toMatch(/necesita su motivo/)
+    expect((await falla(editar(P().sandra.id, id, { fabricante: 'X' }, null))).message).toMatch(/motivo corto/)
+    expect((await falla(editar(P().sandra.id, id, { fabricante: 'X' }, '   '))).message).toMatch(/motivo corto/)
   })
 
   it('cada cambio guarda campo, valor anterior, valor nuevo, usuario, fecha y motivo; lo que no cambia no se registra', async () => {

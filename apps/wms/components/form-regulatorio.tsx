@@ -26,7 +26,7 @@ function Campo({ nombre, etiqueta, valor, error, ayuda, fecha = false }: { nombr
   )
 }
 
-/** Katia o Sandra: editan los datos regulatorios; rige de inmediato y el motivo es obligatorio (D-37). */
+/** Katia o Sandra: editan los datos regulatorios; rige de inmediato (D-37). 0071: completar un dato vacío no pide motivo; corregir uno con valor, sí. */
 export function FormRegulatorio({ productoId, reg, presentacion, principioActivo, puedeMarcarSinEnvase = false, catalogoEnCompras = false }: { productoId: string; reg?: Regulatorio; presentacion?: string; principioActivo?: string; puedeMarcarSinEnvase?: boolean; catalogoEnCompras?: boolean }) {
   const [estado, accion] = useFormState<EstadoFormulario, FormData>(editarRegulatorioAccion, {})
   const e = estado.errores ?? {}
@@ -55,8 +55,8 @@ export function FormRegulatorio({ productoId, reg, presentacion, principioActivo
         </div>
       )}
       <div>
-        <label htmlFor="reg-motivo" className="etiqueta">Motivo del cambio <span className="text-red-700">*</span></label>
-        <textarea id="reg-motivo" name="motivo" rows={2} className={`campo !min-h-20 py-2 ${e.motivo ? '!border-red-500' : ''}`} placeholder="Por ejemplo: renovación del registro ante DIGEMID." aria-invalid={e.motivo ? true : undefined} />
+        <label htmlFor="reg-motivo" className="etiqueta">Motivo (solo si corriges un dato que ya tenía valor)</label>
+        <textarea id="reg-motivo" name="motivo" rows={2} className={`campo !min-h-20 py-2 ${e.motivo ? '!border-red-500' : ''}`} placeholder="Por ejemplo: renovación del registro ante DIGEMID. Si solo completas datos vacíos, déjalo en blanco." aria-invalid={e.motivo ? true : undefined} />
         {e.motivo && <p role="alert" className="mt-1 text-sm text-red-700">{e.motivo}</p>}
       </div>
       <Guardar />

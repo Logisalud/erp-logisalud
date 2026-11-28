@@ -60,8 +60,18 @@ El equipo usa teléfonos personales.
 - Registro sanitario y su vencimiento son atributos del producto.
 - **Datos regulatorios (D-37, 2026-10-08):** solo Katia (Dirección Técnica) y Sandra (asistente) los crean y editan, con la **misma autoridad y sin validación adicional**:
   registro sanitario, vencimiento del registro, forma farmacéutica, concentración, fabricante y condición de almacenamiento. Se aplica en la base de datos
-  (RLS + `wms.editar_regulatorio`/`crear_producto`; sin DML directo). Cada cambio guarda campo, valor anterior, valor nuevo, usuario, fecha y **motivo obligatorio**.
-  Un lote solo se aprueba si el producto tiene registro sanitario y vencimiento cargados y vigentes. Las actas firmadas conservan los datos como estaban al firmarse.
+  (RLS + `wms.editar_regulatorio`/`crear_producto`; sin DML directo). Cada cambio guarda campo, valor anterior, valor nuevo, usuario y fecha.
+  **Gerencia, 27-nov-2026 (migración 0071):** editar la ficha **no requiere firma ni validación adicional** (Katia y Sandra, misma autoridad; solo historial; si edita el
+  Administrador, el producto sigue quedando «por validar»). **Completar un dato vacío no pide motivo** (el historial dice «Dato completado (estaba vacío)»); **corregir uno
+  que ya tenía valor pide un motivo corto**. **Aprobar un lote exige solo el registro sanitario vigente y su vencimiento**: los demás datos de la ficha no bloquean. Los datos
+  que bloquean son el parámetro `ficha_campos_obligatorios` (por defecto `registro_sanitario,rs_vence`; Dirección Técnica o el Administrador suman otros en
+  «Productos por completar»; el registro y su vencimiento van siempre) y los usan `wms.producto_completo`/`validar_movimiento` y el dominio (`productoCompleto`).
+  Si falta un dato, Sandra o Katia lo completan **en la misma pantalla del acta organoléptica** y Katia firma. **Dar de baja o rechazar no exige la ficha.**
+  Las actas firmadas conservan los datos como estaban al firmarse.
+- **Nombre del producto (Gerencia, 27-nov-2026; excepción expresa a PIL-8):** Katia y Sandra (no el Administrador) cambian el **nombre** (`catalogo.productos.descripcion`,
+  de Compras) desde la ficha del producto o desde el acta organoléptica, con **motivo obligatorio**. Una sola función, `wms.renombrar_producto`, que nunca toca el código ni otra
+  columna; historial en `wms.producto_nombre_cambios` (nombre anterior y nuevo, usuario, fecha y motivo). Revertir = volver al nombre anterior desde el historial (otro cambio, con
+  su motivo). **Presentación y principio activo siguen en solo lectura** (se corrigen en Compras).
   Presentación y principio activo viven en `catalogo.productos` (Compras): ver `regulatorio-duplicidad.md` (decisión pendiente).
 - *(Reemplazado por D-37: «Sandra crea el producto; Katia lo valida».)*
 - No hay productos controlados.
@@ -114,6 +124,13 @@ La recepción no empieza cuando llega el camión: empieza con la **Solicitud de 
 
 ## Evaluación organoléptica y aprobación
 - Acta de Evaluación Organoléptica (LS-FR.55.02): una por producto y lote, también en devoluciones. La llena Sandra; Katia decide y firma en el WMS.
+- **Gerencia, 27-nov-2026 (0071):** Sandra (asistente_dt) elabora el acta y la guarda como **«Borrador»** y luego la deja **«Lista para firma de DT»**, sin firmar. Sandra
+  **propone** el destino (Aprobado, Devolución o Baja); **Katia decide el destino al firmar y lo puede cambiar** (`wms.firmar_acta_organoleptica`: Aprobado → Aprobado; Devolución o
+  Baja → Bajas/Rechazados; el contenido firmado guarda el destino propuesto y el decidido). **Solo Dirección Técnica firma.**
+- **Campos del acta (0071):** «N.° de guía/DAM» muestra la guía del proveedor de la solicitud (DAM si es importación); si falta, Sandra o Katia la escriben en el acta. La **OC va
+  en su propio campo** (en el formato LS-FR.55.02, fila 9: «N° O/C»). Para Logissa nunca se dice «Propietario»: se muestra el **Proveedor** de la OC (en una devolución, el cliente
+  que devuelve); solo si el stock es de un cliente de almacenamiento se muestra **«Cliente: [nombre]»**. El laboratorio/fabricante (el formato lo trae) y el registro sanitario
+  con su vencimiento se muestran y, si faltan o hay que corregirlos, Sandra o Katia los editan ahí mismo (es la ficha del producto, con su historial).
 - Muestra según la tabla LS-TB.02.02 (parámetro con código y vigencia; reemplaza techo(√n)+1): lotes de menos de 100 unidades y devoluciones, 100 %; simplificada 100–1.000 → 20, 1.001–10.000 → 30, 10.001–100.000 → 80, más de 100.000 → 150; normal (producto o proveedor nuevo) 50, 150, 300, 500; estricta (antecedentes de calidad que marca DT) 100 %. Vuelve completa a su caja: no descuenta stock.
 - El acta firmada sustenta la decisión. No existe Acta de Liberación.
 - Lo rechazado en Cuarentena nunca vuelve al proveedor.

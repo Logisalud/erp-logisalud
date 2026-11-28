@@ -423,7 +423,7 @@ describe('calidad', () => {
 
   it('no se aprueba lo no conforme, y el acta incompleta no llega a Katia', async () => {
     const bor = (await repo.colaDireccionTecnica()).borradores[0]
-    expect(await repo.guardarOrganoleptica(bor.id, {}, true, SANDRA)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/Para enviarla a Dirección Técnica/) })
+    expect(await repo.guardarOrganoleptica(bor.id, {}, true, SANDRA)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/lista para la firma de DT/) })
     expect(await repo.guardarOrganoleptica(bor.id, {}, false, AUX)).toMatchObject({ ok: false })
     exito(await repo.guardarOrganoleptica(bor.id, { certAnalisis: false, checklist: { ...checklistConforme(), emb_limpio: 'NC' }, destinoSugerido: 'DEVOLUCION', conclusion: 'NO_CONFORME' }, true, SANDRA))
     expect(await repo.decidirOrganoleptica(bor.id, 'APROBADO', undefined, KATIA)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/NO CONFORME/) })

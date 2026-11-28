@@ -44,13 +44,13 @@ export default async function Calidad() {
     <div className="space-y-8">
       <header>
         <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">Calidad</h1>
-        <p className="mt-1 text-gray-700">{esDT ? 'Lo que espera tu decisión.' : 'Pendientes de Dirección Técnica: lo que se llena, lo que se decide y lo que ya se decidió.'}</p>
+        <p className="mt-1 text-gray-700">{esDT ? 'Lo que espera tu decisión.' : 'Lo que se llena, lo que está lista para firma de DT y lo que ya se decidió.'}</p>
         <Link href="/calidad/muestreo" className="btn-secondary btn-sm mt-3" data-testid="ir-muestreo"><SlidersHorizontal className="h-4 w-4" aria-hidden />Tabla de muestreo y productos con antecedentes</Link>
       </header>
 
       <section aria-labelledby="pendientes" data-testid="cola-dt">
-        <h2 id="pendientes" className="flex items-center gap-2 font-heading text-lg font-medium uppercase tracking-wide text-gray-800"><ClipboardList className="h-5 w-5" aria-hidden />Pendientes de Dirección Técnica<span className="tabular rounded-full bg-gray-100 px-2 py-0.5 text-sm text-gray-700">{cola.organolepticas.length}</span></h2>
-        <p className="mb-3 text-sm text-gray-600">Actas organolépticas ya llenas. Katia decide Aprobado o Bajas/Rechazados y firma.</p>
+        <h2 id="pendientes" className="flex items-center gap-2 font-heading text-lg font-medium uppercase tracking-wide text-gray-800"><ClipboardList className="h-5 w-5" aria-hidden />Listas para firma de DT<span className="tabular rounded-full bg-gray-100 px-2 py-0.5 text-sm text-gray-700">{cola.organolepticas.length}</span></h2>
+        <p className="mb-3 text-sm text-gray-600">Actas organolépticas ya llenas por Sandra. Katia decide el destino y firma.</p>
         {cola.organolepticas.length === 0
           ? <div className="card flex items-center gap-3 text-sm text-gray-700"><CheckCircle2 className="h-5 w-5 text-green-700" aria-hidden />Nada espera a Dirección Técnica por ahora.</div>
           : <ul className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200 bg-white">{cola.organolepticas.map((o) => <Fila key={o.id} o={o} hoy={panorama.hoy} />)}</ul>}
@@ -66,7 +66,7 @@ export default async function Calidad() {
 
       <section aria-labelledby="por-llenar">
         <h2 id="por-llenar" className="font-heading text-lg font-medium uppercase tracking-wide text-gray-800">Por llenar <span className="tabular rounded-full bg-gray-100 px-2 py-0.5 text-sm text-gray-700">{cola.borradores.length}</span></h2>
-        <p className="mb-3 text-sm text-gray-600">{esSandra ? 'Estas las llenas tú. Cuando termines, se envían a Dirección Técnica.' : 'Las llena Sandra (Asistente de Dirección Técnica).'}</p>
+        <p className="mb-3 text-sm text-gray-600">{esSandra ? 'Estas las llenas tú: guárdalas como borrador y, cuando termines, déjalas «Lista para firma de DT». Katia decide el destino y firma.' : 'Las llena Sandra (Asistente de Dirección Técnica).'}</p>
         {cola.borradores.length === 0
           ? <div className="card text-sm text-gray-700">No hay actas por llenar.</div>
           : <ul className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200 bg-white">{cola.borradores.map((o) => <Fila key={o.id} o={o} hoy={panorama.hoy} />)}</ul>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { datosFaltantes, productoCompleto, puedeAprobarse, situacionRS } from '@/domain/regulatorio'
+import { datosFaltantes, productoCompleto, puedeAprobarse, situacionRS, camposFichaDesdeTexto } from '@/domain/regulatorio'
 import type { Regulatorio } from '@/domain/tipos'
 
 const reg = (over: Partial<Regulatorio> = {}): Regulatorio => ({
@@ -30,13 +30,17 @@ describe('registro sanitario', () => {
   it('con registro y vencimiento cargados y vigente sí se aprueba, sin segunda validación', () => {
     expect(puedeAprobarse(reg(), '2026-10-07').puede).toBe(true)
   })
-  it('PIL-8: un producto con datos incompletos está pendiente de Dirección Técnica y no se aprueba; dice qué falta', () => {
-    const r = puedeAprobarse(reg({ fabricante: undefined, concentracion: ' ' }), '2026-10-07')
+  it('PIL-8 (con los seis datos en ficha_campos_obligatorios): un producto con datos incompletos está pendiente de Dirección Técnica y no se aprueba; dice qué falta', () => {
+    const seis = camposFichaDesdeTexto('fabricante,forma_presentacion,concentracion,condicion_almacenamiento')
+    const r = puedeAprobarse(reg({ fabricante: undefined, concentracion: ' ' }), '2026-10-07', seis)
     expect(r.puede).toBe(false)
     if (!r.puede) { expect(r.motivo).toBe('INCOMPLETO'); expect(r.mensaje).toMatch(/pendiente de Dirección Técnica/) }
-    expect(datosFaltantes(reg({ fabricante: undefined, concentracion: ' ' }))).toEqual(['Fabricante', 'Concentración'])
-    expect(productoCompleto(reg())).toBe(true)
-    expect(productoCompleto(undefined)).toBe(false)
-    expect(datosFaltantes(undefined)).toHaveLength(6)
+    expect(datosFaltantes(reg({ fabricante: undefined, concentracion: ' ' }), seis)).toEqual(['Fabricante', 'Concentración'])
+    expect(productoCompleto(reg(), seis)).toBe(true)
+    expect(productoCompleto(undefined, seis)).toBe(false)
+    expect(datosFaltantes(undefined, seis)).toHaveLength(6)
+    // 0071: por defecto solo bloquean el registro y su vencimiento
+    expect(puedeAprobarse(reg({ fabricante: undefined, concentracion: ' ' }), '2026-10-07').puede).toBe(true)
+    expect(datosFaltantes(undefined)).toHaveLength(2)
   })
 })

@@ -64,7 +64,9 @@ export function valoresActaOrganoleptica(a: OrganolepticaVista, extra: ExtraActa
   if (a.ingresoTipo === 'COMPRA_LOCAL') v.L7 = marca()
   if (a.ingresoTipo === 'DEVOLUCION') v.G9 = marca()
   if (a.ingresoTipo === 'INGRESO_CLIENTE') v.L9 = marca()
-  poner('T7', a.referencia)
+  // 0071: «N° DAM/Guía Remisión» lleva la guía del proveedor de la solicitud (o la DAM/guía escrita en el acta); la OC va en su propio campo (fila 9).
+  poner('T7', a.guiaProveedor ?? a.guiaDam ?? (a.ocCodigo ? undefined : a.referencia))
+  if (a.ocCodigo) { v.N9 = { texto: 'N° O/C:' }; poner('Q9', a.ocCodigo) }
   poner('Y7', formatoFecha(a.creadaEn.slice(0, 10)), true)
 
   // Producto
@@ -79,7 +81,8 @@ export function valoresActaOrganoleptica(a: OrganolepticaVista, extra: ExtraActa
   poner('X13', a.rsVence ? formatoFecha(a.rsVence) : '', true)
   if (a.datos.certAnalisis === true) v.AE13 = marca('SI')
   if (a.datos.certAnalisis === false) v.AG13 = marca()
-  poner('F14', extra.contraparte ?? a.propietario)
+  // 0071: nunca «Propietario» para Logissa: el proveedor de la OC (o quien devuelve); «Cliente: …» solo si el stock es de un cliente de almacenamiento.
+  poner('F14', a.esDeCliente ? `Cliente: ${a.propietario}` : (a.proveedor ?? extra.contraparte))
   poner('X14', a.formaPresentacion)
 
   // II. Embalaje, envases y rotulados
@@ -96,9 +99,11 @@ export function valoresActaOrganoleptica(a: OrganolepticaVista, extra: ExtraActa
   // Observación, destino y conclusión
   const obs = [a.datos.observacion, a.observacionDt ? `Dirección Técnica: ${a.observacionDt}` : ''].filter(Boolean).join(' · ')
   v.C33 = { texto: `OBSERVACION: ${obs}` }
-  if (a.datos.destinoSugerido === 'APROBADO') v.H35 = marca()
-  if (a.datos.destinoSugerido === 'DEVOLUCION') v.X35 = marca()
-  if (a.datos.destinoSugerido === 'BAJA') v.AD35 = marca()
+  // El destino: el que decidió Dirección Técnica al firmar; mientras no firme, el que propuso Sandra.
+  const destino = a.destinoFinal ?? a.datos.destinoSugerido
+  if (destino === 'APROBADO') v.H35 = marca()
+  if (destino === 'DEVOLUCION') v.X35 = marca()
+  if (destino === 'BAJA') v.AD35 = marca()
   if (a.datos.conclusion === 'CONFORME') v.M37 = marca()
   if (a.datos.conclusion === 'NO_CONFORME') v.X37 = marca()
 
