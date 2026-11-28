@@ -61,7 +61,7 @@ export function ChipActa({ estado }: { estado: EstadoActa | 'PENDIENTE_DT' }) {
     BORRADOR: { cls: 'border-gray-300 bg-gray-100 text-gray-800', Icono: CircleDashed, t: 'Borrador' },
     FIRMADA: { cls: 'border-green-200 bg-green-50 text-green-800', Icono: CheckCircle2, t: 'Firmada' },
     ANULADA: { cls: 'border-red-200 bg-red-50 text-red-800', Icono: Ban, t: 'Anulada' },
-    PENDIENTE_DT: { cls: 'border-amber-300 bg-amber-50 text-amber-900', Icono: Clock, t: 'Espera a Dirección Técnica' },
+    PENDIENTE_DT: { cls: 'border-amber-300 bg-amber-50 text-amber-900', Icono: Clock, t: 'Lista para firma de DT' },
   }[estado]
   return <span className={`${base} ${m.cls}`}><m.Icono className="h-3.5 w-3.5" aria-hidden />{m.t}</span>
 }

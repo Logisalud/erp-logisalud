@@ -55,6 +55,12 @@ export interface Repositorio extends RepositorioInventario, RepositorioOperacion
   validarProducto(id: string, actor: Actor): Promise<ResultadoAccion>
   /** Historial de cambios regulatorios de un producto, del más reciente al más antiguo. */
   historialRegulatorio(id: string): Promise<CambioRegulatorio[]>
+  /** 0071 (excepción PIL-8 aprobada por Gerencia): Katia o Sandra cambian SOLO el nombre del producto en el catálogo de Compras; motivo obligatorio e historial. */
+  renombrarProducto(id: string, nombre: string, motivo: string, actor: Actor): Promise<ResultadoAccion<{ cambio: boolean }>>
+  /** Historial de nombres de un producto, del más reciente al más antiguo. */
+  historialNombre(id: string): Promise<import('@/domain/productos').CambioNombreProducto[]>
+  /** 0071: Dirección Técnica o el Administrador eligen qué datos de la ficha bloquean aprobar un lote (el registro y su vencimiento siempre). */
+  cambiarCamposFichaObligatorios(campos: import('@/domain/regulatorio').CampoFicha[], actor: Actor): Promise<ResultadoAccion>
 
   // ── Entradas: la solicitud es la entidad primaria (su id es el de /entradas/[id]) ───────────────
   /** Órdenes de compra de Compras (solo lectura) con saldo por recibir, para preparar una solicitud. */
@@ -82,6 +88,8 @@ export interface Repositorio extends RepositorioInventario, RepositorioOperacion
   obtenerOrganoleptica(id: string): Promise<OrganolepticaVista | null>
   guardarOrganoleptica(id: string, datos: DatosOrganolepticaGuardar, enviar: boolean, actor: Actor): Promise<ResultadoAccion>
   decidirOrganoleptica(id: string, decision: Decision, observacion: string | undefined, actor: Actor): Promise<ResultadoAccion>
+  /** 0071: Katia firma eligiendo el destino (puede cambiar el que propuso Sandra): Aprobado → Aprobado; Devolución o Baja → Bajas/Rechazados. */
+  firmarOrganoleptica(id: string, destino: import('@/domain/entradas').DestinoSugerido, observacion: string | undefined, actor: Actor): Promise<ResultadoAccion>
   colaDireccionTecnica(): Promise<ColaDT>
 
   // ── Alertas ─────────────────────────────────────────────────────────────

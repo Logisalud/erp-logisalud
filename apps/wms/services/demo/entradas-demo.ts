@@ -24,7 +24,9 @@ import type {
 import { hoyEnLima, parsearVencimiento } from '@/domain/fechas'
 import { avisosDeVencimiento, validarCorreccionVencimiento, VIDA_UTIL_MINIMA_MESES, ROLES_CORRIGEN_VENCIMIENTO, type AvisoVencimiento, type CambioVencimientoLote } from '@/domain/vencimiento'
 import { ocultaMaterialEnvase, versionVigente, type FormatoControlado, type VersionFormatoVista } from '@/domain/formatos'
-import { productoCompleto } from '@/domain/regulatorio'
+import { datosFaltantes, productoCompleto } from '@/domain/regulatorio'
+import type { DestinoSugerido } from '@/domain/entradas'
+import { ficha } from './ficha-estado'
 import { archivosEnMemoria } from '../archivos-memoria'
 import { FIRMA_PNG_EJEMPLO, procesarFirmaPng } from '../firma-imagen'
 import { antecedenteVigente, planDeMuestreo, tablaVigente, TABLA_LS_TB_02_02 } from '@/domain/muestreo'
@@ -496,9 +498,17 @@ export function vistaOrganoleptica(e: EstadoDemo, o: OrganolepticaVista): Organo
   const desde = ESTADO_INICIAL[o.ingresoTipo]
   const pendiente = e.panorama.saldos.filter((x) => x.procedenciaId === o.ingresoLoteId && x.estado === desde && x.cantidad > 0).reduce((t, x) => t + x.cantidad, 0)
   const sinMaterialEnvase = !!producto(e, o.productoId)?.reg?.sinMaterialEnvase
-  const completo = productoCompleto(producto(e, o.productoId)?.reg)
+  const prod = producto(e, o.productoId)
+  const campos = ficha(e).camposObligatorios
+  const completo = productoCompleto(prod?.reg, campos)
   const formatoVersion = o.formatoVersion ?? 1
-  return structuredClone({ ...o, formatoVersion, sinMaterialEnvase, productoCompleto: completo, materialEnvaseOculto: ocultaMaterialEnvase(formatoVersion, sinMaterialEnvase), esDeCliente: !!s && s.propietarioId !== dueno, pendienteDecision: o.estado === 'FIRMADA' ? 0 : pendiente, observaciones: o.observaciones ?? [], dictamenes: o.dictamenes ?? [] })
+  // 0071: mientras no esté firmada, el acta muestra la ficha y el nombre vigentes (se completan o corrigen desde el acta); firmada, conserva lo que se firmó.
+  const vigente = o.estado === 'FIRMADA' || !prod ? {} : {
+    producto: prod.descripcion, registroSanitario: prod.reg?.registroSanitario, rsVence: prod.reg?.rsVence, fabricante: prod.reg?.fabricante,
+    formaPresentacion: prod.reg?.formaPresentacion ?? prod.presentacion,
+  }
+  const doc = s ? { ocCodigo: s.ocCodigo, guiaProveedor: s.guiaNumero, proveedor: s.contraparteNombre } : {}
+  return structuredClone({ ...o, ...vigente, ...doc, faltanFicha: datosFaltantes(prod?.reg, campos), formatoVersion, sinMaterialEnvase, productoCompleto: completo, materialEnvaseOculto: ocultaMaterialEnvase(formatoVersion, sinMaterialEnvase), esDeCliente: !!s && s.propietarioId !== dueno, pendienteDecision: o.estado === 'FIRMADA' ? 0 : pendiente, observaciones: o.observaciones ?? [], dictamenes: o.dictamenes ?? [] })
 }
 
 export const esActaObservada = (o: OrganolepticaVista) => (o.observaciones ?? []).some(observacionVigente)
@@ -942,12 +952,13 @@ export class MotorEntradas {
     if (d.observacion !== undefined) o.datos.observacion = d.observacion.trim() || undefined
     if (d.destinoSugerido !== undefined) o.datos.destinoSugerido = d.destinoSugerido
     if (d.conclusion !== undefined) o.datos.conclusion = d.conclusion
+    if (d.guiaDam !== undefined) o.guiaDam = d.guiaDam.trim() || undefined
     if (enviar) {
       const f = faltantesParaEnviar(o.datos)
-      if (f.length) return falla(`Para enviarla a Dirección Técnica: ${f[0]}`)
+      if (f.length) return falla(`Para dejarla lista para la firma de DT: ${f[0]}`)
       o.estado = 'PENDIENTE_DT'
     }
-    registrar(e, actor, 'acta_organoleptica_guardada', 'actas_organolepticas', o.numero, enviar ? 'Enviada a Dirección Técnica' : 'Borrador guardado')
+    registrar(e, actor, 'acta_organoleptica_guardada', 'actas_organolepticas', o.numero, enviar ? 'Lista para firma de DT' : 'Borrador guardado')
     return { ok: true }
   }
 
@@ -960,7 +971,7 @@ export class MotorEntradas {
     if (o.estado !== 'PENDIENTE_DT') return falla('El acta todavía no está completa: falta que la envíen a Dirección Técnica')
     if (vistaOrganoleptica(e, o).esDeCliente) return falla('Este producto es de un cliente de almacenamiento: lo libera el DT del cliente, no Dirección Técnica de Logissa. Registra su dictamen y confirma el cambio de estado.')
     const p = producto(e, o.productoId)
-    const v = validarDecision(decision, o.datos.conclusion, p?.reg?.rsVence, e.panorama.hoy, p?.reg?.estadoValidacion !== 'PENDIENTE' && p?.reg?.estadoValidacion !== 'OBSERVADO', productoCompleto(p?.reg))
+    const v = validarDecision(decision, o.datos.conclusion, p?.reg?.rsVence, e.panorama.hoy, p?.reg?.estadoValidacion !== 'PENDIENTE' && p?.reg?.estadoValidacion !== 'OBSERVADO', productoCompleto(p?.reg, ficha(e).camposObligatorios))
     if (!v.ok) return falla(v.mensaje)
     // Solo las unidades de ESTA entrega que siguen esperando su decisión (la aprobación no se hereda).
     const desde = ESTADO_INICIAL[o.ingresoTipo]
@@ -974,6 +985,8 @@ export class MotorEntradas {
       ]))
     for (const s of saldos) s.estado = decision
     for (const ob of o.observaciones ?? []) if (observacionVigente(ob)) { ob.cerradaEn = ahora(); ob.cerradaPor = actor.nombre; ob.nota = `Disposición final: ${decision === 'APROBADO' ? 'Aprobado' : 'Bajas/Rechazados'}` }
+    // 0071: se congela el nombre y la ficha vigentes al firmar (pudieron completarse o corregirse desde el acta)
+    if (p) Object.assign(o, { producto: p.descripcion, registroSanitario: p.reg?.registroSanitario, rsVence: p.reg?.rsVence, fabricante: p.reg?.fabricante, formaPresentacion: p.reg?.formaPresentacion ?? p.presentacion })
     o.estado = 'FIRMADA'
     o.decision = decision
     o.decididoPor = actor.nombre
@@ -988,6 +1001,23 @@ export class MotorEntradas {
       for (const f of exp.faltantes) if (f.estado === 'ABIERTO' && f.tipo === 'ACTA_ORGANOLEPTICA' && f.documento.startsWith(`Acta organoléptica ${o.numero}`)) { f.estado = 'RESUELTO'; f.resueltoEn = ahora(); f.nota = 'Acta firmada' }
     }
     registrar(e, actor, 'acta_organoleptica_firmada', 'actas_organolepticas', o.numero, `Decisión: ${ETIQUETA_DECISION[decision]}`, observacion)
+    return { ok: true }
+  }
+
+  /** 0071: Katia firma eligiendo el destino (puede cambiar el que propuso Sandra). La decisión la aplica `decidirOrganoleptica`. */
+  firmarOrganoleptica(id: string, destino: DestinoSugerido, observacion: string | undefined, actor: Actor): ResultadoAccion {
+    const e = estadoE()
+    if (!actor.roles.includes('direccion_tecnica')) return falla('Solo Dirección Técnica firma el acta organoléptica')
+    if (!['APROBADO', 'DEVOLUCION', 'BAJA'].includes(destino)) return falla('Elige el destino: Aprobado, Devolución o Baja')
+    const o = e.organolepticas.find((x) => x.id === id)
+    if (!o) return falla('Acta inexistente')
+    if (o.estado === 'FIRMADA') return falla('El acta ya está firmada')
+    if (o.estado !== 'PENDIENTE_DT') return falla('El acta todavía no está lista para la firma de DT')
+    const r = this.decidirOrganoleptica(id, destino === 'APROBADO' ? 'APROBADO' : 'BAJAS_RECHAZADOS', observacion, actor)
+    if (!r.ok) return r
+    o.destinoFinal = destino
+    o.hash = hashDe({ ...o, hash: undefined })
+    if (o.datos.destinoSugerido !== destino) registrar(e, actor, 'acta_organoleptica_destino_cambiado', 'actas_organolepticas', o.numero, `Destino: ${o.datos.destinoSugerido ?? '—'} → ${destino}`, observacion)
     return { ok: true }
   }
 
@@ -1435,6 +1465,7 @@ export class EntradasDemo {
   async obtenerOrganoleptica(id: string) { return motor().obtenerOrganoleptica(id) }
   async guardarOrganoleptica(id: string, d: DatosOrganolepticaGuardar, enviar: boolean, actor: Actor) { return motor().guardarOrganoleptica(id, d, enviar, actor) }
   async decidirOrganoleptica(id: string, decision: Decision, observacion: string | undefined, actor: Actor) { return motor().decidirOrganoleptica(id, decision, observacion, actor) }
+  async firmarOrganoleptica(id: string, destino: DestinoSugerido, observacion: string | undefined, actor: Actor) { return motor().firmarOrganoleptica(id, destino, observacion, actor) }
   async colaDireccionTecnica() { return motor().colaDireccionTecnica() }
   async listarAlertas() { return motor().listarAlertas() }
   async contarAlertasAbiertas() { return motor().contarAlertasAbiertas() }

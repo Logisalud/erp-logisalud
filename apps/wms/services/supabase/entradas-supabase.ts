@@ -21,6 +21,8 @@ import type { DictamenClienteVista, ObservacionVista } from '@/domain/liberacion
 import type { ResultadoBusqueda } from '@/domain/panorama'
 import type { Actor, ResultadoAccion } from '../repositorio'
 import { mensajeHumano, num, rpc, s, traerTodo, type Fila } from './util'
+import { CAMPOS_FICHA_POR_DEFECTO, camposFichaDesdeTexto, datosFaltantes, productoCompleto, type CampoFicha } from '@/domain/regulatorio'
+import type { DestinoSugerido } from '@/domain/entradas'
 
 // ESTE ADAPTADOR NO SE EJECUTÓ CONTRA UNA BASE REAL (no hay base de pruebas: ver gate-0.md §G.1).
 // Está verificado contra el contrato de las funciones SQL de la migración 0005 (que sí se probó
@@ -142,7 +144,13 @@ function dictamenesDe(c: Carga, actaId: string): DictamenClienteVista[] {
   })).sort((a, b) => b.registradoEn.localeCompare(a.registradoEn))
 }
 
-function armarOrganolepticas(c: Carga): OrganolepticaVista[] {
+/** Lo que la ficha necesita para saber si está completa (sin importar el mapeo entero del repositorio, para no crear un ciclo de imports). */
+const fichaDe = (rg: Fila | undefined) => (rg ? {
+  productoId: String(rg.producto_id), creadoPor: String(rg.creado_por ?? ''), registroSanitario: s(rg.registro_sanitario), rsVence: s(rg.rs_vence), fabricante: s(rg.fabricante),
+  formaPresentacion: s(rg.forma_presentacion), concentracion: s(rg.concentracion), condicionAlmacenamiento: s(rg.condicion_almacenamiento),
+} : undefined)
+
+function armarOrganolepticas(c: Carga, campos: readonly CampoFicha[] = CAMPOS_FICHA_POR_DEFECTO): OrganolepticaVista[] {
   const prod = new Map(c.productos.map((r) => [String(r.id), r]))
   const reg = new Map(c.regulatorio.map((r) => [String(r.producto_id), r]))
   const il = new Map(c.lotesIngreso.map((r) => [String(r.id), r]))
@@ -166,12 +174,14 @@ function armarOrganolepticas(c: Carga): OrganolepticaVista[] {
       registroSanitario: s(rg?.registro_sanitario), rsVence: s(rg?.rs_vence), fabricante: s(rg?.fabricante),
       formaPresentacion: s(rg?.forma_presentacion) ?? s(p?.presentacion), lote: String(l?.codigo ?? x?.lote_codigo ?? ''), vence: String(l?.vence ?? x?.vence ?? ''), venceTexto: s(l?.vence_texto_original ?? x?.vence_texto_original),
       formatoVersion: Number(o.formato_version ?? 1), sinMaterialEnvase: rg?.sin_material_envase === true,
-      productoCompleto: ['registro_sanitario', 'rs_vence', 'fabricante', 'forma_presentacion', 'concentracion', 'condicion_almacenamiento'].every((k) => String(rg?.[k] ?? '').trim() !== ''),
+      productoCompleto: productoCompleto(fichaDe(rg), campos), faltanFicha: datosFaltantes(fichaDe(rg), campos),
       materialEnvaseOculto: ocultaMaterialEnvase(Number(o.formato_version ?? 1), rg?.sin_material_envase === true),
       propietario: String(prop.get(String(i?.propietario_id))?.razon_social ?? ''), cantidadLote: Number(o.cantidad_lote),
       cantidadMuestra: Number(o.cantidad_muestra), regimenMuestreo: (o.regimen_muestreo ?? undefined) as OrganolepticaVista['regimenMuestreo'], tablaMuestreo: s(o.tabla_muestreo),
       esDeCliente: !prop.get(String(i?.propietario_id))?.es_dueno_almacen,
       observaciones: observacionesDe(c, String(o.id)), dictamenes: dictamenesDe(c, String(o.id)), referencia: s(i?.oc_codigo) ?? s(sl?.guia_numero) ?? s(sl?.doc_original_numero),
+      ocCodigo: s(sl?.oc_codigo) ?? s(i?.oc_codigo), guiaProveedor: s(sl?.guia_numero) ?? s(i?.guia_numero), guiaDam: s(o.guia_dam),
+      proveedor: s(sl?.contraparte_nombre) ?? s(i?.contraparte_nombre), destinoFinal: (o.destino_final ?? undefined) as OrganolepticaVista['destinoFinal'],
       datos: {
         certAnalisis: o.cert_analisis == null ? null : Boolean(o.cert_analisis),
         checklist: (o.checklist ?? {}) as OrganolepticaVista['datos']['checklist'], observacion: s(o.observacion),
@@ -496,7 +506,8 @@ export class EntradasSupabase {
   }
 
   async obtenerOrganoleptica(id: string): Promise<OrganolepticaVista | null> {
-    return armarOrganolepticas(await cargar()).find((o) => o.id === id) ?? null
+    const [c, { data: ficha }] = await Promise.all([cargar(), crearClienteServidor().schema('wms').from('parametros').select('valor').eq('clave', 'ficha_campos_obligatorios').maybeSingle()])
+    return armarOrganolepticas(c, camposFichaDesdeTexto(s(ficha?.valor))).find((o) => o.id === id) ?? null
   }
 
   async guardarOrganoleptica(id: string, d: DatosOrganolepticaGuardar, enviar: boolean, _actor: Actor): Promise<ResultadoAccion> {
@@ -506,12 +517,18 @@ export class EntradasSupabase {
     if (d.observacion !== undefined) datos.observacion = d.observacion
     if (d.destinoSugerido !== undefined) datos.destino_sugerido = d.destinoSugerido
     if (d.conclusion !== undefined) datos.conclusion = d.conclusion
+    if (d.guiaDam !== undefined) datos.guia_dam = d.guiaDam
     const { error } = await rpc('guardar_acta_organoleptica', { p_acta: id, p_datos: datos, p_enviar: enviar })
     return error ? mal(error) : ok()
   }
 
   async decidirOrganoleptica(id: string, decision: Decision, observacion: string | undefined, _actor: Actor): Promise<ResultadoAccion> {
     const { error } = await rpc('decidir_acta_organoleptica', { p_acta: id, p_decision: decision, p_observacion: observacion ?? null })
+    return error ? mal(error) : ok()
+  }
+
+  async firmarOrganoleptica(id: string, destino: DestinoSugerido, observacion: string | undefined, _actor: Actor): Promise<ResultadoAccion> {
+    const { error } = await rpc('firmar_acta_organoleptica', { p_acta: id, p_destino: destino, p_observacion: observacion ?? null })
     return error ? mal(error) : ok()
   }
 

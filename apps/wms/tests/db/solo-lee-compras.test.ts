@@ -4,6 +4,9 @@
 // PIL-8 (DECIDIDO por Sebas, 4-nov): los productos los crea Compras y el WMS los completa. En modo piloto el WMS NO escribe fuera de su esquema (`wms.crear_producto` se rechaza y
 // `wms.editar_regulatorio` rechaza presentación y principio activo; ver tests/db/productos-por-completar.test.ts). En el TEXTO de las funciones solo queda la escritura que se
 // reactiva en el go-live (D-38): `crear_producto` y, con la 0008 al final, `editar_regulatorio`. Lista CERRADA.
+//
+// Excepción EXPRESA a PIL-8 (Gerencia, aprobada por Sebas el 27-nov-2026; migración 0071): `wms.renombrar_producto` cambia SOLO `catalogo.productos.descripcion`, también en modo
+// piloto, solo para Katia y Sandra, con motivo y con historial en `wms.producto_nombre_cambios` (tests/db/organoleptica-y-ficha.test.ts). Es la única escritura activa en el piloto.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -15,6 +18,8 @@ const ESCRITURA = /\b(insert\s+into|update|delete\s+from|truncate(?:\s+table)?|m
 /** Las únicas escrituras permitidas, por función: «operación esquema.tabla». */
 const EXCEPCIONES_GO_LIVE: Record<string, string[]> = {
   crear_producto: ['insert into catalogo.productos'],
+  // 0071: excepción PIL-8 aprobada por Gerencia (27-nov-2026): solo el nombre (descripcion)
+  renombrar_producto: ['update catalogo.productos'],
 }
 const sinComentarios = (sql: string) => sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
 const normalizar = (op: string, esquema: string, tabla: string) => `${op.toLowerCase().replace(/\s+/g, ' ')} ${esquema.toLowerCase()}.${tabla.toLowerCase()}`
@@ -48,6 +53,23 @@ describe('el WMS solo lee Compras (base de datos)', () => {
     expect(cuerpo.indexOf('_modo_piloto()')).toBeLessThan(cuerpo.search(/insert into catalogo\.productos/i))
     // nada sobre Compras o Almacén: la excepción es solo del catálogo
     for (const ops of Object.values(halladas)) for (const op of ops) expect(op).toMatch(/ catalogo\.productos$/)
+  })
+
+  it('renombrar_producto (excepción PIL-8) solo asigna la descripción: ningún otro SET sobre el catálogo', async () => {
+    const src = (await base.admin.query(`select p.prosrc src from pg_proc p where p.pronamespace = 'wms'::regnamespace and p.proname = 'renombrar_producto'`)).rows[0].src as string
+    const sets = [...src.matchAll(/update\s+catalogo\.productos\s+set\s+([^;]*?)\s+where/gi)].map((m) => m[1].replace(/\s+/g, ' '))
+    expect(sets).toEqual(['descripcion = v_nuevo'])
+    expect(src).not.toMatch(/execute\s/i)   // sin SQL dinámico
+    // y lo prueba con datos: cambia el nombre en modo piloto y nada más del catálogo
+    const piloto = await crearBaseDePrueba({ piloto: true })
+    try {
+      const resto = async () => (await piloto.admin.query(`select md5(string_agg((t.id, t.codigo, t.presentacion, t.marca, t.principio_activo, t.unidad_medida, t.estado)::text, '|' order by t.id)) m from catalogo.productos t`)).rows[0].m
+      const antes = await resto()
+      await piloto.como(piloto.personas.sandra.id, (c) => c.query(`select wms.renombrar_producto($1, 'Nombre nuevo', 'Como figura en el registro')`, [piloto.productos.dapa]))
+      expect(await resto()).toBe(antes)
+      expect((await piloto.admin.query('select descripcion from catalogo.productos where id = $1', [piloto.productos.dapa])).rows[0].descripcion).toBe('Nombre nuevo')
+      expect((await piloto.admin.query('select count(*)::int n from wms.producto_nombre_cambios')).rows[0].n).toBe(1)
+    } finally { await piloto.cerrar() }
   })
 
   it('ninguna función dinámica arma el nombre de una tabla de Compras (format con %s/%I sobre esos esquemas)', async () => {
@@ -108,8 +130,9 @@ describe('el WMS solo lee Compras (código)', () => {
       expect(sql, f).not.toMatch(/\bcreate\s+policy\b[^;]*\bon\s+(compras|almacen|catalogo)\./i)
       for (const e of escrituras(sql)) porFuncion.push(`${f}: ${e}`)
     }
-    // 0003/0006 (crear_producto) y 0008 (editar_regulatorio): la excepción PIL-8
-    expect(porFuncion.every((x) => /(0003|0006|0008)_.*: (insert into|update) catalogo\.productos$/.test(x)), porFuncion.join('\n')).toBe(true)
+    // 0003/0006 (crear_producto) y 0008 (editar_regulatorio): la excepción PIL-8 del go-live; 0071 (renombrar_producto): la excepción aprobada por Gerencia
+    expect(porFuncion.every((x) => /(0003|0006|0008)_.*: (insert into|update) catalogo\.productos$/.test(x) || /0071_.*: update catalogo\.productos$/.test(x)), porFuncion.join('\n')).toBe(true)
+    expect(porFuncion.filter((x) => x.startsWith('0071_'))).toHaveLength(1)
   })
 
   it('la aplicación (services/, app/) no escribe en compras, almacen ni catalogo por la API', () => {

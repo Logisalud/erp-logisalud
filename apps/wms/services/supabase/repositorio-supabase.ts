@@ -7,11 +7,12 @@ import type {
 } from '@/domain/tipos'
 import type { Panorama, ProductoConReg } from '@/domain/panorama'
 import { resolverModoPiloto } from '@/domain/modo-piloto'
-import { autorizarEscrituraCatalogo, autorizarMarcaSinMaterialEnvase, esSi, validarEdicionRegulatoria, validarEntradaProducto, validarMotivoRegulatorio, type DatosRegulatorios, type EntradaProducto } from '@/domain/productos'
+import { autorizarEscrituraCatalogo, autorizarMarcaSinMaterialEnvase, esSi, validarEdicionRegulatoria, validarEntradaProducto, validarMotivoRegulatorio, validarNombreProducto, type CambioNombreProducto, type DatosRegulatorios, type EntradaProducto } from '@/domain/productos'
 import type { Actor, Repositorio, ResultadoAccion } from '../repositorio'
 import { mensajeHumano, n, s, traerTodo, type Fila } from './util'
 import { StockClienteSupabase } from './stock-cliente-supabase'
 import { hoyLima } from '@/lib/hoy-lima'
+import { camposFichaATexto, camposFichaDesdeTexto, type CampoFicha } from '@/domain/regulatorio'
 
 export function mapearPosicion(r: Fila): Posicion {
   return {
@@ -32,7 +33,7 @@ export function mapearRegulatorio(r: Fila): Regulatorio {
 
 export class RepositorioSupabase extends StockClienteSupabase implements Repositorio {
   async panorama(): Promise<Panorama> {
-    const [props, poss, asigs, docs, prods, regs, lotes, saldos] = await Promise.all([
+    const [props, poss, asigs, docs, prods, regs, lotes, saldos, ficha] = await Promise.all([
       traerTodo('propietarios', 'wms'),
       traerTodo('posiciones', 'wms'),
       traerTodo('asignaciones_posicion', 'wms'),
@@ -41,6 +42,7 @@ export class RepositorioSupabase extends StockClienteSupabase implements Reposit
       traerTodo('producto_regulatorio', 'wms'),
       traerTodo('lotes', 'wms'),
       traerTodo('saldos', 'wms'),
+      crearClienteServidor().schema('wms').from('parametros').select('valor').eq('clave', 'ficha_campos_obligatorios').maybeSingle(),
     ])
     const regPorProducto = new Map(regs.map((r) => [String(r.producto_id), mapearRegulatorio(r)]))
     const productos: ProductoConReg[] = prods.map((r) => ({
@@ -74,6 +76,7 @@ export class RepositorioSupabase extends StockClienteSupabase implements Reposit
         propietarioId: String(r.propietario_id), estado: r.estado as Saldo['estado'],
         procedenciaId: String(r.procedencia_id), cantidad: Number(r.cantidad),
       })),
+      camposFichaObligatorios: camposFichaDesdeTexto(s((ficha as { data: Fila | null }).data?.valor)),
     }
   }
 
@@ -119,8 +122,6 @@ export class RepositorioSupabase extends StockClienteSupabase implements Reposit
   }
 
   async editarRegulatorio(id: string, datos: DatosRegulatorios, motivo: string, _actor: Actor): Promise<ResultadoAccion<{ cambios: number }>> {
-    const errMotivo = validarMotivoRegulatorio(motivo)
-    if (errMotivo) return { ok: false, mensaje: errMotivo, errores: { motivo: errMotivo } }
     if ((datos.presentacion !== undefined || datos.principioActivo !== undefined) && (await this.enPiloto())) {
       return { ok: false, mensaje: 'En el piloto presentación y principio activo se corrigen en Compras: el WMS no escribe en el catálogo.' }
     }
@@ -129,9 +130,12 @@ export class RepositorioSupabase extends StockClienteSupabase implements Reposit
       if (permisoMarca) return { ok: false, mensaje: permisoMarca }
     }
     const supabase = crearClienteServidor()
-    const { data: act } = await supabase.schema('wms').from('producto_regulatorio').select('registro_sanitario, rs_vence').eq('producto_id', id).maybeSingle()
+    const { data: act } = await supabase.schema('wms').from('producto_regulatorio').select('*').eq('producto_id', id).maybeSingle()
     const v = validarEdicionRegulatoria(datos, act ? { registroSanitario: s(act.registro_sanitario), rsVence: s(act.rs_vence) } : undefined)
     if (!v.ok) return { ok: false, mensaje: 'Revisa los campos marcados.', errores: v.errores as Record<string, string> }
+    // 0071: completar un dato vacío no pide motivo; corregir uno que ya tenía valor, sí (la base exige lo mismo)
+    const errMotivo = validarMotivoRegulatorio(motivo, act ? mapearRegulatorio(act) : undefined, v.datos)
+    if (errMotivo) return { ok: false, mensaje: errMotivo, errores: { motivo: errMotivo } }
     const columnas: Record<keyof DatosRegulatorios, string> = {
       registroSanitario: 'registro_sanitario', rsVence: 'rs_vence', formaPresentacion: 'forma_presentacion',
       concentracion: 'concentracion', fabricante: 'fabricante', condicionAlmacenamiento: 'condicion_almacenamiento',
@@ -143,8 +147,37 @@ export class RepositorioSupabase extends StockClienteSupabase implements Reposit
       if (x === undefined) continue
       json[col] = k === 'sinMaterialEnvase' ? String(esSi(x)) : x
     }
-    const { data, error } = await supabase.schema('wms').rpc('editar_regulatorio', { p_producto: id, p_datos: json, p_motivo: motivo })
+    const { data, error } = await supabase.schema('wms').rpc('editar_regulatorio', { p_producto: id, p_datos: json, p_motivo: motivo?.trim() || null })
     return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true, cambios: Number(data ?? 0) }
+  }
+
+  /** 0071 (excepción PIL-8): Katia o Sandra cambian SOLO el nombre (descripcion) del producto en el catálogo de Compras, con motivo e historial. */
+  async renombrarProducto(id: string, nombre: string, motivo: string, actor: Actor): Promise<ResultadoAccion<{ cambio: boolean }>> {
+    const v = validarNombreProducto(nombre, motivo, actor.roles)
+    if (!v.ok) return { ok: false, mensaje: v.mensaje, errores: v.errores }
+    const { data, error } = await crearClienteServidor().schema('wms').rpc('renombrar_producto', { p_producto: id, p_nombre: v.nombre, p_motivo: motivo.trim() })
+    return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true, cambio: data === true }
+  }
+
+  async historialNombre(id: string): Promise<CambioNombreProducto[]> {
+    const supabase = crearClienteServidor()
+    const { data, error } = await supabase.schema('wms').from('producto_nombre_cambios').select('*').eq('producto_id', id).order('id', { ascending: false })
+    if (error) throw new Error(`No se pudo leer el historial del nombre: ${error.message}`)
+    const ids = [...new Set((data ?? []).map((r: Fila) => String(r.usuario)))]
+    const nombres = new Map<string, string>()
+    if (ids.length) {
+      const { data: perfiles } = await supabase.from('perfiles').select('id, nombre').in('id', ids)
+      for (const r of (perfiles ?? []) as Fila[]) nombres.set(String(r.id), String(r.nombre ?? r.id))
+    }
+    return (data ?? []).map((r: Fila) => ({
+      id: String(r.id), productoId: String(r.producto_id), anterior: String(r.nombre_anterior), nuevo: String(r.nombre_nuevo),
+      usuario: nombres.get(String(r.usuario)) ?? 'Usuario', ts: String(r.ts), motivo: String(r.motivo),
+    }))
+  }
+
+  async cambiarCamposFichaObligatorios(campos: CampoFicha[], _actor: Actor): Promise<ResultadoAccion> {
+    const { error } = await crearClienteServidor().schema('wms').rpc('cambiar_campos_ficha_obligatorios', { p_campos: camposFichaATexto(campos) })
+    return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true }
   }
 
   async historialRegulatorio(id: string): Promise<CambioRegulatorio[]> {

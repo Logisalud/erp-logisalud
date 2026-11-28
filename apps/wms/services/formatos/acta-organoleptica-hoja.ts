@@ -18,6 +18,16 @@ export async function hojaActaOrganoleptica(a: OrganolepticaVista, extra: ExtraA
   const lineas = Math.max(1, Math.ceil((obs.length * 3.9) / 640))
   ws.getRow(33).height = Math.max(12.8, lineas * 10.5 + 2)
 
+  // 0071: la OC va en su propio campo, en la fila 9 (libre en el formato), con la misma forma que «N° DAM/Guía Remisión» de la fila 7: etiqueta N9:P9 y valor Q9:W9.
+  if (valores.N9) {
+    const borde = { style: 'thin' as const, color: { indexed: 64 } as unknown as ExcelJS.Color }
+    try { ws.unMergeCells('Q9:R9') } catch { /* ya estaba separada */ }
+    ws.mergeCells('Q9:W9')
+    for (const dir of ['N9', 'Q9']) ws.getCell(dir).border = { left: borde, right: borde, top: borde, bottom: borde }
+    ws.getCell('N9').font = { ...(ws.getCell('N9').font ?? {}), bold: true, size: 8 }
+    ws.getRow(9).height = Math.max(ws.getRow(9).height ?? 10.5, 11.25)
+  }
+
   for (const [dir, { texto, centro }] of Object.entries(valores)) {
     const celda = ws.getCell(dir)
     celda.value = texto

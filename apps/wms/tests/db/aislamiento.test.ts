@@ -354,6 +354,8 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     'sincronizar_oc', 'sincronizar_ocs_abiertas',
     // Piloto (0040): marca de proveedor «vencimiento solo mes y año» y aprobación de una versión de formato (la 0039 no agrega funciones)
     'marcar_proveedor_vencimiento', 'aprobar_version_formato',
+    // 0071: nombre del producto (excepción PIL-8), firma del acta organoléptica con destino y campos de la ficha que bloquean aprobar; `_campos_ficha_obligatorios` es interna
+    'renombrar_producto', 'firmar_acta_organoleptica', 'cambiar_campos_ficha_obligatorios',
   ]
 
   it('solo la API conocida tiene EXECUTE para authenticated; los ayudantes internos no', async () => {

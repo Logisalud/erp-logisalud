@@ -7,6 +7,7 @@ import { join } from 'node:path'
 export const CONSERVAR = [
   'area_estado_admitido', 'contactos_vendedores', 'asignaciones_posicion', 'cargos_usuario', 'documentos_regulatorios', 'documentos_sustento', 'estados_sanitarios', 'fabricantes', 'origenes', 'parametros',
   'perfil_documental_cliente', 'permisos_rol', 'personal_transporte', 'posicion_geometria', 'posiciones', 'producto_codigos', 'producto_regulatorio', 'producto_regulatorio_cambios',
+  'producto_nombre_cambios', // 0071: el nombre del producto vive en el catálogo de Compras (no se reinicia): su historial se conserva
   'propietarios', 'tablas_muestreo', 'tablas_muestreo_tramos', 'tipos_area', 'tipos_movimiento', 'transiciones_estado', 'usuario_roles', 'vehiculos', 'vistas_guardadas',
   'formatos_versiones', 'proveedores_config',
   'oc_sincronizacion', // solo dice cuándo se sincronizó con Compras por última vez: se conserva
