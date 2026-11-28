@@ -362,6 +362,8 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     'elegir_cuarentena_prevista', 'revisar_stock_en_recepcion',
     // 0071: nombre del producto (excepción PIL-8), firma del acta organoléptica con destino y campos de la ficha que bloquean aprobar; `_campos_ficha_obligatorios` es interna
     'renombrar_producto', 'firmar_acta_organoleptica', 'cambiar_campos_ficha_obligatorios',
+    // 0073: firma guardada en el perfil (toma auth.uid()); `_crear_tarea_traslado` y `_cerrar_tareas_traslado` son internas
+    'guardar_mi_firma',
   ]
 
   it('solo la API conocida tiene EXECUTE para authenticated; los ayudantes internos no', async () => {
