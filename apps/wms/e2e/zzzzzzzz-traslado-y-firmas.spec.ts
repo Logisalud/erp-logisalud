@@ -80,7 +80,7 @@ test.describe('Inicio de Dirección Técnica y traslado a Aprobados', () => {
 
   test('tarea de traslado a Aprobados con verificación: Mis tareas → Mover precargado → otra persona verifica → la tarea se cierra', async ({ page }) => {
     await entrarComo(page, 'jefe_almacen')
-    const tarea = page.getByTestId('mis-tareas').getByTestId('tarea').filter({ hasText: 'Mover a su ubicación definitiva' }).filter({ hasNotText: 'en movimiento' }).first()
+    const tarea = page.getByTestId('mis-tareas').getByTestId('tarea').filter({ hasText: 'Mover a su ubicación definitiva' }).filter({ hasNotText: /en movimiento|en conteo/ }).first()
     await expect(tarea).toContainText('Aprobado · por trasladar')
     const titulo = (await tarea.locator('span.font-medium').first().innerText()).trim()
     await tarea.click()

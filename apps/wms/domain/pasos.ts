@@ -216,15 +216,17 @@ export function misTareas(
   salidas: readonly { id: string; numero: string; cliente?: string; faltaGuiaVigente?: boolean; etapa: EtapaSalida; requiereEmbalaje?: boolean; guiaEnEspera?: boolean; tipo?: TipoSalida; motivo?: string; devolucion?: 'POR_EJECUTAR' | 'POR_VERIFICAR'; devolucionHref?: string; sinPedido?: boolean; origen?: 'PEDIDO' | 'MANUAL'; rutaNumero?: string }[],
   ingresos: readonly { id: string; numero: string; estado: EstadoSolicitud; etiquetaTipo: string; etiquetaEstado: string }[],
   etiquetaEtapa: Record<EtapaSalida, string>,
-  traslados: readonly { id: string; producto: string; lote: string; cantidad: number; origen: string; vencida?: boolean; enMovimiento?: boolean }[] = [],
+  traslados: readonly { id: string; producto: string; lote: string; cantidad: number; origen: string; vencida?: boolean; enMovimiento?: boolean; enConteo?: string }[] = [],
 ): TareaPendiente[] {
   const tareas: (TareaPendiente & { orden: number })[] = []
   // 0073: «Mover a su ubicación definitiva» — lo hace cualquier auxiliar o jefe y lo verifica otra persona. Van primero (mientras tanto no se puede picar), la más antigua antes.
   traslados.forEach((t, k) => {
-    const siguiente: SiguientePaso = t.enMovimiento
+    const siguiente: SiguientePaso = t.enConteo
+      ? { texto: 'Esperar que se cierre el conteo de su ubicación', responsable: R.devuelve, href: '/conteos', boton: 'Ver conteos' }
+      : t.enMovimiento
       ? { texto: 'Verificar el movimiento (otra persona, no quien lo movió)', responsable: R.devuelve, href: '/movimientos', boton: 'Ver movimientos' }
       : { texto: 'Mover a su ubicación definitiva', responsable: R.devuelve, href: `/movimientos/nuevo?traslado=${encodeURIComponent(t.id)}`, boton: 'Mover' }
-    if (esMiTarea(roles, siguiente)) tareas.push({ clave: `t-${t.id}`, tipo: 'TRASLADO', titulo: `${t.producto} · lote ${t.lote}`, donde: `Aprobado · por trasladar (${t.cantidad.toLocaleString('es-PE')} u en ${t.origen})${t.enMovimiento ? ' · en movimiento, falta verificar' : ''}${t.vencida ? ' · más de 24 h' : ''}`, siguiente, orden: -1000 + k })
+    if (esMiTarea(roles, siguiente)) tareas.push({ clave: `t-${t.id}`, tipo: 'TRASLADO', titulo: `${t.producto} · lote ${t.lote}`, donde: `Aprobado · por trasladar (${t.cantidad.toLocaleString('es-PE')} u en ${t.origen})${t.enMovimiento ? ' · en movimiento, falta verificar' : ''}${t.enConteo ? ' · su ubicación está en conteo' : ''}${t.vencida ? ' · más de 24 h' : ''}`, siguiente, orden: -1000 + k })
   })
   for (const s of salidas) {
     const a = avanceDeSalida(s.etapa, s.id, { sinEmbalaje: s.requiereEmbalaje === false, guiaEnEspera: s.guiaEnEspera, tipo: s.tipo, destruccion: s.motivo === 'DESTRUCCION', devolucion: s.devolucion, devolucionHref: s.devolucionHref, faltaGuiaVigente: s.faltaGuiaVigente, sinPedido: s.sinPedido, sinRuta: s.tipo === 'CLIENTE' ? undefined : !s.rutaNumero, porRuta: s.origen === 'MANUAL' && s.tipo !== 'CLIENTE' })

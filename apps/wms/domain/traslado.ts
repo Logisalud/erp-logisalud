@@ -31,6 +31,8 @@ export interface TareaTraslado {
   id: string
   /** Todo lo que falta mover ya está en un movimiento abierto: falta que otra persona lo verifique. */
   enMovimiento?: boolean
+  /** Su ubicación está en un conteo abierto (el motivo): se mueve cuando el conteo se cierre. */
+  enConteo?: string
   actaNumero?: string
   productoId: string
   producto: string
@@ -92,11 +94,14 @@ export function tareasDeTraslado(p: Panorama, registros: readonly RegistroTareaT
     const cantidad = origenes.reduce((n, o) => n + o.cantidad, 0)
     if (cantidad <= 0) continue
     // Lo que ya está en un movimiento abierto no se vuelve a ofrecer: la tarea sigue abierta, «en movimiento», hasta que otra persona verifique.
-    const libres = origenes.map((o) => ({ ...o, cantidad: Math.max(0, o.cantidad - (reservado.get(o.celdaClave) ?? 0)) })).filter((o) => o.cantidad > 0)
-    const enMovimiento = libres.length === 0
-    out.push({ enMovimiento,
+    const sinReservar = origenes.map((o) => ({ ...o, cantidad: Math.max(0, o.cantidad - (reservado.get(o.celdaClave) ?? 0)) })).filter((o) => o.cantidad > 0)
+    // Una ubicación en conteo no se mueve hasta que el conteo se cierre.
+    const libres = sinReservar.filter((o) => !bloqueadas[o.posicionId])
+    const enMovimiento = sinReservar.length === 0
+    const enConteo = !enMovimiento && libres.length === 0 ? bloqueadas[sinReservar[0].posicionId] : undefined
+    out.push({ enMovimiento, enConteo,
       id: r.id, actaNumero: r.actaNumero, productoId: r.productoId, producto: prod.get(r.productoId)?.descripcion ?? '—', loteId: r.loteId, lote: lote.get(r.loteId)?.codigo ?? '—',
-      propietarioId: r.propietarioId, propietario: prop.get(r.propietarioId)?.codigo ?? '—', creadaEn: r.creadaEn, origenes: enMovimiento ? origenes : libres, cantidad: enMovimiento ? cantidad : libres.reduce((n, o) => n + o.cantidad, 0),
+      propietarioId: r.propietarioId, propietario: prop.get(r.propietarioId)?.codigo ?? '—', creadaEn: r.creadaEn, origenes: enMovimiento || enConteo ? origenes : libres, cantidad: enMovimiento || enConteo ? cantidad : libres.reduce((n, o) => n + o.cantidad, 0),
       destino: destinoSugerido(p, r, bloqueadas), vencida: porTrasladarVencido(r.creadaEn, ahoraIso, plazoHoras),
     })
   }

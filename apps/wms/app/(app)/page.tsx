@@ -160,7 +160,7 @@ export default async function Inicio() {
     repo.listarMovimientos(), repo.listarConteos(), repo.listarAjustes(), repo.tareasTraslado().catch(() => []),
   ])
   // 0073: tareas «Mover a su ubicación definitiva» (auxiliares y jefes) y «Faltan tus firmas» (DT, Jefe de Almacén, responsable de conteo)
-  const traslados = tareasDeTraslado(p, registrosTraslado, new Date().toISOString(), undefined, {}, reservadoPorCelda(ordenes))
+  const traslados = tareasDeTraslado(p, registrosTraslado, new Date().toISOString(), undefined, await repo.posicionesBloqueadas().catch(() => ({})), reservadoPorCelda(ordenes))
   const firmas = firmasPendientes(ctx.roles,
     ingresos.filter((i) => i.actaEnFirmas).map((i) => ({ solicitudId: i.id, solicitudNumero: i.numero, actaId: i.actaEnFirmas!.id, actaNumero: i.actaEnFirmas!.numero, generadaEn: i.actaEnFirmas!.generadaEn, firmas: i.actaEnFirmas!.firmas })),
     cola.organolepticas.map((o) => ({ id: o.id, numero: o.numero, producto: o.producto, lote: o.lote, creadaEn: o.creadaEn })))
@@ -168,7 +168,7 @@ export default async function Inicio() {
   const esDT = ctx.roles.includes('direccion_tecnica')
   const salidas = ctx.roles.some((r) => r !== 'usuario_cliente' && r !== 'dt_cliente') ? await repo.listarSalidas().catch(() => []) : []
   const tareas = misTareas(ctx.roles, salidas, ingresos.map((i) => ({ id: i.id, numero: i.numero, estado: i.estado, etiquetaTipo: ETIQUETA_TIPO_INGRESO[i.tipo], etiquetaEstado: ETIQUETA_ESTADO_SOLICITUD[i.estado] })), ETIQUETA_ETAPA,
-    traslados.map((t) => ({ id: t.id, producto: t.producto, lote: t.lote, cantidad: t.cantidad, origen: t.origenes.map((o) => o.codigo).join(', '), vencida: t.vencida, enMovimiento: t.enMovimiento })))
+    traslados.map((t) => ({ id: t.id, producto: t.producto, lote: t.lote, cantidad: t.cantidad, origen: t.origenes.map((o) => o.codigo).join(', '), vencida: t.vencida, enMovimiento: t.enMovimiento, enConteo: t.enConteo })))
   const alertasMias = (ctx.roles.includes('direccion_tecnica') ? conteo.direccion_tecnica : 0) + (ctx.roles.some((r) => r === 'jefe_almacen') ? conteo.jefe_almacen : 0) + (ctx.roles.includes('asistente_dt') ? conteo.asistente_dt : 0) + (ctx.roles.includes('jefe_transporte') ? conteo.jefe_transporte : 0)
   const avisos = avisosPara(ctx.roles, p, {
     porAutorizar: ingresos.filter((i) => i.paso === 'POR_AUTORIZAR').length,

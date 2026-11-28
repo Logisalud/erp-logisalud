@@ -38,11 +38,12 @@ export default async function NuevoMovimiento({ searchParams }: { searchParams?:
             ? <>Destino sugerido: <strong className="tabular">{tarea.destino.codigo}</strong> ({TEXTO_RAZON_DESTINO[tarea.destino.razon]}). Puedes cambiarlo en la línea.</>
             : 'No hay una ubicación libre de Aprobados para este propietario: elige el destino en la línea o avisa al Jefe de Almacén.'}</p>
           {tarea.enMovimiento && <p className="mt-1 text-sm font-medium text-amber-900" data-testid="tarea-en-movimiento">Ya está en un movimiento abierto: falta que otra persona lo verifique en Movimientos.</p>}
+          {tarea.enConteo && <p className="mt-1 text-sm font-medium text-amber-900" data-testid="tarea-en-conteo">Su ubicación está en un conteo abierto ({tarea.enConteo}): se mueve cuando el conteo se cierre.</p>}
           <p className="mt-1 text-xs text-gray-600">Lo mueve un auxiliar o un jefe y lo verifica otra persona. La tarea se cierra cuando se verifica.</p>
         </section>
       )}
       {tareaCerrada && <Aviso tipo="ok" testid="tarea-traslado-cerrada">Esa tarea de traslado ya no tiene nada por mover: ya se trasladó y se verificó.</Aviso>}
-      <FormMovimientoTabla usuarioId={ctx.usuario.id} inicial={tarea && !tarea.enMovimiento ? borradorDeTraslado(tarea, `traslado-${tarea.id}`) : undefined} />
+      <FormMovimientoTabla usuarioId={ctx.usuario.id} inicial={tarea && !tarea.enMovimiento && !tarea.enConteo ? borradorDeTraslado(tarea, `traslado-${tarea.id}`) : undefined} />
     </div>
   )
 }
