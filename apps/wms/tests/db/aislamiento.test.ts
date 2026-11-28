@@ -285,6 +285,9 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     'stock_cliente_por_token', 'kardex_cliente_por_token', 'crear_enlace_stock_cliente', 'revocar_enlace_stock_cliente',
     // Seguimiento para el cliente (0069): la carita también la llama `anon`; los contactos de vendedores y las opciones son del Administrador (tests/db/seguimiento-pantalla.test.ts)
     'seguimiento_responder', 'guardar_contacto_vendedor', 'cargar_contactos_vendedores', 'guardar_opcion_seguimiento',
+    // Maestro de transportistas de proveedores (0072): lo edita el Jefe de Transporte; desde el acta se agrega y se firma (tests/db/transportistas.test.ts)
+    'guardar_transportista', 'guardar_vehiculo_transportista', 'guardar_conductor_transportista', 'asociar_proveedor_transportista',
+    'agregar_transportista_desde_acta', 'firmar_acta_transportista',
     // S2 (0012)
     'aprobar_salida_vencida', 'asignar_salida', 'editar_asignacion', 'cancelar_salida', 'confirmar_salida', 'crear_salida',
     'dar_conformidad', 'disponibilidad_por_lote', 'generar_orden_picking', 'lote_bloqueado', 'proponer_reemplazo', 'registrar_picking',
