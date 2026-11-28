@@ -1,7 +1,7 @@
 // OS-5 en los 4 viewports: retornos (recepción tipo devolución), liberación LS-POE.04.05 (observación y dictamen del DT del cliente) y muestreo LS-TB.02.02.
 // Va al final (zz-): crea una Orden de Salida ya despachada y un ingreso de cliente, y no debe alterar los conteos de las demás pruebas. En serie.
 import { expect, test, type Page } from '@playwright/test'
-import { capturar, entrarComo, sinDesborde, type RolDemo } from './ayudas'
+import { capturar, entrarComo, sinDesborde, type RolDemo, firmarConMiFirma } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -39,12 +39,15 @@ async function firmarActa(page: Page) {
   await expect(page.getByTestId('firma-TRANSPORTISTA')).toContainText('Firmó')
   await cambiarRol(page, 'auxiliar')
   await page.getByTestId('firmar-RESPONSABLE_CONTEO').click()
+  await firmarConMiFirma(page, page.getByTestId('firma-RESPONSABLE_CONTEO'))
   await expect(page.getByTestId('firma-RESPONSABLE_CONTEO')).toContainText('Firmó')
   await cambiarRol(page, 'jefe_almacen')
   await page.getByTestId('firmar-JEFE_ALMACEN').click()
+  await firmarConMiFirma(page, page.getByTestId('firma-JEFE_ALMACEN'))
   await expect(page.getByTestId('firma-JEFE_ALMACEN')).toContainText('Firmó')
   await cambiarRol(page, 'direccion_tecnica')
   await page.getByTestId('firmar-DIRECCION_TECNICA').click()
+  await firmarConMiFirma(page, page.getByTestId('firma-DIRECCION_TECNICA'))
   await expect(page.getByTestId('firma-DIRECCION_TECNICA')).toContainText('Firmó')
 }
 
@@ -62,8 +65,7 @@ async function recibirYConfirmar(page: Page, numero: string) {
   await page.getByTestId('guardar-datos').click()
   await expect(page.getByText('Datos de la recepción guardados.')).toBeVisible()
   await firmarActa(page)
-  await cambiarRol(page, 'jefe_almacen')
-  await page.getByTestId('confirmar-ingreso').click()
+  // 0070: con la cuarta firma el ingreso se confirma solo (ya no hay botón «Confirmar»)
   await expect(page.getByTestId('ingreso-confirmado')).toBeVisible()
 }
 

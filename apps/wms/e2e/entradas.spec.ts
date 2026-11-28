@@ -1,7 +1,7 @@
 // Flujos del Batch 2 (entradas y calidad) en los 4 viewports. Modo demostración, en serie:
 // cada prueba parte de lo que dejó la anterior (el servidor se reinicia por viewport).
 import { expect, test, type Page } from '@playwright/test'
-import { capturar, entrarComo, esTelefono, sinDesborde, type RolDemo } from './ayudas'
+import { capturar, entrarComo, esTelefono, sinDesborde, type RolDemo, firmarConMiFirma } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -50,12 +50,15 @@ async function generarYFirmarActa(page: Page, info: Parameters<typeof capturar>[
   await expect(page.getByTestId('guardar-datos')).toHaveCount(0) // con la primera firma el contenido queda fijo
   await cambiarRol(page, 'auxiliar')
   await page.getByTestId('firmar-RESPONSABLE_CONTEO').click()
+  await firmarConMiFirma(page, page.getByTestId('firma-RESPONSABLE_CONTEO'))
   await expect(page.getByTestId('firma-RESPONSABLE_CONTEO')).toContainText('Firmó')
   await cambiarRol(page, 'jefe_almacen')
   await page.getByTestId('firmar-JEFE_ALMACEN').click()
+  await firmarConMiFirma(page, page.getByTestId('firma-JEFE_ALMACEN'))
   await expect(page.getByTestId('firma-JEFE_ALMACEN')).toContainText('Firmó')
   await cambiarRol(page, 'direccion_tecnica')
   await page.getByTestId('firmar-DIRECCION_TECNICA').click()
+  await firmarConMiFirma(page, page.getByTestId('firma-DIRECCION_TECNICA'))
   await expect(page.getByTestId('firma-DIRECCION_TECNICA')).toContainText('Firmó')
 }
 
@@ -363,6 +366,7 @@ test.describe('calidad', () => {
     await fila.click()
     await expect(page.getByTestId('panel-decision')).toBeVisible()
     await capturar(page, info, 'calidad-acta-decision', { completa: true })
+    await firmarConMiFirma(page, page.getByTestId('panel-decision'))
     await page.getByTestId('aprobar').click()
     await expect(page.getByTestId('resultado-acta')).toContainText('Aprobado')
     await expect(page.getByTestId('resultado-acta')).toContainText('Huella')
@@ -378,6 +382,7 @@ test.describe('calidad', () => {
     await expect(page.getByTestId('aprobar')).toBeDisabled()
     await expect(page.getByTestId('motivo-no-aprobar')).toContainText('vencido')
     await capturar(page, info, 'calidad-rs-vencido', { completa: true })
+    await firmarConMiFirma(page, page.getByTestId('panel-decision'))
     await page.getByTestId('rechazar').click()
     await expect(page.getByTestId('resultado-acta')).toContainText('Bajas/Rechazados')
   })

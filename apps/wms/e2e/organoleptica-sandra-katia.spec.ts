@@ -1,7 +1,7 @@
 // 0071 · Reglas 8 a 11 de Gerencia: el acta organoléptica de Sandra llega a la firma de Katia, con la ficha editada ahí mismo. Solo aserciones (sin capturas).
 // Corre en escritorio 1440×900 (la pantalla es la misma en los demás tamaños; los E2E de calidad de siempre cubren los 4 viewports).
 import { expect, test, type Page } from '@playwright/test'
-import { entrarComo, enDias, sinDesborde } from './ayudas'
+import { entrarComo, enDias, firmarConMiFirma, sinDesborde } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -94,6 +94,7 @@ test.describe('acta organoléptica de Sandra a la firma de Katia con ficha edita
     await expect(page.getByTestId('dato-fabricante')).toContainText('Intipharma Lab S.A.C.')
 
     // Katia cambia el destino que propuso Sandra (Devolución) y aprueba con su firma
+    await firmarConMiFirma(page, page.getByTestId('panel-decision'))   // 0073: la primera vez Katia dibuja su firma y queda guardada
     await page.getByTestId('aprobar').click()
     await expect(page.getByTestId('resultado-acta')).toContainText('Aprobado')
     await expect(page.getByTestId('destino-final')).toContainText('Aprobado')

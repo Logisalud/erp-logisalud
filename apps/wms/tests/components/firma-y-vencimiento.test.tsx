@@ -90,11 +90,11 @@ describe('firmas del acta de recepción', () => {
   })
   it('el botón de cada parte aparece solo cuando le toca y es de quien tiene ese rol; se ve quién registró al transportista', () => {
     const t = firma('TRANSPORTISTA', 'Pedro Quispe', { dni: '45678912', placa: 'ABC-123', imagenRef: 'firmas/' + 'a'.repeat(16) + '-' + 'b'.repeat(64) + '.png', imagenHash: 'b'.repeat(64) })
-    const { rerender } = render(<PanelActa solicitud={solicitud([t])} roles={['direccion_tecnica']} motivoSinActa={null} base="/wms" />)
+    const { rerender } = render(<PanelActa solicitud={solicitud([t])} roles={['direccion_tecnica']} motivoSinActa={null} base="/wms/entradas/s1" />)
     expect(screen.getByTestId('le-toca')).toHaveTextContent('Responsable de conteo')
     expect(screen.queryByTestId('firmar-DIRECCION_TECNICA')).toBeNull()
     expect(within(screen.getByTestId('firma-TRANSPORTISTA')).getByTestId('capturado-por')).toHaveTextContent('Registró: Christians')
-    expect(within(screen.getByTestId('firma-TRANSPORTISTA')).getByRole('img', { name: /Firma de Pedro Quispe/ })).toHaveAttribute('src', '/wms/entradas/s1/acta/a1/firma')
+    expect(within(screen.getByTestId('firma-TRANSPORTISTA')).getByRole('img', { name: /Firma de Pedro Quispe/ })).toHaveAttribute('src', '/wms/entradas/s1/acta/a1/firma?rol=TRANSPORTISTA')
     rerender(<PanelActa solicitud={solicitud([t, firma('RESPONSABLE_CONTEO', 'Christians'), firma('JEFE_ALMACEN', 'Charlie')])} roles={['direccion_tecnica']} motivoSinActa={null} base="/wms" />)
     expect(screen.getByTestId('firmar-DIRECCION_TECNICA')).toBeInTheDocument()
   })

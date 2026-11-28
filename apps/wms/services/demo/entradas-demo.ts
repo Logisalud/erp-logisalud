@@ -1655,7 +1655,11 @@ function sembrar(e: EstadoDemo) {
   const s = e.panorama.saldos.find((x) => x.loteId === traslado?.id)
   if (s) e.aprobadoEn[s.procedenciaId] = horasAtras(30)
   // 0073: su tarea «Mover a su ubicación definitiva» lleva más de 24 h (ya hubo recordatorio al Jefe)
-  if (s) crearTareaTraslado(e, { numero: 'Batch 1', ingresoLoteId: s.procedenciaId }, KATIA, horasAtras(30))
+  if (s) {
+    const id = crearTareaTraslado(e, { numero: 'Batch 1', ingresoLoteId: s.procedenciaId }, KATIA, horasAtras(30))
+    // Su aviso inmediato fue hace 30 h (ya se vio); lo que queda abierto es el recordatorio de las 24 h (D-28b)
+    e.alertas = e.alertas.filter((a) => (a as ConClave).clave !== `traslado-tarea:${id}`)
+  }
 }
 
 // ── Fachada asíncrona (la interfaz del repositorio) ─────────────────────────

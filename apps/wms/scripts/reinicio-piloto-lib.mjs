@@ -25,6 +25,8 @@ export const BORRAR = [
   'ruta_logger_importes', 'ruta_logger_lecturas', 'respuestas_entrega', 'seguimiento_intentos', 'seguimiento_tokens', 'enlaces_stock_cliente', 'ruta_paradas', 'ruta_paradas_eventos', 'ruta_versiones', 'rutas', 'saldos', 'salida_lineas', 'salida_movimientos', 'salidas', 'solicitud_ingreso_cambios',
   'solicitud_ingreso_lineas', 'solicitud_ingreso_versiones', 'solicitudes_ingreso',
   'acta_transportista', // de qué transportista del maestro salió la firma de un acta (0072): se va con las actas
+  'tareas_traslado', // 0073: tareas «Mover a su ubicación definitiva»: se van con los lotes y las actas
+  'firmas_usuario', // 0073: firma guardada en el perfil; su imagen está en `firmas/` del bucket, que el reinicio borra: cada persona la vuelve a dibujar
 ]
 /** Se REINICIAN (decisión de Sebas, 7-nov): la fila se conserva, el contador vuelve a su base. `correlativos` (actas, órdenes, movimientos…) vuelve a 0. `guia_correlativos` NO vuelve a 0: la serie TTT1 es la REAL
  *  (la comparte el panel de Nubefact), así que vuelve a su valor de siembra y SIN confirmar; la guía real solo arranca cuando se confirma el correlativo (`confirmar_correlativo_guia`). */
