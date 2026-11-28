@@ -1,5 +1,5 @@
 // 0073 · Reglas 3, 6 y 7 de Gerencia: tarea de traslado a Aprobados con verificación, firma guardada e Inicio de DT con «Faltan tus firmas».
-// Solo aserciones (sin capturas). Corre al final de la suite (la demo guarda su estado en el servidor y estas pruebas firman actas y mueven stock).
+// Solo aserciones (sin capturas). Corre después de entradas (necesita sus actas en firma) y antes de inventario (sus conteos bloquean ubicaciones).
 import { expect, test, type Page } from '@playwright/test'
 import { dibujarFirma, entrarComo, esTelefono, firmarConMiFirma, sinDesborde } from './ayudas'
 
