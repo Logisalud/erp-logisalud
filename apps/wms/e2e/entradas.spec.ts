@@ -63,7 +63,7 @@ test.describe('entradas: la solicitud es lo primero', () => {
   test('la lista muestra las solicitudes (SI-AAAA-NNNNN) y su paso; el almacén no crea solicitudes', async ({ page }, info) => {
     await entrarComo(page, 'jefe_almacen')
     await page.goto('/wms/entradas')
-    await expect(page.getByRole('heading', { name: 'Entradas' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Solicitudes de ingreso' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Nueva solicitud' })).toHaveCount(0)
     await expect(page.getByText(/SI-\d{4}-\d{5}/).filter({ visible: true }).first()).toBeVisible()
     await expect(page.getByText('Por llegar').filter({ visible: true }).first()).toBeVisible()
@@ -421,7 +421,7 @@ test.describe('alertas y expedientes', () => {
   test('los enlaces de las entradas (lista, alertas, búsqueda) no dan "No encontramos eso"', async ({ page }) => {
     await entrarComo(page, 'jefe_almacen')
     await page.goto('/wms/entradas')
-    const hrefs = await page.$$eval('a[href^="/wms/entradas/"]', (as) => [...new Set(as.map((a) => a.getAttribute('href')!))].filter((h) => !h.endsWith('/nuevo') && !h.endsWith('/entradas/oc')))
+    const hrefs = await page.$$eval('a[href^="/wms/entradas/"]', (as) => [...new Set(as.map((a) => a.getAttribute('href')!))].filter((h) => !h.endsWith('/nuevo') && !h.endsWith('/entradas/oc') && !h.endsWith('/entradas/actas') && !h.endsWith('/entradas/organolepticas')))   // las dos listas de actas del menú (0072) no son solicitudes
     expect(hrefs.length).toBeGreaterThan(2)
     for (const h of hrefs) {
       await page.goto(h)

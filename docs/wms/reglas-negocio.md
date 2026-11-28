@@ -255,3 +255,9 @@ Ningún registro se oculta ni se borra. Toda corrección deja historia (usuario,
 - El cliente de almacenamiento ve en su stock **solo lo Aprobado y ubicado en su área de Aprobados**.
 - Lo «Aprobado · por trasladar» (todavía en Cuarentena o Recepción) aparece **solo como informativo** y **no se puede ordenar**.
 - Se aplica cuando se construyan las vistas de cliente (B3, con SEC1 en producción, D-68).
+
+## Maestro de transportistas de proveedores (migración 0072, sin aplicar)
+- **Qué guarda:** la empresa de transporte (razón social, RUC de 11 dígitos, contacto), sus vehículos (placa y marca), sus conductores (nombre, DNI de 8 dígitos y licencia) y los proveedores de Compras a los que suele atender (por RUC). Nada se borra: se desactiva. Una placa no se repite dentro de una empresa (se compara sin guiones ni espacios) y un DNI tampoco.
+- **Quién lo llena:** el Jefe de Transporte (y el Administrador, que cuenta como él). Lo lee todo el personal; el conductor y el usuario de cliente no.
+- **En el acta de recepción:** quien registra la firma del transportista elige la empresa (primero las que atienden al proveedor de la solicitud), el vehículo y el conductor, y se autocompletan nombre, DNI y placa. Si falta el vehículo, el conductor o la empresa, lo agrega ahí mismo y queda en el maestro (solo agrega: no edita ni desactiva); una empresa nueva queda asociada al proveedor de la solicitud. Solo se puede mientras el acta no tenga la firma del transportista.
+- **La firma no cambia:** se dibuja cada vez, en el mismo orden (transportista → responsable de conteo → Jefe de Almacén → Dirección Técnica). Junto con la firma queda anotado de qué empresa, vehículo y conductor del maestro salió (inmutable, como la firma). Si se cambia a mano el DNI o la placa, esa elección se suelta: lo anotado siempre coincide con lo firmado. Se puede seguir firmando con los datos escritos a mano.

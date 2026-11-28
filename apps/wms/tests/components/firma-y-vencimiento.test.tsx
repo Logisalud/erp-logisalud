@@ -13,6 +13,12 @@ const acc = vi.hoisted(() => {
   }
 })
 vi.mock('@/app/acciones-entradas', () => acc)
+// 0072: la firma del transportista va por la acción del maestro (con lo elegido del maestro; aquí, nada elegido)
+const accT = vi.hoisted(() => ({
+  firmarActaTransportistaAccion: vi.fn(async (..._a: unknown[]) => ({ ok: true as const, completa: false })),
+  maestroParaActaAccion: vi.fn(async () => []), agregarTransportistaDesdeActaAccion: vi.fn(async (..._a: unknown[]) => ({ ok: true as const, transportistaId: 't' })),
+}))
+vi.mock('@/app/acciones-transportistas', () => accT)
 import { CuadroFirma } from '@/components/firma/cuadro-firma'
 import { PanelActa } from '@/components/entradas/panel-acta'
 import { PanelVencimiento } from '@/components/lotes/panel-vencimiento'
@@ -102,7 +108,7 @@ describe('firmas del acta de recepción', () => {
     expect(screen.getByTestId('firmar-transportista')).toBeDisabled()
     await userEvent.click(screen.getByTestId('firma-lista'))
     await userEvent.click(screen.getByTestId('firmar-transportista'))
-    expect(acc.firmarActaAccion).toHaveBeenCalledWith('a1', { rol: 'TRANSPORTISTA', nombre: 'Pedro Quispe', dni: '45678912', placa: 'ABC-123', imagen: 'data:image/png;base64,FIRMA' })
+    expect(accT.firmarActaTransportistaAccion).toHaveBeenCalledWith('a1', { nombre: 'Pedro Quispe', dni: '45678912', placa: 'ABC-123', imagen: 'data:image/png;base64,FIRMA' }, { transportistaId: undefined, vehiculoId: undefined, conductorId: undefined })
   })
 })
 

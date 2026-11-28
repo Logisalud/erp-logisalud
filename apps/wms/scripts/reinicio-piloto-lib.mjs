@@ -10,6 +10,7 @@ export const CONSERVAR = [
   'producto_nombre_cambios', // 0071: el nombre del producto vive en el catálogo de Compras (no se reinicia): su historial se conserva
   'propietarios', 'tablas_muestreo', 'tablas_muestreo_tramos', 'tipos_area', 'tipos_movimiento', 'transiciones_estado', 'usuario_roles', 'vehiculos', 'vistas_guardadas',
   'formatos_versiones', 'proveedores_config',
+  'transportistas', 'transportista_vehiculos', 'transportista_conductores', 'transportista_proveedores', // maestro de transportistas de proveedores (0072): es configuración
   'oc_sincronizacion', // solo dice cuándo se sincronizó con Compras por última vez: se conserva
   'reinicios',      // el registro de reinicios queda FUERA de lo que se borra
 ]
@@ -23,6 +24,7 @@ export const BORRAR = [
   'partidas', 'pedidos_despacho', 'programacion_conteos', 'quiebres_stock', 'registros_ls_fr_43_03', 'reservas', 'reservas_lote', 'revision_focos', 'revision_pendientes', 'revisiones_diarias', 'ruta_cierres',
   'ruta_logger_importes', 'ruta_logger_lecturas', 'respuestas_entrega', 'seguimiento_intentos', 'seguimiento_tokens', 'enlaces_stock_cliente', 'ruta_paradas', 'ruta_paradas_eventos', 'ruta_versiones', 'rutas', 'saldos', 'salida_lineas', 'salida_movimientos', 'salidas', 'solicitud_ingreso_cambios',
   'solicitud_ingreso_lineas', 'solicitud_ingreso_versiones', 'solicitudes_ingreso',
+  'acta_transportista', // de qué transportista del maestro salió la firma de un acta (0072): se va con las actas
 ]
 /** Se REINICIAN (decisión de Sebas, 7-nov): la fila se conserva, el contador vuelve a su base. `correlativos` (actas, órdenes, movimientos…) vuelve a 0. `guia_correlativos` NO vuelve a 0: la serie TTT1 es la REAL
  *  (la comparte el panel de Nubefact), así que vuelve a su valor de siembra y SIN confirmar; la guía real solo arranca cuando se confirma el correlativo (`confirmar_correlativo_guia`). */

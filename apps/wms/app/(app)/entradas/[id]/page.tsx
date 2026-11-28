@@ -22,6 +22,7 @@ import { HistorialSolicitud } from '@/components/entradas/historial-solicitud'
 import { LineasSolicitud } from '@/components/entradas/lineas-solicitud'
 import { PanelActa } from '@/components/entradas/panel-acta'
 import { SinActa } from '@/components/entradas/sin-acta'
+import { DocumentosSolicitud } from '@/components/entradas/documentos-solicitud'
 
 export const metadata = { title: 'Solicitud de ingreso — WMS LOGISALUD' }
 
@@ -141,6 +142,8 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
         <h2 id="solicitud" className="font-heading text-lg font-medium uppercase tracking-wide text-gray-800">Historial de la solicitud</h2>
         <HistorialSolicitud solicitud={sol} puedeEditar={puedeAjustar} />
       </section>
+
+      <DocumentosSolicitud solicitud={sol} prefijo={prefijo} />
 
       {sol.expedienteId && (
         <Link href={`/expedientes/${sol.expedienteId}`} className="btn-secondary" data-testid="ver-expediente"><FolderOpen className="h-5 w-5" aria-hidden />Ver el expediente de {sol.ocCodigo ?? sol.numero}</Link>

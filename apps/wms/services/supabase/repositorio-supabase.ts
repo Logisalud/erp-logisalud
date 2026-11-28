@@ -10,7 +10,7 @@ import { resolverModoPiloto } from '@/domain/modo-piloto'
 import { autorizarEscrituraCatalogo, autorizarMarcaSinMaterialEnvase, esSi, validarEdicionRegulatoria, validarEntradaProducto, validarMotivoRegulatorio, validarNombreProducto, type CambioNombreProducto, type DatosRegulatorios, type EntradaProducto } from '@/domain/productos'
 import type { Actor, Repositorio, ResultadoAccion } from '../repositorio'
 import { mensajeHumano, n, s, traerTodo, type Fila } from './util'
-import { StockClienteSupabase } from './stock-cliente-supabase'
+import { TransportistasSupabase } from './transportistas-supabase'
 import { hoyLima } from '@/lib/hoy-lima'
 import { camposFichaATexto, camposFichaDesdeTexto, type CampoFicha } from '@/domain/regulatorio'
 
@@ -31,7 +31,7 @@ export function mapearRegulatorio(r: Fila): Regulatorio {
   }
 }
 
-export class RepositorioSupabase extends StockClienteSupabase implements Repositorio {
+export class RepositorioSupabase extends TransportistasSupabase implements Repositorio {
   async panorama(): Promise<Panorama> {
     const [props, poss, asigs, docs, prods, regs, lotes, saldos, ficha] = await Promise.all([
       traerTodo('propietarios', 'wms'),
