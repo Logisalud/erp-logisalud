@@ -196,6 +196,8 @@ export interface Saldo {
   estado: Estado
   procedenciaId: string
   cantidad: number
+  /** Desde cuándo están ahí estas unidades (última entrada a la celda). Sirve para la antigüedad en Recepción (0070). */
+  desde?: string
 }
 
 export interface EventoAuditoria {

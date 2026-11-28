@@ -6,6 +6,7 @@ import { asignacionVigente, ETIQUETA_AREA } from './zonas'
 import { normalizar } from './busqueda'
 import { transitoPorPosicion } from './transito'
 import type { OrdenMovimiento } from './inventario'
+import { enRecepcionVencido, textoEnRecepcion } from './recepcion'
 
 export interface FilaStockVista {
   producto: string
@@ -18,6 +19,8 @@ export interface FilaStockVista {
   propietario: string // código
   procedencia: string
   porTrasladar: boolean
+  /** 0070: recién llegado, espera el acta en Recepción: «En recepción · A-3 · hace 5 h» (vencido = pasó el plazo de 24 h). */
+  enRecepcion?: { texto: string; vencido: boolean }
 }
 
 export interface PosicionVista {
@@ -59,7 +62,7 @@ export interface VistaMapa {
   propietarios: { codigo: string; nombre: string }[]
 }
 
-export function construirVistaMapa(p: Panorama, ordenes: OrdenMovimiento[] = []): VistaMapa {
+export function construirVistaMapa(p: Panorama, ordenes: OrdenMovimiento[] = [], ahoraIso = new Date().toISOString()): VistaMapa {
   const transito = transitoPorPosicion(ordenes)
   const ind = indices(p)
   const res = resumenesDeCeldas(p)
@@ -91,6 +94,7 @@ export function construirVistaMapa(p: Panorama, ordenes: OrdenMovimiento[] = [])
             lote: f.lote.codigo, vence: f.lote.vence, cantidad: f.saldo.cantidad, estado: f.saldo.estado,
             propietario: f.propietario.codigo, procedencia: f.saldo.procedenciaId,
             porTrasladar: f.saldo.estado === 'APROBADO' && (pos.tipoArea === 'CUARENTENA' || pos.tipoArea === 'RECEPCION'),
+            ...(pos.tipoArea === 'RECEPCION' ? { enRecepcion: { texto: textoEnRecepcion(pos.codigo, f.saldo.desde, ahoraIso), vencido: enRecepcionVencido(f.saldo.desde, ahoraIso) } } : {}),
           })),
         }
       })

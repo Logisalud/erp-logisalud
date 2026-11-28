@@ -20,7 +20,8 @@ export interface OcPendiente {
   /** Fecha de emisión de la OC en Compras (AAAA-MM-DD); ayuda a encontrar la OC que se quiere recepcionar. */
   fechaEmision?: string
   fechaEntrega?: string
-  items: { ocItemId: string; productoId: string; codigo: string; descripcion: string; pedida: number; recibida: number; saldo: number; facturada: number }[]
+  /** `saldo` = saldo pendiente (0070): pedido − recibido (Compras o WMS, lo mayor) − comprometido en solicitudes abiertas del WMS. */
+  items: { ocItemId: string; productoId: string; codigo: string; descripcion: string; pedida: number; recibida: number; saldo: number; facturada: number; recibidaWms?: number; comprometidaWms?: number }[]
 }
 
 export interface LineaSolicitudVista {
@@ -54,6 +55,10 @@ export interface LineaSolicitudVista {
   posicionCodigo?: string
   /** Lo físico confirmado (solo con el ingreso confirmado). */
   fisica?: number
+  /** 0070: la línea se quitó de esta solicitud (motivo estructurado; la OC no cambia y su saldo queda para otra solicitud). */
+  retiro?: import('./recepcion').QuitarLinea
+  /** 0070: unidades de esta línea que esperan en Recepción (estado Cuarentena) y desde cuándo. */
+  enRecepcion?: { posicionCodigo: string; cantidad: number; desde?: string }
 }
 
 export interface CambioVista {
@@ -100,6 +105,9 @@ export interface RecepcionVista {
   horaFin?: string
   verificaciones: Record<string, boolean>
   observaciones?: string
+  /** 0070: posición de Cuarentena prevista (adonde pasa el stock de Recepción al emitirse el acta). */
+  posicionCuarentenaId?: string
+  posicionCuarentenaCodigo?: string
 }
 
 export interface FirmaVista {
@@ -410,6 +418,8 @@ export interface PosicionDestino {
   codigo: string
   area: string
   ocupadas: number
+  /** 0070: otra recepción en curso ya la tiene como Cuarentena prevista. */
+  prevista?: boolean
 }
 
 export interface ColaDT {

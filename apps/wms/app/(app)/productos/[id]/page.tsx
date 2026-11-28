@@ -8,7 +8,8 @@ import { puedeEditarRegulatorio, puedeValidarProducto } from '@/domain/permisos'
 import { etiquetaCampo } from '@/domain/tipos'
 import { diasHasta, situacionRS } from '@/domain/regulatorio'
 import { formatoFecha, formatoFechaHora } from '@/domain/fechas'
-import { ChipEstado, ChipPorTrasladar, ChipRS } from '@/components/chips'
+import { ChipEnRecepcion, ChipEstado, ChipPorTrasladar, ChipRS } from '@/components/chips'
+import { enRecepcionVencido, textoEnRecepcion } from '@/domain/recepcion'
 import { modoPilotoActivo } from '@/lib/modo-piloto'
 import { datosFaltantes, productoCompleto } from '@/domain/regulatorio'
 import { FormRegulatorio } from '@/components/form-regulatorio'
@@ -155,6 +156,7 @@ export default async function DetalleProducto({ params, searchParams }: { params
                       <span className="flex flex-wrap gap-1.5">
                         <ChipEstado estado={f.saldo.estado} />
                         {trasladar && <ChipPorTrasladar />}
+                        {f.posicion.tipoArea === 'RECEPCION' && <ChipEnRecepcion texto={textoEnRecepcion(f.posicion.codigo, f.saldo.desde, new Date().toISOString())} vencido={enRecepcionVencido(f.saldo.desde, new Date().toISOString())} />}
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-700"><span aria-hidden className="flex h-4 w-4 items-center justify-center rounded text-[10px] font-bold text-white" style={{ background: v.color }}>{v.letra}</span>{v.corto}</span>
                       </span>
                     </Link>

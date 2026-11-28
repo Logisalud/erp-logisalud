@@ -28,6 +28,9 @@ export interface SiguientePaso {
 export interface Avance { pasos: Paso[]; siguiente: SiguientePaso }
 
 const R = {
+  // 0070: recepcionan (confirman lo físico: qué llegó y cuánto) el auxiliar, el Jefe de Almacén, el Jefe de Transporte y la asistente de DT.
+  recepcion: { roles: ['auxiliar', 'jefe_almacen', 'jefe_transporte', 'asistente_dt'], etiqueta: 'auxiliar, Jefe de Almacén, Jefe de Transporte o asistente de DT' },
+  recepcionYFirmas: { roles: ['auxiliar', 'jefe_almacen', 'jefe_transporte', 'asistente_dt', 'direccion_tecnica'], etiqueta: 'quien recibe (verifica) y quienes firman el acta (transportista, conteo, Jefe de Almacén y DT)' },
   jefeTransporte: { roles: ['jefe_transporte'], etiqueta: 'Jefe de Transporte' },
   picker: { roles: ['auxiliar', 'jefe_almacen', 'jefe_transporte'], etiqueta: 'quien hace el picking (auxiliar)' },
   conformidad: { roles: ['conformidad_despacho', 'asistente_dt'], etiqueta: 'Conformidad de Despacho (otra persona, no quien pickeó)' },
@@ -179,8 +182,9 @@ export function avanceDeIngreso(estado: EstadoSolicitud, id: string): Avance {
   const base: Record<EstadoSolicitud, SiguientePaso> = {
     BORRADOR: { texto: 'Terminar la solicitud y enviarla a autorizar', responsable: { roles: ['asistente_dt', 'jefe_almacen', 'direccion_tecnica'], etiqueta: 'asistente de DT o Jefe de Almacén' }, href: `/entradas/${id}`, boton: 'Abrir la solicitud' },
     ENVIADA: { texto: 'Autorizar la solicitud para que se pueda recibir', responsable: R.dt, href: `/entradas/${id}`, boton: 'Revisar y autorizar' },
-    PROGRAMADA: { texto: 'Recibir la mercadería cuando llegue y contarla', responsable: { roles: ['auxiliar', 'jefe_almacen'], etiqueta: 'auxiliar o Jefe de Almacén' }, href: `/entradas/${id}`, boton: 'Registrar la recepción' },
-    EN_RECEPCION: { texto: 'Completar la verificación y firmar el acta de recepción', responsable: R.dt, href: `/entradas/${id}`, boton: 'Ir al acta' },
+    // 0070: al registrar la llegada se indica la Cuarentena prevista; lo verificado queda en Recepción y la cuarta firma del acta lo pasa solo a Cuarentena.
+    PROGRAMADA: { texto: 'Registrar la llegada (con la Cuarentena prevista) y verificar lo que llegó', responsable: R.recepcion, href: `/entradas/${id}`, boton: 'Registrar la llegada' },
+    EN_RECEPCION: { texto: 'Verificar cada línea (queda en Recepción) y firmar el acta: con la cuarta firma pasa sola a Cuarentena', responsable: R.recepcionYFirmas, href: `/entradas/${id}#acta`, boton: 'Ir al acta' },
     CERRADA: { texto: 'Terminado: el ingreso está cerrado y el acta firmada', responsable: R.nadie, fin: true },
     ANULADA: { texto: 'Anulada: no se hace nada más con esta solicitud', responsable: R.nadie, fin: true },
   }

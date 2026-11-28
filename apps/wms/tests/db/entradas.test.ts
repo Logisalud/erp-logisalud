@@ -42,7 +42,7 @@ const recibir = (sol: string) => base.como(P().charlie.id, async (c) => (await c
 const pos = (codigo = 'A-6') => idPosicion(base.admin, codigo)
 const verificar = async (linea: string, coincide: boolean, o: { cantidad?: number; lote?: string; vence?: string; motivo?: string; posicion?: string } = {}) =>
   base.como(P().charlie.id, async (c) => (await c.query('select wms.verificar_linea($1, $2, $3, $4, $5, null, $6, $7) r',
-    [linea, coincide, o.cantidad ?? null, o.lote ?? null, o.vence ?? null, o.posicion ?? await pos(), o.motivo ?? null])).rows[0].r)
+    [linea, coincide, o.cantidad ?? null, o.lote ?? null, o.vence ?? null, o.posicion ?? await pos('A-1'), o.motivo ?? null])).rows[0].r)
 
 const datosDeRecepcion = (ingreso: string, temp = 20) =>
   base.como(P().charlie.id, (c) => c.query('select wms.editar_ingreso($1, $2::jsonb)', [ingreso,
@@ -59,8 +59,12 @@ async function firmarTodo(ingreso: string) {
   return { acta }
 }
 
-const confirmar = (ingreso: string) =>
+/** La llamada manual de siempre (0070: el ingreso se confirma solo con la cuarta firma; la manual queda para actas firmadas antes). */
+const confirmarManual = (ingreso: string) =>
   base.como(P().charlie.id, async (c) => (await c.query('select wms.confirmar_ingreso($1) id', [ingreso])).rows[0].id as string)
+/** El movimiento con el que quedó confirmado el ingreso (lo confirmó la cuarta firma). */
+const confirmar = async (ingreso: string) =>
+  (await base.admin.query(`select movimiento_id from wms.ingresos where id = $1 and estado = 'CONFIRMADO'`, [ingreso])).rows[0]?.movimiento_id as string
 
 /** Compra completa: solicitud autorizada → recepción → la línea coincide → acta firmada → confirmada. */
 async function compraConfirmada(producto: string, pedida: number, cantidad: number, lote?: string) {
@@ -147,13 +151,14 @@ describe('flujo real: solicitud → verificación → acta → Cuarentena', () =
     await verificar(x.linea, true)
     expect((await falla(acta())).message).toMatch(/temperatura/i)
     await datosDeRecepcion(ing)
-    expect((await falla(confirmar(ing))).message).toMatch(/firmada por las cuatro partes/)
+    expect((await falla(confirmarManual(ing))).message).toMatch(/firmada por las cuatro partes/)
   })
 
-  it('el inventario nuevo solo nace en Cuarentena: otra zona se rechaza', async () => {
+  it('al recibir, el stock queda en Recepción (0070): otra zona se rechaza, también Cuarentena', async () => {
     const x = await solicitudDeCompra(base.productos.dapa, 3, 3)
     await recibir(x.sol)
-    expect((await falla(verificar(x.linea, true, { posicion: await pos('A-10.2') }))).message).toMatch(/nace en Cuarentena/)
+    expect((await falla(verificar(x.linea, true, { posicion: await pos('A-10.2') }))).message).toMatch(/elige una posición de Recepción/)
+    expect((await falla(verificar(x.linea, true, { posicion: await pos('A-6') }))).message).toMatch(/La de Cuarentena se indica al registrar la llegada/)
   })
 })
 
@@ -283,10 +288,8 @@ describe('la solicitud se corrige en el mismo correlativo, con historial campo a
     await compraConfirmada(base.productos.dapa, 2, 2, 'L-DUP')
     const b = await solicitudDeCompra(base.productos.dapa, 2, 2, 'L-DUP', { vence: '2029-01-31' })
     const ing = await recibir(b.sol)
-    await verificar(b.linea, true)
-    await datosDeRecepcion(ing)
-    await firmarTodo(ing)
-    const e = await falla(confirmar(ing))
+    // 0070: el lote se asegura al verificar (el stock nace en Recepción), así que el aviso sale en la recepción misma
+    const e = await falla(verificar(b.linea, true))
     expect(e.message).toMatch(/otro vencimiento/)
     expect(e.message).toMatch(/Ajusta el dato de la solicitud/)
   })
@@ -563,7 +566,7 @@ describe('acta organoléptica', () => {
     await (await decidirOrg(x.id, 'L-AP9', 'APROBADO')).decidir()
     const s = (await base.admin.query(
       `select posicion_id, producto_id, lote_id, propietario_id, procedencia_id from wms.saldos s
-        where procedencia_id = (select id from wms.ingreso_lotes where ingreso_id = $1)`, [x.id])).rows[0]
+        where procedencia_id = (select id from wms.ingreso_lotes where ingreso_id = $1) and s.cantidad > 0 and s.estado = 'APROBADO'`, [x.id])).rows[0]
     const p = (estado: string, delta: number) => ({ ...s, estado, origen: 'COMPRA_LOCAL', delta })
     const e = await falla(base.como(P().katia.id, (c) => c.query(
       `select wms.postear_movimiento('CAMBIO_ESTADO', 'x', $1::jsonb, null, null, 'ACTA', 'X', null)`,

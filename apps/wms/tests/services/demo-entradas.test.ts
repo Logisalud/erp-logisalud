@@ -19,6 +19,8 @@ beforeEach(() => {
 })
 
 const A6 = 'pos:A-6'
+/** 0070: lo que llega se verifica en Recepción (A-1..A-5, A-M1); la Cuarentena (A-6) es la prevista. */
+const A1 = 'pos:A-1'
 async function propietario(codigo: string) {
   return (await repo.panorama()).propietarios.find((p) => p.codigo === codigo)!.id
 }
@@ -50,17 +52,17 @@ async function solicitudDeCompra(codigoOc: string, cantidad: number, lote = 'T-1
 
 /** Recibe: empieza la recepción, verifica (coincide o diferencia), datos, acta firmada y confirma. */
 async function recibirTodo(id: string, opciones: { diferencia?: { cantidad: number; motivo: string }; pos?: string } = {}) {
-  exito(await repo.iniciarRecepcion(id, CHARLIE))
+  exito(await repo.iniciarRecepcion(id, CHARLIE, A6))
   const s = (await repo.obtenerSolicitud(id))!
   for (const l of s.lineas) {
     exito(await repo.verificarLinea(id, l.id, opciones.diferencia
-      ? { coincide: false, cantidad: opciones.diferencia.cantidad, motivo: opciones.diferencia.motivo, posicionId: opciones.pos ?? A6 }
-      : { coincide: true, posicionId: opciones.pos ?? A6 }, CHARLIE))
+      ? { coincide: false, cantidad: opciones.diferencia.cantidad, motivo: opciones.diferencia.motivo, posicionId: opciones.pos ?? A1 }
+      : { coincide: true, posicionId: opciones.pos ?? A1 }, CHARLIE))
   }
   exito(await repo.editarRecepcion(id, datos, CHARLIE))
   const g = exito(await repo.generarActa(id, CHARLIE))
+  // 0070: con la cuarta firma el acta se emite, el ingreso se confirma solo y el stock pasa de Recepción a la Cuarentena prevista
   await firmarTodo(g.actaId)
-  exito(await repo.confirmarIngreso(id, CHARLIE))
   return g.actaId
 }
 
@@ -87,7 +89,9 @@ describe('datos de prueba de entradas', () => {
     expect(d.lineas[0].posicionCodigo).toBeTruthy()
     const pos = (await repo.posicionesDestino('DEVOLUCION')).map((p) => p.id)
     expect(pos).toContain(d.lineas[0].posicionId)
-    expect((await repo.posicionesDestino('COMPRA_LOCAL')).map((p) => p.codigo)).toEqual(['A-6', 'A-7', 'A-8', 'A-9'])
+    // 0070: una compra se verifica en Recepción; la Cuarentena (A-6..A-9) es la prevista, adonde pasa al emitirse el acta
+    expect((await repo.posicionesDestino('COMPRA_LOCAL')).map((p) => p.codigo)).toEqual(['A-1', 'A-2', 'A-3', 'A-4', 'A-5', 'A-M1'])
+    expect((await repo.posicionesCuarentena()).map((p) => p.codigo)).toEqual(['A-6', 'A-7', 'A-8', 'A-9'])
   })
 })
 
@@ -119,7 +123,7 @@ describe('solicitud de ingreso (D-32, D-34)', () => {
     expect(await repo.autorizarSolicitud(a.id, KATIA)).toMatchObject({ ok: false })
     const s = (await repo.obtenerSolicitud(a.id))!
     expect(s).toMatchObject({ estado: 'PROGRAMADA', autorizadoPor: 'Katia' })
-    expect(s.lineas[0]).toMatchObject({ inicial: 6, cantidad: 6, ocPedida: 6 })
+    expect(s.lineas[0]).toMatchObject({ inicial: 6, cantidad: 6, ocPedida: 12 })
   })
 
   it('una línea de la OC se divide en lotes y no se repite un lote', async () => {
@@ -173,28 +177,29 @@ describe('recepción: verificar contra la solicitud', () => {
     expect(await repo.generarActa(x.id, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/Falta verificar/) })
     exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: true }, CHARLIE))
     expect(await repo.generarActa(x.id, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/Elige dónde se deja/) })
-    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: true, posicionId: A6 }, CHARLIE))
+    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: true, posicionId: A1 }, CHARLIE))
     expect(await repo.generarActa(x.id, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/temperatura/) })
   })
 
-  it('solo Cuarentena (A-6..A-9) recibe inventario de una compra; la devolución, solo Devoluciones', async () => {
+  it('una compra se verifica en Recepción (0070), nunca directo en Cuarentena; la devolución, solo en Devoluciones', async () => {
     const x = await solicitudDeCompra('OC-DEMO-0002', 6, 'Z-1')
     exito(await repo.iniciarRecepcion(x.id, CHARLIE))
-    expect(await repo.verificarLinea(x.id, x.linea.id, { coincide: true, posicionId: 'pos:A-10.2' }, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/nace en Cuarentena/) })
+    expect(await repo.verificarLinea(x.id, x.linea.id, { coincide: true, posicionId: 'pos:A-10.2' }, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/elige una posición de Recepción/) })
+    expect(await repo.verificarLinea(x.id, x.linea.id, { coincide: true, posicionId: A6 }, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/La de Cuarentena se indica al registrar la llegada/) })
     const dev = exito(await repo.crearSolicitud({
       tipo: 'DEVOLUCION', propietarioId: await propietario('DIPHASAC'), docOriginalTipo: 'BOLETA', docOriginalNumero: 'B001-2',
       lineas: [{ productoId: 'prod:1', lote: 'DV-9', vence: '30/06/2028', cantidad: 3 }],
     }, true, SANDRA))
     exito(await repo.iniciarRecepcion(dev.id, CHARLIE))
     const d = (await repo.obtenerSolicitud(dev.id))!
-    expect(await repo.verificarLinea(dev.id, d.lineas[0].id, { coincide: true, posicionId: A6 }, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/nunca pasa por Cuarentena/) })
+    expect(await repo.verificarLinea(dev.id, d.lineas[0].id, { coincide: true, posicionId: A1 }, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/nunca pasa por Cuarentena/) })
   })
 
   it('(D-35) lote distinto al declarado: ajuste explícito con motivo, no rechazo automático', async () => {
     const x = await solicitudDeCompra('OC-DEMO-0002', 6, 'DECL')
     exito(await repo.iniciarRecepcion(x.id, CHARLIE))
-    expect(await repo.verificarLinea(x.id, x.linea.id, { coincide: false, lote: 'REAL', posicionId: A6 }, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/motivo/) })
-    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: false, lote: 'REAL', motivo: 'La etiqueta dice REAL', posicionId: A6 }, CHARLIE))
+    expect(await repo.verificarLinea(x.id, x.linea.id, { coincide: false, lote: 'REAL', posicionId: A1 }, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/motivo/) })
+    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: false, lote: 'REAL', motivo: 'La etiqueta dice REAL', posicionId: A1 }, CHARLIE))
     const s = (await repo.obtenerSolicitud(x.id))!
     expect(s.lineas[0]).toMatchObject({ lote: 'REAL', verificacion: 'AJUSTADA', estadoLinea: 'AJUSTADA' })
     expect(s.cambios.find((c) => c.campo === 'lote')).toMatchObject({ antes: 'DECL', despues: 'REAL', motivo: 'La etiqueta dice REAL' })
@@ -211,11 +216,8 @@ describe('recepción: verificar contra la solicitud', () => {
     const b = exito(await repo.crearSolicitud({ tipo: 'COMPRA_LOCAL', propietarioId: await propietario('LOGISSA'), ocId: oc2.ocId, lineas: [{ ocItemId: oc2.items[0].ocItemId, lote: 'DUP', vence: '31/01/2029', cantidad: 2 }] }, true, SANDRA))
     exito(await repo.iniciarRecepcion(b.id, CHARLIE))
     const sb = (await repo.obtenerSolicitud(b.id))!
-    exito(await repo.verificarLinea(b.id, sb.lineas[0].id, { coincide: true, posicionId: A6 }, CHARLIE))
-    exito(await repo.editarRecepcion(b.id, datos, CHARLIE))
-    const g = exito(await repo.generarActa(b.id, CHARLIE))
-    await firmarTodo(g.actaId)
-    expect(await repo.confirmarIngreso(b.id, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/otro vencimiento[\s\S]*Ajusta el dato de la solicitud/) })
+    // 0070: el lote se asegura al verificar (el stock nace en Recepción): el aviso sale en la recepción misma
+    expect(await repo.verificarLinea(b.id, sb.lineas[0].id, { coincide: true, posicionId: A1 }, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/otro vencimiento[\s\S]*Ajusta el dato de la solicitud/) })
   })
 })
 
@@ -224,7 +226,7 @@ describe('ejemplos 20–23 del addendum', () => {
     const x = await solicitudDeCompra('OC-DEMO-0004', 50, 'E20')
     await recibirTodo(x.id, { diferencia: { cantidad: 45, motivo: 'La factura y la caja traen 45' } })
     const s = (await repo.obtenerSolicitud(x.id))!
-    expect(s.lineas[0]).toMatchObject({ ocPedida: 300, inicial: 50, cantidad: 45, fisica: 45, estadoLinea: 'AJUSTADA' })
+    expect(s.lineas[0]).toMatchObject({ ocPedida: 590, inicial: 50, cantidad: 45, fisica: 45, estadoLinea: 'AJUSTADA' })
     expect(s.cambios.filter((c) => c.campo === 'cantidad')).toEqual([expect.objectContaining({ antes: '50', despues: '45', usuario: 'Charlie', motivo: 'La factura y la caja traen 45' })])
     expect(s.cantidadFisica).toEqual([expect.objectContaining({ fisica: 45, estado: 'FALTA' })])
     // Alguien copia el valor a Compras (a mano).
@@ -255,11 +257,10 @@ describe('ejemplos 20–23 del addendum', () => {
     const x = await solicitudDeCompra('OC-DEMO-0002', 6, 'E23')
     expect((await repo.listarAlertas()).filter((y) => y.tipo === 'EXCEDE_OC' && y.solicitudId === x.id)).toHaveLength(0)
     exito(await repo.iniciarRecepcion(x.id, CHARLIE))
-    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: false, cantidad: 11, motivo: 'Llegaron 5 cajas de más', posicionId: A6 }, CHARLIE))
+    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: false, cantidad: 11, motivo: 'Llegaron 5 cajas de más', posicionId: A1 }, CHARLIE))
     exito(await repo.editarRecepcion(x.id, datos, CHARLIE))
     const g = exito(await repo.generarActa(x.id, CHARLIE))
     await firmarTodo(g.actaId)
-    exito(await repo.confirmarIngreso(x.id, CHARLIE))
     const a = (await repo.listarAlertas()).filter((y) => y.tipo === 'EXCEDE_OC' && y.solicitudId === x.id)
     expect(a).toHaveLength(1)
     expect(a[0]).toMatchObject({ destinatario: 'direccion_tecnica', mensaje: expect.stringMatching(/sobran 5/) })
@@ -273,7 +274,7 @@ describe('la solicitud se corrige en el mismo correlativo (D-34)', () => {
   it('cada vuelta queda campo a campo; avisa a Sandra y a Katia; lo anunciado no se reescribe', async () => {
     const x = await solicitudDeCompra('OC-DEMO-0004', 50, 'H-1')
     exito(await repo.iniciarRecepcion(x.id, CHARLIE))
-    const verificar = (cantidad: number, motivo: string) => repo.verificarLinea(x.id, x.linea.id, { coincide: false, cantidad, motivo, posicionId: A6 }, CHARLIE)
+    const verificar = (cantidad: number, motivo: string) => repo.verificarLinea(x.id, x.linea.id, { coincide: false, cantidad, motivo, posicionId: A1 }, CHARLIE)
     exito(await verificar(45, 'Faltaron 5'))
     exito(await verificar(44, 'Se rompió una caja'))
     const s = (await repo.obtenerSolicitud(x.id))!
@@ -341,7 +342,7 @@ describe('acta de recepción', () => {
   it('prellenada desde la solicitud final: lleva su número, la cantidad inicial y la verificada', async () => {
     const x = await solicitudDeCompra('OC-DEMO-0004', 50, 'P-1')
     exito(await repo.iniciarRecepcion(x.id, CHARLIE))
-    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: false, cantidad: 45, motivo: 'Faltaron 5', posicionId: A6 }, CHARLIE))
+    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: false, cantidad: 45, motivo: 'Faltaron 5', posicionId: A1 }, CHARLIE))
     exito(await repo.editarRecepcion(x.id, datos, CHARLIE))
     exito(await repo.generarActa(x.id, CHARLIE))
     const c = (await repo.obtenerSolicitud(x.id))!.actas[0].contenido
@@ -353,7 +354,7 @@ describe('acta de recepción', () => {
   it('numera I-AAAAMM-correlativo; cada rol firma con su rol; el transportista exige DNI, placa y firma', async () => {
     const x = await solicitudDeCompra('OC-DEMO-0002', 4, 'F-1')
     exito(await repo.iniciarRecepcion(x.id, CHARLIE))
-    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: true, posicionId: A6 }, CHARLIE))
+    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: true, posicionId: A1 }, CHARLIE))
     exito(await repo.editarRecepcion(x.id, { temperaturaC: 22 }, CHARLIE))
     const a = exito(await repo.generarActa(x.id, CHARLIE))
     expect((await repo.obtenerSolicitud(x.id))!.actas[0].numero).toMatch(/^I-\d{6}-\d{4}$/)
@@ -371,7 +372,7 @@ describe('acta de recepción', () => {
   it('(5) firmada no se edita; anular y reemitir conserva ambas, vinculadas, con otro número', async () => {
     const x = await solicitudDeCompra('OC-DEMO-0002', 4, 'F-2')
     exito(await repo.iniciarRecepcion(x.id, CHARLIE))
-    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: true, posicionId: A6 }, CHARLIE))
+    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: true, posicionId: A1 }, CHARLIE))
     exito(await repo.editarRecepcion(x.id, { temperaturaC: 22, placa: 'ABC-123' }, CHARLIE))
     const g = exito(await repo.generarActa(x.id, CHARLIE))
     await firmarTodo(g.actaId)

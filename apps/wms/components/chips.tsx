@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Ban, CheckCircle2, Undo2, CircleDashed, Clock, Hourglass, MessageSquareWarning, ShieldAlert, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { ArrowLeftRight, Ban, PackageOpen, CheckCircle2, Undo2, CircleDashed, Clock, Hourglass, MessageSquareWarning, ShieldAlert, ShieldCheck, TriangleAlert } from 'lucide-react'
 import type { Estado } from '@/domain/tipos'
 import type { SituacionRS } from '@/domain/regulatorio'
 import { ETIQUETA_ESTADO } from '@/domain/estados'
@@ -61,6 +61,19 @@ export function ChipEnTransito({ unidades, className = '' }: { unidades: number;
     <span className={`${base} border-teal-300 bg-teal-50 text-teal-900 ${className}`} data-testid="chip-en-transito">
       <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
       {unidades.toLocaleString('es-PE')} u en tránsito, por verificar
+    </span>
+  )
+}
+
+/**
+ * 0070: unidades recién llegadas que esperan en Recepción (estado Cuarentena) hasta que el acta se emite: «En recepción · A-3 · hace 5 h».
+ * Pasado el plazo (24 horas) se marca «Pasó el plazo»: falta firmar el acta. Texto + ícono, nunca solo color.
+ */
+export function ChipEnRecepcion({ texto, vencido = false, className = '' }: { texto: string; vencido?: boolean; className?: string }) {
+  return (
+    <span className={`${base} ${vencido ? 'border-amber-400 bg-amber-50 text-amber-950' : 'border-sky-200 bg-sky-50 text-sky-900'} ${className}`} data-testid="chip-en-recepcion">
+      <PackageOpen className="h-3.5 w-3.5" aria-hidden />
+      {texto}{vencido ? ' · pasó el plazo' : ''}
     </span>
   )
 }

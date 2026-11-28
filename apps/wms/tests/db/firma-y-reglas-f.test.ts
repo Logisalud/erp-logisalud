@@ -32,7 +32,7 @@ async function solicitud(ruc: string, vence: string, lote: string) {
   return { sol, linea, ing }
 }
 const verificar = async (linea: string) =>
-  base.como(P().charlie.id, async (c) => c.query('select wms.verificar_linea($1, true, null, null, null, null, $2, null)', [linea, await idPosicion(base.admin, 'A-6')]))
+  base.como(P().charlie.id, async (c) => c.query('select wms.verificar_linea($1, true, null, null, null, null, $2, null)', [linea, await idPosicion(base.admin, 'A-1')]))
 const alertas = async (sol: string, tipo: string) =>
   (await base.admin.query('select destinatario_rol, mensaje from wms.alertas where solicitud_id = $1 and tipo = $2', [sol, tipo])).rows
 

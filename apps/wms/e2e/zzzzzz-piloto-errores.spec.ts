@@ -61,7 +61,7 @@ test.describe('E-4 · acta sin recepción iniciada', () => {
     await expect(page.getByTestId('sin-acta-explicacion')).toBeVisible()
   })
 
-  test('la solicitud «por llegar» explica qué falta y «Iniciar recepción» arranca la recepción real', async ({ page }, info) => {
+  test('la solicitud «por llegar» explica qué falta; el único botón es «Registrar la llegada» en «Dónde va este ingreso y qué sigue»', async ({ page }, info) => {
     await entrarComo(page, 'jefe_almacen')
     await page.goto(await hrefPorLlegar(page))
     await expect(page.getByTestId('titulo-solicitud')).toBeVisible()
@@ -70,7 +70,10 @@ test.describe('E-4 · acta sin recepción iniciada', () => {
     await expect(page.getByText('Solicitud inexistente')).toHaveCount(0)
     await sinDesborde(page)
     await capturar(page, info, 'acta-sin-recepcion', { completa: true })
-    await page.getByTestId('iniciar-recepcion-acta').click()
+    await expect(page.getByTestId('sin-acta').getByRole('button')).toHaveCount(0)   // 0070: sin botón duplicado en el acta
+    await expect(page.getByTestId('iniciar-recepcion')).toHaveCount(1)
+    await expect(page.getByTestId('avance-ingreso').getByTestId('iniciar-recepcion')).toBeVisible()
+    await page.getByTestId('iniciar-recepcion').click()
     // ahora sí hay recepción: aparece el panel real del acta (todavía sin poder generarla: faltan verificaciones)
     await expect(page.getByTestId('sin-acta')).toHaveCount(0)
     await expect(page.getByTestId('generar-acta')).toBeVisible()

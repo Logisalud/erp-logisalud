@@ -1,14 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { Ban, CheckCircle2, PackageOpen, UserCheck } from 'lucide-react'
-import { anularSolicitudAccion, autorizarSolicitudAccion, iniciarRecepcionAccion } from '@/app/acciones-entradas'
+import { Ban, CheckCircle2 } from 'lucide-react'
+import { anularSolicitudAccion } from '@/app/acciones-entradas'
 import type { SolicitudDetalle } from '@/domain/entradas-vistas'
 import { useAccion } from '../usar-accion'
 import { Aviso } from './aviso'
 
-/** Los pasos que mueven la solicitud: autorizar, empezar la recepción y anular. */
-export function AccionesSolicitud({ solicitud, puedePreparar, puedeRecibir }: { solicitud: SolicitudDetalle; puedePreparar: boolean; puedeRecibir: boolean }) {
+/**
+ * Estado final de la solicitud (cerrada o anulada) y «Anular la solicitud…». Autorizar y registrar la llegada NO van aquí: su botón vive solo en
+ * «Dónde va este ingreso y qué sigue» (AccionDelPaso), para que cada paso tenga un único botón.
+ */
+export function AccionesSolicitud({ solicitud, puedePreparar }: { solicitud: SolicitudDetalle; puedePreparar: boolean }) {
   const { pendiente, mensaje, ejecutar } = useAccion()
   const [anulando, setAnulando] = useState(false)
   const [motivo, setMotivo] = useState('')
@@ -16,21 +19,7 @@ export function AccionesSolicitud({ solicitud, puedePreparar, puedeRecibir }: { 
 
   return (
     <div className="space-y-3" data-testid="acciones-solicitud">
-      {(s === 'BORRADOR' || s === 'ENVIADA') && puedePreparar && (
-        <div className="space-y-2">
-          <p className="text-sm text-gray-700">{s === 'ENVIADA' ? 'Esta solicitud espera tu autorización.' : 'Esta solicitud todavía no está autorizada.'} Al autorizarla queda programada ("por llegar") y lo anunciado ya no se reescribe.</p>
-          <button type="button" className="btn-primary" disabled={pendiente} onClick={() => ejecutar(() => autorizarSolicitudAccion(solicitud.id), { exito: 'Solicitud autorizada: queda por llegar.' })} data-testid="autorizar-solicitud"><UserCheck className="h-5 w-5" aria-hidden />{pendiente ? 'Autorizando…' : 'Autorizar la solicitud'}</button>
-        </div>
-      )}
-      {s === 'PROGRAMADA' && (
-        <div className="space-y-2">
-          <p className="text-sm text-gray-700">Cuando llegue el camión, empieza la recepción: verificas cada línea contra lo que esperamos y se arma el acta.</p>
-          {puedeRecibir ? (
-            <button type="button" className="btn-primary" disabled={pendiente} onClick={() => ejecutar(() => iniciarRecepcionAccion(solicitud.id), { exito: 'Recepción iniciada. Verifica cada línea.' })} data-testid="iniciar-recepcion"><PackageOpen className="h-5 w-5" aria-hidden />{pendiente ? 'Empezando…' : 'Empezar la recepción'}</button>
-          ) : <p className="text-sm text-gray-600">La recepción la empieza el personal de almacén.</p>}
-        </div>
-      )}
-      {s === 'CERRADA' && <Aviso tipo="ok" testid="solicitud-cerrada"><span className="flex items-center gap-1.5 font-medium"><CheckCircle2 className="h-4 w-4" aria-hidden />Solicitud cerrada</span>El inventario ya existe. Ahora espera su evaluación organoléptica.</Aviso>}
+      {s === 'CERRADA' && <Aviso tipo="ok" testid="solicitud-cerrada"><span className="flex items-center gap-1.5 font-medium"><CheckCircle2 className="h-4 w-4" aria-hidden />Solicitud cerrada</span>El acta se emitió y el inventario pasó a su posición de Cuarentena (la devolución, a Devoluciones). Ahora espera su evaluación organoléptica.</Aviso>}
       {s === 'ANULADA' && <Aviso tipo="info" testid="solicitud-anulada">Esta solicitud está anulada. Su número no se reutiliza.</Aviso>}
 
       {puedePreparar && s !== 'CERRADA' && s !== 'ANULADA' && !solicitud.bloqueadoPorFirmas && (

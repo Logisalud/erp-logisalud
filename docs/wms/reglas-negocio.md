@@ -98,7 +98,9 @@ La recepción no empieza cuando llega el camión: empieza con la **Solicitud de 
 - Unidad: la misma de Compras (unidades). Las cajas master no se cuentan.
 
 ## Recepción (REC-01, REC-02)
-1. Recepción es un proceso, no un estado. Recepción (A-1 a A-5, A-M1) es tránsito: al confirmar, el inventario nace en Cuarentena (A-6 a A-9) —o, si es devolución, en el Área de Devoluciones—.
+1. **Recepción es un proceso, no un estado; el stock existe desde la llegada (Gerencia, 2026-11-27; migración 0070).** Al registrar la llegada se indica la posición de **Cuarentena prevista** (A-6 a A-9; por defecto la primera libre; editable hasta que el acta se emite). Al confirmar (verificar) cada línea recibida nace su saldo en la posición de **Recepción** elegida (A-1 a A-5, A-M1) con estado sanitario **Cuarentena** (Recepción admite solo Cuarentena, transitorio); esa es la entrada del Kardex, con la fecha de la recepción física. Corregir o quitar una línea antes de las firmas corrige ese saldo con una reversa vinculada. **El acta no se emite hasta tener las cuatro firmas** (transportista, responsable de conteo, Jefe de Almacén, DT); al emitirse, el stock pasa solo de Recepción a la Cuarentena prevista (movimiento interno referido al acta, sin verificación aparte; no es otra entrada del Kardex) y el ingreso se cierra solo (lotes, expediente, actas organolépticas, alertas): ya no existe el paso «Confirmar el ingreso». Si el acta se anula, la reversa devuelve a Recepción lo que siga en Cuarentena con estado Cuarentena; si DT ya decidió algún lote, la anulación se rechaza. Más de 24 horas en Recepción (`plazo_en_recepcion_horas`) avisa a DT y al Jefe de Almacén. El mapa y los reportes lo muestran «En recepción · A-3 · hace 5 h». La **devolución** no pasa por Recepción ni por Cuarentena: su stock nace al emitirse el acta, en el Área de Devoluciones.
+1b. **Línea que no llega (no facturada, pendiente de llegada u otro):** Sandra (o quien recibe: auxiliar, Jefe de Almacén, Jefe de Transporte) baja la cantidad según la guía/factura o la **quita de la solicitud** con motivo (No facturado, Pendiente de llegada, Otro + texto) y fecha estimada opcional. La OC de Compras no se toca. Saldo pendiente de la línea de OC = pedido − (lo mayor entre lo recibido en Compras y lo cerrado en el WMS) − lo comprometido en otras solicitudes abiertas; una línea quitada no compromete nada.
+1c. **Lotes de relleno:** en una línea activa no se aceptan «0», «-», «N/A», «S/L», «SL», «NA» ni vacío (dominio y base). Una línea quitada puede quedar sin lote.
 2. Vencimiento: se registra la **fecha completa** que muestra el producto físico. Solo si el producto mismo muestra únicamente mes y año, se usa el último día del mes (y se conserva el texto original).
 3. Temperatura (rango 15–25 °C) en el Acta de Recepción. Fuera de rango: se recibe y se alerta a Katia.
 4. Registro sanitario vencido: alerta inmediata a Katia; el lote no puede aprobarse hasta que ella resuelva.
@@ -134,7 +136,7 @@ La recepción no empieza cuando llega el camión: empieza con la **Solicitud de 
 Cada posición tiene tipo de área y propietario. El sistema bloquea combinaciones inválidas:
 | Tipo de área | Estados admitidos |
 |---|---|
-| Recepción | Ninguno (tránsito) |
+| Recepción | Cuarentena, solo transitorio: lo llena la llegada y lo vacía el acta al emitirse (0070); no se mueve a mano ni recibe carga inicial |
 | Cuarentena (compartida) | Cuarentena |
 | Devoluciones (por propietario) | Devoluciones, solo con origen devolución |
 | Aprobados (por propietario) | Aprobado |

@@ -354,6 +354,9 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     'sincronizar_oc', 'sincronizar_ocs_abiertas',
     // Piloto (0040): marca de proveedor «vencimiento solo mes y año» y aprobación de una versión de formato (la 0039 no agrega funciones)
     'marcar_proveedor_vencimiento', 'aprobar_version_formato',
+    // Recepción con stock (0070): Cuarentena prevista y alerta de 24 horas en Recepción; `_stock_recepcion_linea`, `_revertir_stock_linea`,
+    // `_mover_recepcion_a_cuarentena`, `_devolver_a_recepcion`, `_emitir_acta_recepcion`, `_acta_recepcion_en_curso` y `_lote_de_relleno` son internas
+    'elegir_cuarentena_prevista', 'revisar_stock_en_recepcion',
   ]
 
   it('solo la API conocida tiene EXECUTE para authenticated; los ayudantes internos no', async () => {

@@ -29,6 +29,13 @@ export const AREAS_FUERA_DE_ALCANCE: ReadonlySet<TipoArea> = new Set<TipoArea>([
  */
 export const AREAS_DE_SALIDA: ReadonlySet<TipoArea> = new Set<TipoArea>(['DESPACHO'])
 
+/**
+ * Zonas que solo alimenta la llegada (0070): Recepción recibe lo verificado (en Cuarentena) y lo vacía el acta de recepción al emitirse.
+ * Ni un movimiento manual ni la carga inicial la eligen como destino.
+ */
+export const AREAS_SOLO_DEL_ACTA: ReadonlySet<TipoArea> = new Set<TipoArea>(['RECEPCION'])
+export const MENSAJE_RECEPCION_SOLO_ACTA = 'Recepción la llena solo la llegada y la vacía el acta de recepción al emitirse: no se mueve a mano.'
+
 interface ReglaArea {
   estado: Estado
   origenRequerido?: Origen
@@ -36,6 +43,8 @@ interface ReglaArea {
 
 /** Matriz "Zonas BPA y compatibilidad" (reglas-negocio.md). */
 const MATRIZ: Partial<Record<TipoArea, ReglaArea[]>> = {
+  // 0070: Recepción es tránsito; guarda lo recién llegado en Cuarentena hasta que el acta se emite. Recepción NUNCA es un estado.
+  RECEPCION: [{ estado: 'CUARENTENA' }],
   CUARENTENA: [{ estado: 'CUARENTENA' }],
   DEVOLUCIONES: [{ estado: 'DEVOLUCIONES', origenRequerido: 'DEVOLUCION' }],
   APROBADOS: [{ estado: 'APROBADO' }],
@@ -52,7 +61,8 @@ export function areaAdmite(area: TipoArea, estado: Estado, origen: Origen): bool
 export function mensajeZonaNoAdmite(area: TipoArea, estado: Estado): string {
   const a = ETIQUETA_AREA[area]
   if (AREAS_DE_SALIDA.has(area) && estado === 'APROBADO') return `${a} se usa solo en las salidas.`
-  if (area === 'RECEPCION' || area === 'CONTRAMUESTRA') {
+  if (area === 'RECEPCION') return estado === 'CUARENTENA' ? MENSAJE_RECEPCION_SOLO_ACTA : 'Recepción no es un estado: solo guarda lo recién llegado, en Cuarentena.'
+  if (area === 'CONTRAMUESTRA') {
     return `${a} no recibe stock en este momento.`
   }
   // Mensajes humanos para los casos de todos los días.

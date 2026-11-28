@@ -1,9 +1,9 @@
 'use client'
 
 import { useCallback, useState } from 'react'
-import { Ban, CheckCircle2, ClipboardCheck, Download, FilePlus2, Fingerprint, PenLine, RotateCcw } from 'lucide-react'
+import { Ban, CheckCircle2, Download, FilePlus2, Fingerprint, PenLine, RotateCcw } from 'lucide-react'
 import {
-  anularActaAccion, confirmarIngresoAccion, firmarActaAccion, generarActaAccion, reemitirActaAccion,
+  anularActaAccion, firmarActaAccion, generarActaAccion, reemitirActaAccion,
 } from '@/app/acciones-entradas'
 import { ESTADO_INICIAL, ETIQUETA_ROL_FIRMA, ROLES_FIRMA, puedeFirmarComo, siguienteEnFirmar, type RolFirma } from '@/domain/entradas'
 import type { ActaRecepcionVista, SolicitudDetalle } from '@/domain/entradas-vistas'
@@ -122,7 +122,6 @@ export function PanelActa({ solicitud, roles, motivoSinActa, base }: { solicitud
           {vigente.estado === 'FIRMADA' && !ingreso.confirmado && (
             <div className="space-y-3 rounded-lg border border-teal-200 bg-teal-50 p-4">
               <p className="text-sm text-teal-950"><strong>Acta firmada por las cuatro partes.</strong> Al confirmar, las unidades nacen en {destino} en las posiciones elegidas y quedan esperando su evaluación organoléptica.</p>
-              {puedeEjecutar && <button type="button" className="btn-primary" disabled={pendiente} onClick={() => ejecutar(() => confirmarIngresoAccion(ingreso.id), { exito: `Ingreso confirmado. Las unidades están en ${destino}.` })} data-testid="confirmar-ingreso"><ClipboardCheck className="h-5 w-5" aria-hidden />{pendiente ? 'Confirmando…' : 'Confirmar el ingreso'}</button>}
             </div>
           )}
           {ingreso.confirmado && <Aviso tipo="ok" testid="ingreso-confirmado">Ingreso confirmado el {formatoFechaHora(ingreso.confirmadoEn)}. Las unidades están en {destino}.</Aviso>}

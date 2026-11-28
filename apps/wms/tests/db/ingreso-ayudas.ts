@@ -29,7 +29,7 @@ export function ayudasDeIngreso(base: BaseDePrueba) {
     return id
   }
 
-  const recibir = (sol: string) => base.como(P().charlie.id, async (c) => (await c.query('select wms.iniciar_recepcion($1) id', [sol])).rows[0].id as string)
+  const recibir = (sol: string, cuarentena: string | null = null) => base.como(P().charlie.id, async (c) => (await c.query('select wms.iniciar_recepcion($1, $2) id', [sol, cuarentena])).rows[0].id as string)
   const verificar = async (linea: string, posicion: string) =>
     base.como(P().charlie.id, (c) => c.query('select wms.verificar_linea($1, true, null, null, null, null, $2, null)', [linea, posicion]))
   const datosRecepcion = (ingreso: string) =>
@@ -42,7 +42,8 @@ export function ayudasDeIngreso(base: BaseDePrueba) {
     await base.como(P().katia.id, (c) => c.query(`select wms.firmar_acta_recepcion($1, 'DIRECCION_TECNICA', 'Katia Zapata')`, [acta]))
     return acta
   }
-  const confirmar = (ingreso: string) => base.como(P().charlie.id, async (c) => (await c.query('select wms.confirmar_ingreso($1) id', [ingreso])).rows[0].id as string)
+  // 0070: el ingreso se confirma solo con la cuarta firma del acta; esto devuelve su movimiento (para las pruebas que lo usaban).
+  const confirmar = async (ingreso: string) => (await uno('select movimiento_id from wms.ingresos where id = $1 and estado = $2', [ingreso, 'CONFIRMADO']))?.movimiento_id as string
 
   /** Una solicitud nueva (devolución o ingreso de cliente) creada por Sandra, recibida y confirmada: devuelve el ingreso y el acta organoléptica de su primer lote. */
   async function ingresoDirecto(o: { tipo: 'DEVOLUCION' | 'INGRESO_CLIENTE'; propietario: string; producto: string; lote: string; cantidad: number; posicion: string; vence?: string }) {
@@ -56,12 +57,14 @@ export function ayudasDeIngreso(base: BaseDePrueba) {
 
   async function recepcionCompleta(sol: string, posicion: string) {
     const lineas = await q('select id from wms.solicitud_ingreso_lineas where solicitud_id = $1 and cantidad > 0 order by creado_en', [sol])
-    const ing = await recibir(sol)
-    const pos = await idPosicion(base.admin, posicion)
+    // 0070: compra e ingreso de cliente se verifican en Recepción (A-1) con la Cuarentena prevista; la devolución, directo en su área.
+    const elegida = await idPosicion(base.admin, posicion)
+    const area = (await uno('select tipo_area from wms.posiciones where id = $1', [elegida])).tipo_area as string
+    const ing = await recibir(sol, area === 'CUARENTENA' ? elegida : null)
+    const pos = area === 'CUARENTENA' ? await idPosicion(base.admin, 'A-1') : elegida
     for (const l of lineas) await verificar(l.id, pos)
     await datosRecepcion(ing)
     const acta = await firmarTodo(ing)
-    await confirmar(ing)
     const orgs = await q('select id from wms.actas_organolepticas where ingreso_id = $1 order by numero', [ing])
     return { sol, ing, acta, orgs: orgs.map((r) => r.id as string), org: orgs[0]?.id as string }
   }

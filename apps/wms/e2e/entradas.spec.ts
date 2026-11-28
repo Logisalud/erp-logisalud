@@ -159,12 +159,19 @@ test.describe('entradas: la solicitud es lo primero', () => {
     await capturar(page, info, 'solicitud-cantidades', { completa: true })
   })
 
-  test('recepción completa de la OC-0002: verificar, datos, acta con cuatro firmas y confirmar; aparece "Cantidad física confirmada"', async ({ page }, info) => {
+  test('recepción con stock en Recepción y acta de 4 firmas que lo pasa a Cuarentena (OC-0002); aparece "Cantidad física confirmada"', async ({ page }, info) => {
     await entrarComo(page, 'jefe_almacen')
     await abrirSolicitud(page, /OC-DEMO-0002/)
+    // Un solo botón por paso: «Registrar la llegada» vive en la caja «Dónde va este ingreso y qué sigue», con la Cuarentena prevista
+    await expect(page.getByTestId('iniciar-recepcion')).toHaveCount(1)
+    await expect(page.getByTestId('iniciar-recepcion-acta')).toHaveCount(0)
+    await page.getByTestId('cuarentena-prevista').selectOption('pos:A-7')
     await page.getByTestId('iniciar-recepcion').click()
+    await expect(page.getByTestId('cuarentena-actual')).toHaveText('A-7')
+    await page.getByLabel('Se deja en Recepción').selectOption('pos:A-3')
     await page.getByTestId('coincide').click()
     await expect(page.getByTestId('progreso-verificacion')).toContainText('Verificadas 1 de 1')
+    await expect(page.getByTestId('chip-en-recepcion')).toContainText('En recepción · A-3')
     await expect(page.getByTestId('generar-acta')).toBeDisabled()
     await expect(page.getByTestId('motivo-sin-acta')).toContainText('temperatura')
     await page.getByLabel(/Temperatura/).fill('21')
@@ -174,9 +181,12 @@ test.describe('entradas: la solicitud es lo primero', () => {
     await capturar(page, info, 'recepcion-en-curso', { completa: true })
     await generarYFirmarActa(page, info)
     await cambiarRol(page, 'jefe_almacen')
-    await expect(page.getByText('Acta firmada por las cuatro partes')).toBeVisible()
-    await page.getByTestId('confirmar-ingreso').click()
+    // Con la cuarta firma el acta se emite: el ingreso se confirma solo (ya no hay «Confirmar el ingreso») y el stock pasó a A-7
+    await expect(page.getByTestId('confirmar-ingreso')).toHaveCount(0)
     await expect(page.getByTestId('ingreso-confirmado')).toBeVisible()
+    await expect(page.getByTestId('chip-en-recepcion')).toHaveCount(0)
+    await expect(page.getByTestId('bloque-cuarentena-prevista')).toContainText('pasó a Cuarentena')
+    await expect(page.getByTestId('cuarentena-actual')).toHaveText('A-7')
     await expect(page.getByTestId('lista-organolepticas')).toBeVisible()
     // El bloque para copiar a mano en Compras.
     const bloque = page.getByTestId('bloque-fisico')
@@ -186,6 +196,25 @@ test.describe('entradas: la solicitud es lo primero', () => {
     await expect(bloque.getByTestId('abrir-compras')).toHaveAttribute('href', /\/compras\/almacen\/recepciones\/nueva\//)
     await sinDesborde(page)
     await capturar(page, info, 'entrada-confirmada', { completa: true })
+  })
+
+  test('solicitud con línea quitada: motivo y fecha estimada; la OC no cambia y la línea queda «Quitada»', async ({ page }) => {
+    await entrarComo(page, 'asistente_dt')
+    await abrirSolicitud(page, /OC-DEMO-0005/)
+    const linea = page.getByTestId('linea-solicitud').filter({ hasText: 'Q1204' })
+    await linea.getByTestId('quitar-linea').click()
+    await expect(linea.getByTestId('confirmar-quitar')).toBeDisabled()
+    await linea.getByTestId('motivo-quitar-OTRO').check()
+    await expect(linea.getByTestId('confirmar-quitar')).toBeDisabled()   // con «Otro» hay que escribir el motivo
+    await linea.getByTestId('motivo-quitar-NO_FACTURADO').check()
+    await linea.getByTestId('fecha-quitar').fill('2026-12-15')
+    await linea.getByTestId('confirmar-quitar').click()
+    const quitada = page.getByTestId('linea-solicitud').filter({ hasText: 'Q1204' })
+    await expect(quitada.getByTestId('motivo-quitada')).toContainText('No facturado · llegaría el 15/12/2026')
+    await expect(quitada).toContainText('Quitada')
+    await expect(quitada.getByTestId('cantidad-linea')).toContainText('0')
+    await expect(page.getByTestId('historial-cambios')).toContainText('No facturado')
+    await sinDesborde(page)
   })
 
   test('el valor de la cantidad física se copia con un botón', async ({ page, context }, info) => {

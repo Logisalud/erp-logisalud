@@ -68,7 +68,12 @@ export interface Repositorio extends RepositorioInventario, RepositorioOperacion
   /** Corrige la solicitud en el MISMO correlativo (sin límite de vueltas); después de autorizada exige motivo. */
   ajustarSolicitud(id: string, cambios: CambioEntrada[], motivo: string | undefined, actor: Actor): Promise<ResultadoAccion<{ version: number }>>
   anularSolicitud(id: string, motivo: string, actor: Actor): Promise<ResultadoAccion>
-  iniciarRecepcion(id: string, actor: Actor): Promise<ResultadoAccion>
+  /** Registra la llegada con la posición de Cuarentena prevista (por defecto, la primera libre). */
+  iniciarRecepcion(id: string, actor: Actor, cuarentenaId?: string): Promise<ResultadoAccion>
+  /** Posiciones de Cuarentena para la prevista (A-6 a A-9), con su ocupación. */
+  posicionesCuarentena(): Promise<PosicionDestino[]>
+  /** Cambia la Cuarentena prevista mientras el acta no se emite. */
+  elegirCuarentenaPrevista(solicitudId: string, posicionId: string, actor: Actor): Promise<ResultadoAccion>
   /** "Esto es lo que esperamos": coincide, o hay una diferencia que actualiza la solicitud con su motivo. */
   verificarLinea(solicitudId: string, lineaId: string, datos: DatosVerificacion, actor: Actor): Promise<ResultadoAccion<{ verificadas: number; total: number }>>
   editarRecepcion(solicitudId: string, datos: DatosEdicionRecepcion, actor: Actor): Promise<ResultadoAccion>

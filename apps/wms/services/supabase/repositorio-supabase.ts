@@ -72,7 +72,7 @@ export class RepositorioSupabase extends StockClienteSupabase implements Reposit
       saldos: saldos.map((r): Saldo => ({
         posicionId: String(r.posicion_id), productoId: String(r.producto_id), loteId: String(r.lote_id),
         propietarioId: String(r.propietario_id), estado: r.estado as Saldo['estado'],
-        procedenciaId: String(r.procedencia_id), cantidad: Number(r.cantidad),
+        procedenciaId: String(r.procedencia_id), cantidad: Number(r.cantidad), desde: s(r.actualizado_en),
       })),
     }
   }
