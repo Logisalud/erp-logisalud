@@ -9,6 +9,8 @@ import { EstadoSincronizacion } from '@/components/entradas/estado-sincronizacio
 import { sincronizarOcsAlAbrir } from '@/lib/sincronizar-ocs'
 import { ChipPaso, ChipTipoIngreso } from '@/components/entradas/chips-entradas'
 import { PILDORA_ACTIVA, PILDORA_INACTIVA_HOVER } from '@/components/estilos-opcion'
+import { BarraFiltros } from '@/components/entradas/filtros-documentos'
+import { cumpleFiltros, filtrableSolicitud, hayFiltros, leerFiltros } from '@/domain/listas-documentos'
 
 export const metadata = { title: 'Entradas — WMS LOGISALUD' }
 
@@ -21,12 +23,19 @@ const FILTROS: { clave: string; etiqueta: string; cuando: ((s: SolicitudResumen)
   { clave: 'compras', etiqueta: 'Por registrar en Compras', cuando: (s) => s.registroCompras === 'FALTA' || s.registroCompras === 'NO_COINCIDE' },
 ]
 
-export default async function Entradas({ searchParams }: { searchParams: { f?: string } }) {
+export default async function Entradas({ searchParams }: { searchParams: Record<string, string | string[] | undefined> & { f?: string } }) {
   const ctx = await exigirContexto()
   const sincronizacion = await sincronizarOcsAlAbrir(ctx)
   const ingresos = await repositorio().listarSolicitudes()
   const filtro = FILTROS.find((f) => f.clave === searchParams.f) ?? FILTROS[0]
-  const lista = filtro.cuando ? ingresos.filter(filtro.cuando) : ingresos
+  // Búsqueda y filtros (proveedor, producto, OC, guía, fechas): sobre la solicitud completa, solo cuando se piden (0072). El estado son las píldoras.
+  const filtros = { ...leerFiltros(searchParams), estado: undefined }
+  const pasan = hayFiltros(filtros)
+    ? new Set((await repositorio().expedientesDeIngreso()).filter((d) => cumpleFiltros(filtrableSolicitud(d), filtros)).map((d) => d.id))
+    : null
+  const porPildora = filtro.cuando ? ingresos.filter(filtro.cuando) : ingresos
+  const lista = pasan ? porPildora.filter((i) => pasan.has(i.id)) : porPildora
+  const proveedores = [...new Set(ingresos.map((i) => i.contraparte).filter((p): p is string => !!p))].sort((a, b) => a.localeCompare(b, 'es'))
   const puedeCrear = puedePrepararSolicitud(ctx.roles)
   const num = (n: number) => n.toLocaleString('es-PE')
 
@@ -34,7 +43,7 @@ export default async function Entradas({ searchParams }: { searchParams: { f?: s
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">Entradas</h1>
+          <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">Solicitudes de ingreso</h1>
           <p className="mt-1 text-gray-700">Primero se anuncia con una solicitud; cuando llega, se verifica contra ella, se firma el acta y recién ahí nace el inventario.</p>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -43,6 +52,8 @@ export default async function Entradas({ searchParams }: { searchParams: { f?: s
         </div>
       </header>
       <EstadoSincronizacion r={sincronizacion} />
+
+      <BarraFiltros ruta="/entradas" filtros={filtros} proveedores={proveedores} conservar={{ f: filtro.clave === 'todas' ? undefined : filtro.clave }} total={porPildora.length} mostrados={lista.length} />
 
       <nav aria-label="Filtrar entradas" className="flex flex-wrap gap-2">
         {FILTROS.map((f) => {

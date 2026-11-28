@@ -14,17 +14,23 @@ import { useAccion } from '../usar-accion'
 import { Aviso } from './aviso'
 import { ChipActa } from './chips-entradas'
 import { CuadroFirma } from '../firma/cuadro-firma'
+import { firmarActaTransportistaAccion } from '@/app/acciones-transportistas'
+import type { EleccionTransportista } from '@/domain/transportistas'
+import { SelectorTransportista } from './selector-transportista'
 
-function PanelTransportista({ actaId, placaInicial, alFirmar }: { actaId: string; placaInicial?: string; alFirmar: () => void }) {
+function PanelTransportista({ actaId, placaInicial, proveedor, alFirmar }: { actaId: string; placaInicial?: string; proveedor: { ruc?: string; nombre?: string }; alFirmar: () => void }) {
   const { pendiente, mensaje, ejecutar, limpiar } = useAccion()
   const [nombre, setNombre] = useState('')
   const [dni, setDni] = useState('')
   const [placa, setPlaca] = useState(placaInicial ?? '')
   const [imagen, setImagen] = useState<string | null>(null)
+  const [eleccion, setEleccion] = useState<EleccionTransportista>({})
   const e = mensaje?.errores ?? {}
   const alCambiarFirma = useCallback((img: string | null) => { setImagen(img); if (img) limpiar() }, [limpiar])
   return (
     <div className="mt-3 space-y-4 rounded-lg border border-gray-200 bg-gray-50 p-4" data-testid="panel-transportista">
+      <SelectorTransportista actaId={actaId} proveedor={proveedor} dni={dni} placa={placa} alCambiarEleccion={setEleccion}
+        alElegir={(d) => { if (d.nombre !== undefined) setNombre(d.nombre); if (d.dni !== undefined) setDni(d.dni); if (d.placa !== undefined) setPlaca(d.placa) }} />
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="sm:col-span-1"><label htmlFor="t-nombre" className="etiqueta">Nombre completo</label><input id="t-nombre" className={`campo ${e.nombre ? '!border-red-500' : ''}`} value={nombre} onChange={(ev) => setNombre(ev.target.value)} autoComplete="off" />{e.nombre && <p role="alert" className="mt-1 text-xs text-red-700">{e.nombre}</p>}</div>
         <div><label htmlFor="t-dni" className="etiqueta">DNI</label><input id="t-dni" className={`campo tabular ${e.dni ? '!border-red-500' : ''}`} inputMode="numeric" maxLength={8} value={dni} onChange={(ev) => setDni(ev.target.value.replace(/\D/g, ''))} autoComplete="off" />{e.dni && <p role="alert" className="mt-1 text-xs text-red-700">{e.dni}</p>}</div>
@@ -38,7 +44,7 @@ function PanelTransportista({ actaId, placaInicial, alFirmar }: { actaId: string
       </div>
       {mensaje?.tipo === 'error' && !Object.keys(e).length && <Aviso tipo="error">{mensaje.texto}</Aviso>}
       <button type="button" className="btn-primary btn-sm" disabled={pendiente || !imagen} data-testid="firmar-transportista"
-        onClick={() => ejecutar(() => firmarActaAccion(actaId, { rol: 'TRANSPORTISTA', nombre, dni, placa, imagen: imagen ?? '' }), { alExito: alFirmar })}>
+        onClick={() => ejecutar(() => firmarActaTransportistaAccion(actaId, { nombre, dni, placa, imagen: imagen ?? '' }, eleccion), { alExito: alFirmar })}>
         <PenLine className="h-4 w-4" aria-hidden />{pendiente ? 'Registrando…' : 'Registrar la firma del transportista'}
       </button>
     </div>
@@ -68,7 +74,7 @@ function FilaFirma({ acta, rol, roles, placa, base, toca, solicitudId }: { acta:
       </div>
       {(f?.imagen || f?.imagenRef) && <img src={f.imagen ?? `${base}/entradas/${solicitudId}/acta/${acta.id}/firma`} alt={`Firma de ${f.nombre}`} className="mt-2 h-16 rounded border border-gray-200 bg-white p-1" />}
       {f?.imagenHash && <p className="mt-1 text-xs text-gray-600">Huella de la firma <code className="tabular">{f.imagenHash.slice(0, 12)}…</code></p>}
-      {abierto && puede && rol === 'TRANSPORTISTA' && <PanelTransportista actaId={acta.id} placaInicial={placa} alFirmar={() => setAbierto(false)} />}
+      {abierto && puede && rol === 'TRANSPORTISTA' && <PanelTransportista actaId={acta.id} placaInicial={placa} proveedor={{ ruc: acta.contenido?.ingreso?.contraparteRuc, nombre: acta.contenido?.ingreso?.contraparteNombre }} alFirmar={() => setAbierto(false)} />}
       {mensaje?.tipo === 'error' && rol !== 'TRANSPORTISTA' && <div className="mt-2"><Aviso tipo="error">{mensaje.texto}</Aviso></div>}
     </li>
   )

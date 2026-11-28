@@ -671,3 +671,9 @@ export class EntradasSupabase {
     return out
   }
 }
+
+/** Todas las solicitudes armadas como en su detalle (sin la conciliación con Compras), con una sola lectura: para las listas de actas (0072). */
+export async function detallesDeSolicitudes(): Promise<SolicitudDetalle[]> {
+  const c = await cargar()
+  return c.solicitudes.map((sol) => armarDetalle(c, sol, []))
+}

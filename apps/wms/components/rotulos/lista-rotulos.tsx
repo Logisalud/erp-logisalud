@@ -29,7 +29,7 @@ export function ListaRotulos({ cajas }: { cajas: CajaSaldo[] }) {
   return (
     <div className="mx-auto max-w-5xl space-y-5" data-testid="rotulos">
       <header>
-        <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">Rótulos de caja saldo</h1>
+        <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">Rótulos para cajas con saldo</h1>
         <p className="mt-1 max-w-3xl text-gray-600">Formato {ROTULO_CODIGO} «Status del producto (cajas saldo)». Elige las cajas: el rótulo sale con el cliente (Logisalud, Diphasac, AJR, Medic Pharma…), el producto, el R.S., el lote, el vencimiento y el status. <strong>La cantidad y la firma quedan en blanco</strong> para llenarlas a mano; la fecha del conteo viene con el día de hoy y la puedes cambiar.</p>
       </header>
 

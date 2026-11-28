@@ -10,6 +10,8 @@ import { puedeDarConformidad, puedePickear, puedePrepararSalidas, puedeVerSalida
 import { puedeEmbalar } from './embalaje'
 import { puedeCargar } from './carga'
 import { puedeVerProveedores } from './vencimiento'
+import { puedeVerListasDeActas } from './listas-documentos'
+import { puedeVerTransportistas } from './transportistas'
 
 // Estructura del menú lateral (D-131 a D-133). Dominio puro: el layout solo le pasa los roles y las alertas.
 // Es un ESPEJO de lo que cada rol ya puede hacer: no concede nada, solo decide qué enlaces se muestran.
@@ -88,7 +90,10 @@ export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embala
   ponerSi('inicio', puedeVerMisRutas(roles), { href: '/mis-rutas', etiqueta: 'Mis rutas', icono: 'rutas', destacado: true })
 
   // Entradas: lo que llega
-  ponerSi('entradas', !soloAutoriza, { href: '/entradas', etiqueta: 'Recepciones', icono: 'entradas' })
+  // Las tres listas en tabla (0072): la solicitud sigue siendo el expediente completo; las actas se listan aparte para buscarlas y firmarlas.
+  ponerSi('entradas', !soloAutoriza, { href: '/entradas', etiqueta: 'Solicitudes de ingreso', icono: 'entradas', corta: 'Solicitudes' })
+  ponerSi('entradas', !soloAutoriza && puedeVerListasDeActas(roles), { href: '/entradas/actas', etiqueta: 'Actas de recepción', icono: 'documentos', corta: 'Actas' })
+  ponerSi('entradas', !soloAutoriza && puedeVerListasDeActas(roles), { href: '/entradas/organolepticas', etiqueta: 'Actas organolépticas', icono: 'calidad', corta: 'Organolépticas' })
   ponerSi('entradas', puedeOriginarRetorno(roles), { href: '/retornos', etiqueta: 'Devoluciones', icono: 'retornos' })
 
   // Almacén: lo que hay y lo que se hace con ello
@@ -99,7 +104,7 @@ export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embala
   ponerSi('almacen', !soloAutoriza, { href: '/conteos', etiqueta: 'Conteos', icono: 'conteos' })
   ponerSi('almacen', !soloAutoriza, { href: '/revision-diaria', etiqueta: 'Revisión diaria', icono: 'revision' })
   ponerSi('almacen', !soloAutoriza, { href: '/bajas', etiqueta: 'Dar de baja', icono: 'bajas' })
-  ponerSi('almacen', !soloAutoriza && puedeImprimirRotulos(roles), { href: '/rotulos', etiqueta: 'Rótulos de caja saldo', icono: 'rotulo', corta: 'Rótulos' })
+  ponerSi('almacen', !soloAutoriza && puedeImprimirRotulos(roles), { href: '/rotulos', etiqueta: 'Rótulos para cajas con saldo', icono: 'rotulo', corta: 'Rótulos' })
 
   // Salidas: cómo empieza y se sigue una salida
   ponerSi('salidas', puedeVerBandeja(roles), { href: '/pedidos', etiqueta: SALIDAS_NOMBRES[0], icono: 'pedidos' })
@@ -126,6 +131,7 @@ export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embala
   ponerSi('control', !soloAutoriza, { href: '/ranking', etiqueta: 'Ranking del mes', icono: 'ranking', corta: 'Ranking' })
   ponerSi('control', !soloAutoriza && roles.some((r) => r !== 'auxiliar'), { href: '/propietarios', etiqueta: 'Propietarios', icono: 'propietarios' })
   ponerSi('control', puedeVerProveedores(roles), { href: '/proveedores', etiqueta: 'Proveedores', icono: 'propietarios' })
+  ponerSi('control', puedeVerTransportistas(roles), { href: '/transportistas', etiqueta: 'Transportistas de proveedores', icono: 'cargaunidad', corta: 'Transportistas' })
   ponerSi('control', puede(roles, 'configurar'), { href: '/contactos-vendedores', etiqueta: 'Seguimiento a clientes', icono: 'propietarios' })
   ponerSi('control', puede(roles, 'auditar'), { href: '/auditoria', etiqueta: 'Auditoría', icono: 'auditoria' })
   ponerSi('control', roles.includes('admin_wms') || roles.includes('direccion_tecnica'), { href: '/carga-inicial', etiqueta: 'Carga inicial', icono: 'carga' })
