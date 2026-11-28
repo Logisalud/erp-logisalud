@@ -7,12 +7,13 @@ import { leerArchivo } from '@/services/archivos'
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-/** La imagen de la firma dibujada del transportista. Se entrega solo si su huella SHA-256 coincide con la guardada en el acta. */
-export async function GET(_req: Request, { params }: { params: { id: string; actaId: string } }) {
+/** La imagen de una firma del acta (por defecto la del transportista; `?rol=` para las firmas guardadas, 0073). Se entrega solo si su huella SHA-256 coincide. */
+export async function GET(req: Request, { params }: { params: { id: string; actaId: string } }) {
+  const rol = new URL(req.url).searchParams.get('rol') ?? 'TRANSPORTISTA'
   const ctx = await obtenerContexto()
   if (!ctx || ctx.roles.length === 0) return new NextResponse('Inicia sesión para ver la firma.', { status: 401 })
   const sol = await repositorio().obtenerSolicitud(params.id)
-  const f = sol?.actas.find((a) => a.id === params.actaId)?.firmas.find((x) => x.rol === 'TRANSPORTISTA')
+  const f = sol?.actas.find((a) => a.id === params.actaId)?.firmas.find((x) => x.rol === rol)
   if (!f) return new NextResponse('No encontramos esa firma.', { status: 404 })
   let bytes: Buffer | null = null
   if (f.imagen) bytes = Buffer.from(f.imagen.replace(/^data:image\/png;base64,/, ''), 'base64')

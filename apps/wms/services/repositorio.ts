@@ -98,6 +98,14 @@ export interface Repositorio extends RepositorioInventario, RepositorioOperacion
   firmarOrganoleptica(id: string, destino: import('@/domain/entradas').DestinoSugerido, observacion: string | undefined, actor: Actor): Promise<ResultadoAccion>
   colaDireccionTecnica(): Promise<ColaDT>
 
+  // ── 0073: traslado a Aprobados y firma guardada ─────────────────────────
+  /** Las tareas «Mover a su ubicación definitiva» abiertas (lo que falta mover se calcula con `tareasDeTraslado`). */
+  tareasTraslado(): Promise<import('@/domain/traslado').RegistroTareaTraslado[]>
+  /** La firma guardada de la persona con la sesión (nunca la de otra). */
+  miFirma(actor: Actor): Promise<import('@/domain/firmas-pendientes').FirmaGuardada | null>
+  /** Guarda o reemplaza la firma dibujada (PNG en data URL) de la persona con la sesión. */
+  guardarMiFirma(imagen: string, actor: Actor): Promise<ResultadoAccion>
+
   // ── Alertas ─────────────────────────────────────────────────────────────
   /** Revisa la conciliación con Compras, los traslados vencidos y los vencimientos, y devuelve las alertas. */
   listarAlertas(): Promise<AlertaVista[]>

@@ -1,10 +1,10 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, CloudOff, RotateCcw, Send, TriangleAlert, X } from 'lucide-react'
 import { ejecutarMovimientoAccion } from '@/app/acciones-inventario'
-import { textoBarra, textoResumenLargo } from '@/domain/movimiento-tabla'
+import { textoBarra, textoResumenLargo, type BorradorMovimiento } from '@/domain/movimiento-tabla'
 import { formatoFecha } from '@/domain/fechas'
 import { PILDORA_ACTIVA_FUERTE, PILDORA_INACTIVA_HOVER } from '../../estilos-opcion'
 import { Aviso } from '../../entradas/aviso'
@@ -32,7 +32,7 @@ function useEsAncho(): boolean | null {
 type Paso = 'editar' | 'revisar'
 
 /** Crear un movimiento en modo tabla: una fila por producto, cada una con su origen y destino. Ejecutar → otra persona verifica. */
-export function FormMovimientoTabla({ usuarioId }: { usuarioId: string }) {
+export function FormMovimientoTabla({ usuarioId, inicial }: { usuarioId: string; /** 0073: la tarea de traslado abre la pantalla precargada. */ inicial?: BorradorMovimiento }) {
   const router = useRouter()
   const m = useMovimientoTabla() as usarMovimientoTablaTipo
   const b = useBorrador(usuarioId)
@@ -45,6 +45,15 @@ export function FormMovimientoTabla({ usuarioId }: { usuarioId: string }) {
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<{ texto: string; sinRespuesta: boolean } | null>(null)
   const [hecho, setHecho] = useState(false)
+  const precargado = useRef(false)
+
+  // 0073: con una tarea de traslado, producto, lote, origen, propietario y destino sugerido llegan precargados (se pueden cambiar).
+  useEffect(() => {
+    if (!inicial || !b.listo || precargado.current) return
+    precargado.current = true
+    b.soltarRecuperado()
+    void m.recuperar({ ...inicial, token: m.token })
+  }, [inicial, b, m])
 
   useEffect(() => { if (!m.motivo && !otro) m.setMotivo(MOTIVOS_RAPIDOS[0]) }, [m, otro])
 

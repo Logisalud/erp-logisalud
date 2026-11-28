@@ -18,7 +18,8 @@ export default async function ActaOrganoleptica({ params }: { params: { id: stri
   const ctx = await exigirContexto()
   const repo = repositorio()
   const id = decodeURIComponent(params.id)
-  const [acta, panorama, versiones] = await Promise.all([repo.obtenerOrganoleptica(id), repo.panorama(), repo.versionesFormato('ACTA_ORGANOLEPTICA')])
+  const [acta, panorama, versiones, miFirma] = await Promise.all([repo.obtenerOrganoleptica(id), repo.panorama(), repo.versionesFormato('ACTA_ORGANOLEPTICA'),
+    repo.miFirma({ id: ctx.usuario.id, nombre: ctx.usuario.nombre, roles: ctx.roles })])
   if (!acta) notFound()
   const puedeEditar = ctx.roles.some((r) => r === 'asistente_dt' || r === 'direccion_tecnica' || r === 'admin_wms')
   const puedeDecidir = ctx.roles.includes('direccion_tecnica')
@@ -33,6 +34,7 @@ export default async function ActaOrganoleptica({ params }: { params: { id: stri
       </header>
       <PanelFormato formato="ACTA_ORGANOLEPTICA" versiones={versiones} puedeAprobar={ctx.roles.includes('direccion_tecnica')} />
       <FormOrganoleptica key={`${acta.id}-${acta.estado}`} acta={acta} puedeEditar={puedeEditar} puedeDecidir={puedeDecidir} hoy={panorama.hoy} base={`${prefijo}/calidad/${acta.id}`} puedeRenombrar={puedeRenombrarProducto(ctx.roles)} puedeEditarFicha={puedeEditarRegulatorio(ctx.roles)}
+        miFirma={puedeDecidir ? { nombre: ctx.usuario.nombre, tiene: !!miFirma, huella: miFirma?.imagenHash, prefijo } : undefined}
         liberacion={<PanelLiberacion acta={acta} puedeObservar={puedeObservar(ctx.roles, !!acta.esDeCliente)} puedeDictaminar={puedeRegistrarDictamenCliente(ctx.roles)} soyAsistente={!ctx.roles.includes('direccion_tecnica')} />} />
     </div>
   )

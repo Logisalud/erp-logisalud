@@ -401,6 +401,7 @@ export class EntradasSupabase {
       alertasAbiertas: d.alertas.filter((a) => a.estado === 'ABIERTA').length, conDiferencias: d.conDiferencias, tiposDiferencia: d.tiposDiferencia, confirmadaEn: d.recepcion?.confirmadoEn, registroCompras: registro.get(d.id), cerradaEn: d.cerradaEn,
       aprobadaEn: d.organolepticas.filter((o) => o.decision === 'APROBADO' && o.decididoEn).map((o) => o.decididoEn!).sort().pop(),
       lotes: d.lineas.filter((l) => l.cantidad > 0).map((l) => ({ productoId: l.productoId, lote: l.lote })),
+      actaEnFirmas: ((a) => (a ? { id: a.id, numero: a.numero, generadaEn: a.generadaEn, firmas: a.firmas.map((f) => f.rol) } : undefined))(d.actas.find((a) => a.estado === 'BORRADOR')),
     }))
   }
 

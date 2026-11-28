@@ -13,6 +13,7 @@ import { camposFichaDesdeTexto, type CampoFicha } from '@/domain/regulatorio'
 import { estadoE } from './entradas-demo'
 import { modoEjemplos } from '@/lib/demo'
 import { EjemplosDemo } from './ejemplos-demo'
+import { guardarMiFirmaDemo, miFirmaDemo, tareasTrasladoDemo } from './traslado-firmas-demo'
 import { sembrarInventario } from './inventario-demo'
 import type { Actor, Repositorio, ResultadoAccion } from '../repositorio'
 
@@ -27,6 +28,11 @@ export class RepositorioDemo extends EjemplosDemo implements Repositorio {
     panorama.camposFichaObligatorios = [...ficha(estado()).camposObligatorios]
     return panorama
   }
+
+  // 0073: traslado a Aprobados y firma guardada
+  async tareasTraslado() { return tareasTrasladoDemo(estadoE()) }
+  async miFirma(actor: Actor) { return miFirmaDemo(estadoE(), actor) }
+  async guardarMiFirma(imagen: string, actor: Actor) { return guardarMiFirmaDemo(estadoE(), imagen, actor) }
 
   async auditoria(limite = 100): Promise<EventoAuditoria[]> {
     return estado().auditoria.slice(0, limite)

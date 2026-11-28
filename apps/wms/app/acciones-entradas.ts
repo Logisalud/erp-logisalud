@@ -13,6 +13,8 @@ import type { DatosEdicionRecepcion, DatosOrganolepticaGuardar, DatosVerificacio
 import type { FormatoControlado } from '@/domain/formatos'
 import type { Actor, ResultadoAccion } from '@/services/repositorio'
 
+const SIN_FIRMA_GUARDADA = 'Primero dibuja tu firma y guárdala: queda en tu perfil y después firmas con un clic.'
+
 async function quien(): Promise<Actor> {
   const ctx = await exigirContexto()
   return { id: ctx.usuario.id, nombre: ctx.usuario.nombre, roles: ctx.roles }
@@ -61,7 +63,10 @@ export async function generarActaAccion(solicitudId: string): Promise<ResultadoA
   return repositorio().generarActa(solicitudId, await quien())
 }
 export async function firmarActaAccion(actaId: string, firma: FirmaEntrada): Promise<ResultadoAccion<{ completa: boolean }>> {
-  return repositorio().firmarActa(actaId, firma, await quien())
+  const actor = await quien()
+  // 0073: responsable de conteo, Jefe de Almacén y Dirección Técnica firman con su firma guardada (la base la toma de su sesión).
+  if (firma.rol !== 'TRANSPORTISTA' && !(await repositorio().miFirma(actor))) return { ok: false, mensaje: SIN_FIRMA_GUARDADA }
+  return repositorio().firmarActa(actaId, firma, actor)
 }
 export async function anularActaAccion(actaId: string, motivo: string): Promise<ResultadoAccion> {
   return repositorio().anularActa(actaId, motivo, await quien())
@@ -83,7 +88,9 @@ export async function decidirOrganolepticaAccion(id: string, decision: Decision,
 }
 /** 0071: Katia firma eligiendo el destino (puede cambiar el que propuso Sandra). */
 export async function firmarOrganolepticaAccion(id: string, destino: DestinoSugerido, observacion: string | undefined): Promise<ResultadoAccion> {
-  return repositorio().firmarOrganoleptica(id, destino, observacion, await quien())
+  const actor = await quien()
+  if (!(await repositorio().miFirma(actor))) return { ok: false, mensaje: SIN_FIRMA_GUARDADA }   // 0073: firma guardada de Dirección Técnica
+  return repositorio().firmarOrganoleptica(id, destino, observacion, actor)
 }
 /** 0071: Sandra o Katia completan (o corrigen, con motivo) el registro sanitario, su vencimiento y el fabricante desde el acta. Misma regla que la ficha. */
 export async function editarFichaDesdeActaAccion(productoId: string, datos: Pick<DatosRegulatorios, 'registroSanitario' | 'rsVence' | 'fabricante'>, motivo: string): Promise<ResultadoAccion<{ cambios: number }>> {

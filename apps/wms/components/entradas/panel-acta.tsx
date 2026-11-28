@@ -14,6 +14,7 @@ import { useAccion } from '../usar-accion'
 import { Aviso } from './aviso'
 import { ChipActa } from './chips-entradas'
 import { CuadroFirma } from '../firma/cuadro-firma'
+import { FirmarConMiFirma } from '../firma/firmar-con-mi-firma'
 import { firmarActaTransportistaAccion } from '@/app/acciones-transportistas'
 import type { EleccionTransportista } from '@/domain/transportistas'
 import { SelectorTransportista } from './selector-transportista'
@@ -51,8 +52,9 @@ function PanelTransportista({ actaId, placaInicial, proveedor, alFirmar }: { act
   )
 }
 
-function FilaFirma({ acta, rol, roles, placa, base, toca, solicitudId }: { acta: ActaRecepcionVista; rol: RolFirma; roles: Rol[]; placa?: string; base: string; toca: RolFirma | null; solicitudId: string }) {
-  const { pendiente, mensaje, ejecutar } = useAccion()
+export interface MiFirmaPanel { nombre: string; tiene: boolean; huella?: string; prefijo: string }
+
+function FilaFirma({ acta, rol, roles, placa, base, toca, miFirma }: { acta: ActaRecepcionVista; rol: RolFirma; roles: Rol[]; placa?: string; base: string; toca: RolFirma | null; miFirma?: MiFirmaPanel }) {
   const [abierto, setAbierto] = useState(false)
   const f = acta.firmas.find((x) => x.rol === rol)
   const esMiTurno = toca === rol
@@ -69,18 +71,19 @@ function FilaFirma({ acta, rol, roles, placa, base, toca, solicitudId }: { acta:
         {f ? <span className="inline-flex items-center gap-1.5 text-sm font-medium text-green-800"><CheckCircle2 className="h-4 w-4" aria-hidden />Firmó</span>
           : puede ? (rol === 'TRANSPORTISTA'
               ? <button type="button" className="btn-secondary btn-sm" aria-expanded={abierto} onClick={() => setAbierto((x) => !x)} data-testid="abrir-transportista"><PenLine className="h-4 w-4" aria-hidden />{abierto ? 'Cerrar' : 'Firma del transportista'}</button>
-              : <button type="button" className="btn-primary btn-sm" disabled={pendiente} onClick={() => ejecutar(() => firmarActaAccion(acta.id, { rol }))} data-testid={`firmar-${rol}`}><PenLine className="h-4 w-4" aria-hidden />{pendiente ? 'Firmando…' : 'Firmar'}</button>)
+              : <button type="button" className="btn-primary btn-sm" aria-expanded={abierto} onClick={() => setAbierto((x) => !x)} data-testid={`firmar-${rol}`}><PenLine className="h-4 w-4" aria-hidden />{abierto ? 'Cerrar' : 'Firmar'}</button>)
           : acta.estado === 'BORRADOR' ? <span className="text-sm text-gray-700" data-testid={`turno-${rol}`}>{esMiTurno ? `Le toca a ${ETIQUETA_ROL_FIRMA[rol]}` : toca ? `Espera su turno: antes firma ${ETIQUETA_ROL_FIRMA[toca]}` : 'Falta su firma'}</span> : null}
       </div>
-      {(f?.imagen || f?.imagenRef) && <img src={f.imagen ?? `${base}/entradas/${solicitudId}/acta/${acta.id}/firma`} alt={`Firma de ${f.nombre}`} className="mt-2 h-16 rounded border border-gray-200 bg-white p-1" />}
+      {(f?.imagen || f?.imagenRef) && <img src={f.imagen ?? `${base}/acta/${acta.id}/firma?rol=${rol}`} alt={`Firma de ${f.nombre}`} className="mt-2 h-16 rounded border border-gray-200 bg-white p-1" />}
       {f?.imagenHash && <p className="mt-1 text-xs text-gray-600">Huella de la firma <code className="tabular">{f.imagenHash.slice(0, 12)}…</code></p>}
+      {/* 0073: responsable de conteo, Jefe de Almacén y DT firman con su firma guardada (la primera vez la dibujan aquí) */}
+      {abierto && puede && rol !== 'TRANSPORTISTA' && miFirma && <FirmarConMiFirma nombre={miFirma.nombre} tieneFirma={miFirma.tiene} huella={miFirma.huella} prefijo={miFirma.prefijo} etiqueta={`Firmar el acta ${acta.numero}`} firmar={() => firmarActaAccion(acta.id, { rol })} alFirmar={() => setAbierto(false)} />}
       {abierto && puede && rol === 'TRANSPORTISTA' && <PanelTransportista actaId={acta.id} placaInicial={placa} proveedor={{ ruc: acta.contenido?.ingreso?.contraparteRuc, nombre: acta.contenido?.ingreso?.contraparteNombre }} alFirmar={() => setAbierto(false)} />}
-      {mensaje?.tipo === 'error' && rol !== 'TRANSPORTISTA' && <div className="mt-2"><Aviso tipo="error">{mensaje.texto}</Aviso></div>}
     </li>
   )
 }
 
-export function PanelActa({ solicitud, roles, motivoSinActa, base }: { solicitud: SolicitudDetalle; roles: Rol[]; motivoSinActa: string | null; base: string }) {
+export function PanelActa({ solicitud, roles, motivoSinActa, base, miFirma }: { solicitud: SolicitudDetalle; roles: Rol[]; motivoSinActa: string | null; base: string; miFirma?: MiFirmaPanel }) {
   const ingreso = { ...solicitud, confirmado: !!solicitud.recepcion?.confirmado, confirmadoEn: solicitud.recepcion?.confirmadoEn, placa: solicitud.recepcion?.placa }
   const destino = ESTADO_INICIAL[solicitud.tipo] === 'DEVOLUCIONES' ? 'Devoluciones' : 'Cuarentena'
   const { pendiente, mensaje, ejecutar } = useAccion()
@@ -122,7 +125,7 @@ export function PanelActa({ solicitud, roles, motivoSinActa, base }: { solicitud
           {vigente.estado === 'BORRADOR' && ingreso.bloqueadoPorFirmas && <Aviso tipo="info">Ya hay firmas: el contenido del acta quedó fijo. Si hay un error, anúlala con motivo y emite otra.</Aviso>}
           <p className="text-sm text-gray-700" data-testid="orden-firmas">Se firma en este orden: transportista, responsable de conteo, Jefe de Almacén y Dirección Técnica. Cada persona firma desde su propio celular o PC, con su propio usuario.{vigente.estado === 'BORRADOR' && siguienteEnFirmar(vigente.firmas.map((x) => x.rol)) && <> <strong data-testid="le-toca">Ahora le toca a {ETIQUETA_ROL_FIRMA[siguienteEnFirmar(vigente.firmas.map((x) => x.rol))!]}.</strong></>}</p>
           <ul className="divide-y divide-gray-100" aria-label="Firmas del acta">
-            {ROLES_FIRMA.map((r) => <FilaFirma key={r} acta={vigente} rol={r} roles={roles} placa={ingreso.placa} base={base} toca={vigente.estado === 'BORRADOR' ? siguienteEnFirmar(vigente.firmas.map((x) => x.rol)) : null} solicitudId={solicitud.id} />)}
+            {ROLES_FIRMA.map((r) => <FilaFirma key={r} acta={vigente} rol={r} roles={roles} placa={ingreso.placa} base={base} toca={vigente.estado === 'BORRADOR' ? siguienteEnFirmar(vigente.firmas.map((x) => x.rol)) : null} miFirma={miFirma} />)}
           </ul>
 
           {vigente.estado === 'FIRMADA' && !ingreso.confirmado && (

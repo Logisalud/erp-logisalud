@@ -4,6 +4,7 @@ import { MARCA_BORRADOR } from '@/domain/borrador-documento'
 import { useMemo, useState, type ReactNode } from 'react'
 import { CheckCheck, Download, Fingerprint, Send } from 'lucide-react'
 import { firmarOrganolepticaAccion, guardarOrganolepticaAccion } from '@/app/acciones-entradas'
+import { FirmarConMiFirma } from '../firma/firmar-con-mi-firma'
 import { CambiarNombreProducto } from '../cambiar-nombre-producto'
 import { FichaEnActa } from './ficha-en-acta'
 import {
@@ -39,7 +40,8 @@ export function Segmentado({ nombre, valor, onCambio, deshabilitado }: { nombre:
   )
 }
 
-export function FormOrganoleptica({ acta, puedeEditar, puedeDecidir, hoy, base, liberacion, puedeRenombrar = false, puedeEditarFicha = false }: { acta: OrganolepticaVista; puedeEditar: boolean; puedeDecidir: boolean; hoy: string; base: string; liberacion?: ReactNode; puedeRenombrar?: boolean; puedeEditarFicha?: boolean }) {
+export function FormOrganoleptica({ acta, puedeEditar, puedeDecidir, hoy, base, liberacion, puedeRenombrar = false, puedeEditarFicha = false, miFirma }: { acta: OrganolepticaVista; puedeEditar: boolean; puedeDecidir: boolean; hoy: string; base: string; liberacion?: ReactNode; puedeRenombrar?: boolean; puedeEditarFicha?: boolean; miFirma?: { nombre: string; tiene: boolean; huella?: string; prefijo: string } }) {
+  const [conFirma, setConFirma] = useState(miFirma?.tiene ?? true)
   const { pendiente, mensaje, ejecutar } = useAccion()
   const bloqueada = acta.estado === 'FIRMADA'
   const editable = puedeEditar && !bloqueada
@@ -169,13 +171,15 @@ export function FormOrganoleptica({ acta, puedeEditar, puedeDecidir, hoy, base, 
           <p className="mt-2 text-sm text-gray-900" data-testid="destino-propuesto">Sandra propuso: <strong>{acta.datos.destinoSugerido ? etiquetaDestino[acta.datos.destinoSugerido] : '—'}</strong>. Puedes cambiarlo.</p>
           <div className="mt-3"><label htmlFor="obs-dt" className="etiqueta">Observación (obligatoria si rechazas)</label><input id="obs-dt" className="campo" value={obsDt} onChange={(e) => setObsDt(e.target.value)} autoComplete="off" /></div>
           {!rotaAprobar.ok && <div className="mt-3"><Aviso tipo="atencion" testid="motivo-no-aprobar">{rotaAprobar.mensaje}{acta.faltanFicha?.length ? ' Puedes completarlo arriba, en «I. El producto», y luego firmar.' : ''}</Aviso></div>}
+          {/* 0073: Dirección Técnica firma con su firma guardada (la primera vez la dibuja aquí) */}
+          {miFirma && <FirmarConMiFirma nombre={miFirma.nombre} tieneFirma={miFirma.tiene} huella={miFirma.huella} prefijo={miFirma.prefijo} alCambiarGuardada={setConFirma} />}
           <div className="mt-4 flex flex-wrap gap-3">
-            <button type="button" className="btn-primary" disabled={pendiente || !rotaAprobar.ok} onClick={() => firmar('APROBADO')} data-testid="aprobar">Aprobar y firmar</button>
+            <button type="button" className="btn-primary" disabled={pendiente || !rotaAprobar.ok || !conFirma} onClick={() => firmar('APROBADO')} data-testid="aprobar">Aprobar y firmar</button>
           </div>
           <fieldset className="mt-4 border-t border-gray-200 pt-4">
             <legend className="etiqueta">Si no se aprueba, destino</legend>
             <div role="radiogroup" className="flex flex-wrap gap-2">{(['DEVOLUCION', 'BAJA'] as const).map((d) => <button key={d} type="button" role="radio" aria-checked={destinoRechazo === d} onClick={() => setDestinoRechazo(d)} data-testid={`destino-final-${d}`} className={`min-h-11 rounded-full border px-4 text-sm font-medium ${destinoRechazo === d ? PILDORA_ACTIVA_ROJA : PILDORA_INACTIVA}`}>{etiquetaDestino[d]}</button>)}</div>
-            <button type="button" className="btn-secondary mt-3" disabled={pendiente} onClick={() => firmar(destinoRechazo)} data-testid="rechazar">Enviar a Bajas/Rechazados ({etiquetaDestino[destinoRechazo]}) y firmar</button>
+            <button type="button" className="btn-secondary mt-3" disabled={pendiente || !conFirma} onClick={() => firmar(destinoRechazo)} data-testid="rechazar">Enviar a Bajas/Rechazados ({etiquetaDestino[destinoRechazo]}) y firmar</button>
           </fieldset>
         </section>
       )}

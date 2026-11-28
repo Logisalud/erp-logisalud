@@ -19,6 +19,7 @@ import { nombrePersonaDemo } from '@/lib/sesion-demo'
 import { sumarDias } from './datos'
 import { modoPilotoDemo } from './piloto-estado'
 import { EntradasDemo, alertar, estadoE, falla, ahora, nuevoId } from './entradas-demo'
+import { cerrarTareasTraslado } from './traslado-firmas-demo'
 import { anotar, numeroDe, siguiente, type AjusteDemo, type ConteoDemo, type ConteoLineaDemo } from './libro'
 import { registrar, type EstadoDemo } from './estado'
 import type { Actor, ResultadoAccion } from '../repositorio'
@@ -353,6 +354,7 @@ export class InventarioDemo extends EntradasDemo {
         }))
       for (const l of ok) { l.verificacion = 'CONFIRMADA'; l.movimientoId = movId }
       o.movimientoId = movId
+      cerrarTareasTraslado(e, actor)   // 0073: la tarea de traslado se cierra con lo verificado
     }
     const conDif = revision.filter((r) => r.resultado === 'DIFERENCIA')
     for (const r of conDif) {

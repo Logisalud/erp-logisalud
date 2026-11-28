@@ -9,7 +9,11 @@ import type { Panorama, ProductoConReg } from '@/domain/panorama'
 import { resolverModoPiloto } from '@/domain/modo-piloto'
 import { autorizarEscrituraCatalogo, autorizarMarcaSinMaterialEnvase, esSi, validarEdicionRegulatoria, validarEntradaProducto, validarMotivoRegulatorio, validarNombreProducto, type CambioNombreProducto, type DatosRegulatorios, type EntradaProducto } from '@/domain/productos'
 import type { Actor, Repositorio, ResultadoAccion } from '../repositorio'
-import { mensajeHumano, n, s, traerTodo, type Fila } from './util'
+import { mensajeHumano, n, rpc, s, traerTodo, type Fila } from './util'
+import { guardarArchivo } from '../archivos'
+import { procesarFirmaPng } from '../firma-imagen'
+import type { RegistroTareaTraslado } from '@/domain/traslado'
+import type { FirmaGuardada } from '@/domain/firmas-pendientes'
 import { TransportistasSupabase } from './transportistas-supabase'
 import { hoyLima } from '@/lib/hoy-lima'
 import { camposFichaATexto, camposFichaDesdeTexto, type CampoFicha } from '@/domain/regulatorio'
@@ -78,6 +82,36 @@ export class RepositorioSupabase extends TransportistasSupabase implements Repos
       })),
       camposFichaObligatorios: camposFichaDesdeTexto(s((ficha as { data: Fila | null }).data?.valor)),
     }
+  }
+
+  // ── 0073: traslado a Aprobados y firma guardada ─────────────────────────
+  async tareasTraslado(): Promise<RegistroTareaTraslado[]> {
+    // Las abiertas son pocas (una por lote aprobado y no trasladado): no pasan de 1.000 filas.
+    const db = crearClienteServidor().schema('wms')
+    const { data, error } = await db.from('tareas_traslado').select('id, acta_organoleptica_id, producto_id, lote_id, propietario_id, procedencia_id, creada_en').is('cerrada_en', null).order('creada_en').order('id')
+    if (error || !data) return []
+    const actas = new Map<string, string>()
+    const ids = (data as Fila[]).map((r) => String(r.acta_organoleptica_id))
+    if (ids.length) {
+      const { data: o } = await db.from('actas_organolepticas').select('id, numero').in('id', ids)
+      for (const r of (o ?? []) as Fila[]) actas.set(String(r.id), String(r.numero))
+    }
+    return (data as Fila[]).map((r) => ({ id: String(r.id), actaNumero: actas.get(String(r.acta_organoleptica_id)), productoId: String(r.producto_id), loteId: String(r.lote_id), propietarioId: String(r.propietario_id), procedenciaId: String(r.procedencia_id), creadaEn: String(r.creada_en) }))
+  }
+
+  async miFirma(_actor: Actor): Promise<FirmaGuardada | null> {
+    // RLS: cada persona solo lee su propia fila (user_id = auth.uid()); nunca se filtra por un id que venga del cliente.
+    const { data } = await crearClienteServidor().schema('wms').from('firmas_usuario').select('imagen_ref, imagen_hash, creada_en').eq('vigente', true).maybeSingle()
+    return data ? { imagenRef: String(data.imagen_ref), imagenHash: String(data.imagen_hash), creadaEn: String(data.creada_en) } : null
+  }
+
+  async guardarMiFirma(imagen: string, _actor: Actor): Promise<ResultadoAccion> {
+    const png = procesarFirmaPng(imagen)
+    if ('error' in png) return { ok: false, mensaje: 'Dibuja tu firma y pulsa «Listo» antes de guardarla', errores: { imagen: 'Dibuja tu firma y pulsa «Listo».' } }
+    let ref: string
+    try { ref = (await guardarArchivo('firmas', `${png.hash}.png`, png.bytes, 'image/png')).ref } catch (e) { return { ok: false, mensaje: e instanceof Error ? e.message : 'No se pudo guardar la firma.' } }
+    const { error } = await rpc('guardar_mi_firma', { p_imagen: ref })
+    return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true }
   }
 
   async auditoria(limite = 100): Promise<EventoAuditoria[]> {

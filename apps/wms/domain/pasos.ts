@@ -202,7 +202,7 @@ export const ESTADOS_INGRESO: readonly EstadoSolicitud[] = Object.keys(HECHOS_IN
 
 export interface TareaPendiente {
   clave: string
-  tipo: 'SALIDA' | 'INGRESO'
+  tipo: 'SALIDA' | 'INGRESO' | 'TRASLADO'
   /** Qué es: «OS-2026-00012 · Botica Salud» o «IN-2026-00005 · compra local». */
   titulo: string
   /** Dónde va (la etapa o el estado, en palabras). */
@@ -216,8 +216,14 @@ export function misTareas(
   salidas: readonly { id: string; numero: string; cliente?: string; faltaGuiaVigente?: boolean; etapa: EtapaSalida; requiereEmbalaje?: boolean; guiaEnEspera?: boolean; tipo?: TipoSalida; motivo?: string; devolucion?: 'POR_EJECUTAR' | 'POR_VERIFICAR'; devolucionHref?: string; sinPedido?: boolean; origen?: 'PEDIDO' | 'MANUAL'; rutaNumero?: string }[],
   ingresos: readonly { id: string; numero: string; estado: EstadoSolicitud; etiquetaTipo: string; etiquetaEstado: string }[],
   etiquetaEtapa: Record<EtapaSalida, string>,
+  traslados: readonly { id: string; producto: string; lote: string; cantidad: number; origen: string; vencida?: boolean }[] = [],
 ): TareaPendiente[] {
   const tareas: (TareaPendiente & { orden: number })[] = []
+  // 0073: «Mover a su ubicación definitiva» — lo hace cualquier auxiliar o jefe y lo verifica otra persona. Van primero (mientras tanto no se puede picar), la más antigua antes.
+  traslados.forEach((t, k) => {
+    const siguiente: SiguientePaso = { texto: 'Mover a su ubicación definitiva', responsable: R.devuelve, href: `/movimientos/nuevo?traslado=${encodeURIComponent(t.id)}`, boton: 'Mover' }
+    if (esMiTarea(roles, siguiente)) tareas.push({ clave: `t-${t.id}`, tipo: 'TRASLADO', titulo: `${t.producto} · lote ${t.lote}`, donde: `Aprobado · por trasladar (${t.cantidad.toLocaleString('es-PE')} u en ${t.origen})${t.vencida ? ' · más de 24 h' : ''}`, siguiente, orden: -1000 + k })
+  })
   for (const s of salidas) {
     const a = avanceDeSalida(s.etapa, s.id, { sinEmbalaje: s.requiereEmbalaje === false, guiaEnEspera: s.guiaEnEspera, tipo: s.tipo, destruccion: s.motivo === 'DESTRUCCION', devolucion: s.devolucion, devolucionHref: s.devolucionHref, faltaGuiaVigente: s.faltaGuiaVigente, sinPedido: s.sinPedido, sinRuta: s.tipo === 'CLIENTE' ? undefined : !s.rutaNumero, porRuta: s.origen === 'MANUAL' && s.tipo !== 'CLIENTE' })
     if (esMiTarea(roles, a.siguiente)) tareas.push({ clave: `s-${s.id}`, tipo: 'SALIDA', titulo: `${s.numero}${s.cliente ? ` · ${s.cliente}` : ''}`, donde: etiquetaEtapa[s.etapa], siguiente: a.siguiente, orden: -HECHOS[s.etapa] })

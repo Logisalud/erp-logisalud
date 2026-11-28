@@ -368,6 +368,8 @@ export interface SolicitudResumen {
   lotes?: { productoId: string; lote: string }[]
   /** OS-5: la devolución viene de una Orden de Salida (retorno). */
   retorno?: RetornoDeSalida
+  /** 0073: el acta vigente que todavía espera firmas (para «Faltan tus firmas» de Inicio). */
+  actaEnFirmas?: { id: string; numero: string; generadaEn: string; firmas: RolFirma[] }
 }
 
 /** De qué Orden de Salida vuelve una devolución, con qué guía y por qué. */

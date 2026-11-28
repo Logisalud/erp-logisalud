@@ -32,7 +32,8 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
   const id = decodeURIComponent(params.id)
   const sol = await repo.obtenerSolicitud(id)
   if (!sol) notFound()
-  const [posiciones, panorama, cuarentenas] = await Promise.all([repo.posicionesDestino(sol.tipo), repo.panorama(), repo.posicionesCuarentena()])
+  const [posiciones, panorama, cuarentenas, miFirma] = await Promise.all([repo.posicionesDestino(sol.tipo), repo.panorama(), repo.posicionesCuarentena(),
+    repo.miFirma({ id: ctx.usuario.id, nombre: ctx.usuario.nombre, roles: ctx.roles })])
 
   const puedeRecibir = puede(ctx.roles, 'ejecutar')
   const puedePreparar = puedePrepararSolicitud(ctx.roles)
@@ -104,7 +105,7 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
       {sol.recepcion ? (
         <section className="card scroll-mt-20" aria-labelledby="acta" id="acta-recepcion">
           <h2 id="acta" className="font-heading text-lg font-medium uppercase tracking-wide text-gray-800">Acta de Recepción</h2>
-          <PanelActa solicitud={sol} roles={ctx.roles} motivoSinActa={motivoSinActa} base={`${prefijo}/entradas/${sol.id}`} />
+          <PanelActa solicitud={sol} roles={ctx.roles} motivoSinActa={motivoSinActa} base={`${prefijo}/entradas/${sol.id}`} miFirma={{ nombre: ctx.usuario.nombre, tiene: !!miFirma, huella: miFirma?.imagenHash, prefijo }} />
         </section>
       ) : (
         <section className="card" aria-labelledby="acta">

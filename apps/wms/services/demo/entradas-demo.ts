@@ -39,6 +39,7 @@ import { cuarentenaPorDefecto, enRecepcionVencido, PLAZO_EN_RECEPCION_HORAS_DEFE
 import { estado, registrar, type ActaDemo, type EstadoDemo, type LineaSolicitudDemo, type LoteRecepcionDemo, type SolicitudDemo } from './estado'
 import { sumarDias } from './datos'
 import { anotar } from './libro'
+import { crearTareaTraslado, firmaParaActa } from './traslado-firmas-demo'
 import type { Actor, ResultadoAccion } from '../repositorio'
 
 const SOLO_MES_ANIO = /^\d{1,2}\/\d{4}$|^\d{4}-\d{2}$/
@@ -227,6 +228,7 @@ function resumen(e: EstadoDemo, s: SolicitudDemo): SolicitudResumen {
     cerradaEn: d.cerradaEn, aprobadaEn: aprobadaEnDe(d),
     registroCompras: peorRegistro(d.cantidadFisica.map((b) => b.estado)),
     lotes: s.lineas.filter((l) => l.cantidad > 0).map((l) => ({ productoId: l.productoId, lote: l.lote })),
+    actaEnFirmas: ((a) => (a?.estado === 'BORRADOR' ? { id: a.id, numero: a.numero, generadaEn: a.generadaEn, firmas: a.firmas.map((f) => f.rol) } : undefined))(actaVigente(e, s.id)),
   }
 }
 
@@ -1013,7 +1015,8 @@ export class MotorEntradas {
       archivosEnMemoria.set(png.ref, png.bytes)
       a.firmas.push({ rol: 'TRANSPORTISTA', nombre: firma.nombre!.trim(), dni: firma.dni!.trim(), placa: firma.placa!.trim(), imagenRef: png.ref, imagenHash: png.hash, capturadoPor: actor.nombre, firmadoEn: ahora(), hash: a.hash })
     } else {
-      a.firmas.push({ rol: firma.rol, nombre: actor.nombre, capturadoPor: actor.nombre, firmadoEn: ahora(), hash: a.hash })
+      // 0073: queda la firma guardada de QUIEN TIENE LA SESIÓN (su referencia y su huella), con su usuario, la hora y la huella del acta
+      a.firmas.push({ rol: firma.rol, nombre: actor.nombre, capturadoPor: actor.nombre, firmadoEn: ahora(), hash: a.hash, ...firmaParaActa(e, actor) })
     }
     const completa = ROLES_FIRMA.every((r) => a.firmas.some((f) => f.rol === r))
     registrar(e, actor, 'acta_recepcion_firmada', 'actas_recepcion', a.numero, `Firma: ${ETIQUETA_ROL_FIRMA[firma.rol]}${completa ? ' (acta completa)' : ''}`)
@@ -1199,7 +1202,8 @@ export class MotorEntradas {
     o.decididoEn = ahora()
     o.observacionDt = observacion?.trim() || undefined
     o.hash = hashDe({ ...o, hash: undefined })
-    if (decision === 'APROBADO') e.aprobadoEn[o.ingresoLoteId] = ahora()
+    if (decision === 'APROBADO') { e.aprobadoEn[o.ingresoLoteId] = ahora(); crearTareaTraslado(e, o, actor) }   // 0073: «Mover a su ubicación definitiva»
+    Object.assign(o, { firmaDt: firmaParaActa(e, actor) })
     const s = e.solicitudes.find((x) => x.id === o.solicitudId)
     const exp = e.expedientes.find((x) => x.id === s?.expedienteId)
     if (exp) {
@@ -1640,6 +1644,9 @@ function sembrar(e: EstadoDemo) {
       o.decididoEn = decidida
       for (const p of e.inv.ledger) if (p.referenciaTipo === 'acta_organoleptica' && p.referenciaId === o.numero) p.ts = decidida
       delete e.aprobadoEn[o.ingresoLoteId] // ya se trasladó hace tiempo: no es un «por trasladar» vencido
+      const viejas = new Set((e.tareasTraslado ?? []).filter((t) => t.procedenciaId === o.ingresoLoteId).map((t) => `traslado-tarea:${t.id}`))
+      e.tareasTraslado = (e.tareasTraslado ?? []).filter((t) => t.procedenciaId !== o.ingresoLoteId)
+      e.alertas = e.alertas.filter((a) => !viejas.has((a as ConClave).clave ?? ''))
     }
   })
   e.auditoria.splice(0, e.auditoria.length, ...auditoriaAntes)
@@ -1647,6 +1654,8 @@ function sembrar(e: EstadoDemo) {
   const traslado = e.panorama.lotes.find((l) => l.codigo === 'L-TRASLADO')
   const s = e.panorama.saldos.find((x) => x.loteId === traslado?.id)
   if (s) e.aprobadoEn[s.procedenciaId] = horasAtras(30)
+  // 0073: su tarea «Mover a su ubicación definitiva» lleva más de 24 h (ya hubo recordatorio al Jefe)
+  if (s) crearTareaTraslado(e, { numero: 'Batch 1', ingresoLoteId: s.procedenciaId }, KATIA, horasAtras(30))
 }
 
 // ── Fachada asíncrona (la interfaz del repositorio) ─────────────────────────

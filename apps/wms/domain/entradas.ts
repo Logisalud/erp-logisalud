@@ -486,7 +486,7 @@ export type TipoAlerta =
   | 'PEDIDO_CANCELADO' | 'DEVOLUCION_PICKING'
   | 'OC_CAMBIADA' | 'RETORNO_POR_ORIGINAR'
   | 'VENCIMIENTO_VERIFICAR' | 'VIDA_UTIL_CORTA'
-  | 'STOCK_EN_RECEPCION'
+  | 'STOCK_EN_RECEPCION' | 'TRASLADO_POR_HACER'
 
 export type DestinatarioAlerta = 'direccion_tecnica' | 'jefe_almacen' | 'asistente_dt' | 'jefe_transporte'
 
@@ -523,6 +523,7 @@ export const ETIQUETA_ALERTA: Record<TipoAlerta, string> = {
   VENCIMIENTO_VERIFICAR: 'Verifica la fecha de vencimiento (solo trae mes y año)',
   VIDA_UTIL_CORTA: 'Vida útil corta al recibir',
   STOCK_EN_RECEPCION: 'Más de 24 horas en Recepción',
+  TRASLADO_POR_HACER: 'Aprobado: mover a su ubicación definitiva',
 }
 
 /** Quién recibe cada tipo. Los avisos de la solicitud y de Compras se envían a más de una persona (una alerta por destinatario). */
@@ -573,6 +574,8 @@ export const DESTINATARIO_ALERTA: Record<TipoAlerta, DestinatarioAlerta> = {
   VIDA_UTIL_CORTA: 'direccion_tecnica',
   // 0070: un saldo que pasa más de 24 horas en Recepción (falta firmar el acta) avisa a Dirección Técnica y al Jefe de Almacén (una alerta para cada uno).
   STOCK_EN_RECEPCION: 'direccion_tecnica',
+  // 0073: al aprobarse un lote, aviso inmediato al Jefe de Almacén (la tarea la ve también el auxiliar en «Mis tareas»).
+  TRASLADO_POR_HACER: 'jefe_almacen',
 }
 
 export function puedeAtenderAlerta(roles: readonly Rol[], destinatario: DestinatarioAlerta): boolean {
