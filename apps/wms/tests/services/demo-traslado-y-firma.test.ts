@@ -1,3 +1,4 @@
+import { reservadoPorCelda } from '@/domain/inventario'
 // 0073 en la demostración (espejo de tests/db/traslado-y-firma.test.ts): la tarea de traslado nace al aprobar y se cierra con lo verificado por otra persona;
 // mientras tanto no se asigna ni se pica; la firma guardada es de quien tiene la sesión y se reemplaza; «Faltan tus firmas» de Inicio.
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -52,6 +53,10 @@ describe('regla 3 · tarea «Mover a su ubicación definitiva»', () => {
     const mov = exito(await repo.ejecutarMovimiento([{ desdePosicionId: t.origenes[0].posicionId, haciaPosicionId: t.destino!.posicionId, loteId: t.loteId, estado: 'APROBADO', procedenciaId: t.origenes[0].celdaClave.split('|')[3], cantidad: 80 }], MOTIVO_TRASLADO, AUX))
     // Ejecutado sin verificar: sigue abierta
     expect((await repo.tareasTraslado()).some((x) => x.id === t.id)).toBe(true)
+    // …y figura «en movimiento»: lo reservado no se vuelve a ofrecer en Mover
+    const enMov = tareasDeTraslado(await repo.panorama(), await repo.tareasTraslado(), undefined, undefined, {}, reservadoPorCelda(await repo.listarMovimientos())).find((x) => x.id === t.id)!
+    expect(enMov.enMovimiento).toBe(true)
+    expect(misTareas(['jefe_almacen'], [], [], ETIQUETA_ETAPA, [{ id: t.id, producto: t.producto, lote: t.lote, cantidad: 80, origen: 'A-6', enMovimiento: true }]).find((x) => x.tipo === 'TRASLADO')?.siguiente.href).toBe('/movimientos')
     expect(await repo.confirmarMovimiento(mov.id, AUX)).toMatchObject({ ok: false })
     exito(await repo.confirmarMovimiento(mov.id, CHARLIE))
     expect((await repo.tareasTraslado()).some((x) => x.id === t.id)).toBe(false)

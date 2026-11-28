@@ -29,6 +29,8 @@ export interface DestinoSugerido { posicionId: string; codigo: string; razon: Ra
 
 export interface TareaTraslado {
   id: string
+  /** Todo lo que falta mover ya está en un movimiento abierto: falta que otra persona lo verifique. */
+  enMovimiento?: boolean
   actaNumero?: string
   productoId: string
   producto: string
@@ -76,7 +78,7 @@ export function destinoSugerido(p: Panorama, t: { productoId: string; loteId: st
  * Las tareas abiertas: cada registro con lo que sigue Aprobado FUERA del área de Aprobados (lo que falta mover). Sin nada por mover, la tarea está
  * cerrada (el stock cambia de lugar solo cuando otra persona verifica el movimiento). De la más antigua a la más nueva.
  */
-export function tareasDeTraslado(p: Panorama, registros: readonly RegistroTareaTraslado[], ahoraIso = new Date().toISOString(), plazoHoras = PLAZO_POR_TRASLADAR_HORAS_DEFECTO, bloqueadas: Record<string, string> = {}): TareaTraslado[] {
+export function tareasDeTraslado(p: Panorama, registros: readonly RegistroTareaTraslado[], ahoraIso = new Date().toISOString(), plazoHoras = PLAZO_POR_TRASLADAR_HORAS_DEFECTO, bloqueadas: Record<string, string> = {}, reservado: ReadonlyMap<string, number> = new Map()): TareaTraslado[] {
   const pos = new Map(p.posiciones.map((x) => [x.id, x]))
   const prod = new Map(p.productos.map((x) => [x.id, x]))
   const lote = new Map(p.lotes.map((x) => [x.id, x]))
@@ -89,9 +91,12 @@ export function tareasDeTraslado(p: Panorama, registros: readonly RegistroTareaT
       .map((s) => ({ posicionId: s.posicionId, codigo: pos.get(s.posicionId)?.codigo ?? '—', cantidad: s.cantidad, celdaClave: claveCelda(s.posicionId, s.loteId, s.estado, s.procedenciaId), enCuarentena: pos.get(s.posicionId)?.tipoArea === 'CUARENTENA' }))
     const cantidad = origenes.reduce((n, o) => n + o.cantidad, 0)
     if (cantidad <= 0) continue
-    out.push({
+    // Lo que ya está en un movimiento abierto no se vuelve a ofrecer: la tarea sigue abierta, «en movimiento», hasta que otra persona verifique.
+    const libres = origenes.map((o) => ({ ...o, cantidad: Math.max(0, o.cantidad - (reservado.get(o.celdaClave) ?? 0)) })).filter((o) => o.cantidad > 0)
+    const enMovimiento = libres.length === 0
+    out.push({ enMovimiento,
       id: r.id, actaNumero: r.actaNumero, productoId: r.productoId, producto: prod.get(r.productoId)?.descripcion ?? '—', loteId: r.loteId, lote: lote.get(r.loteId)?.codigo ?? '—',
-      propietarioId: r.propietarioId, propietario: prop.get(r.propietarioId)?.codigo ?? '—', creadaEn: r.creadaEn, origenes, cantidad,
+      propietarioId: r.propietarioId, propietario: prop.get(r.propietarioId)?.codigo ?? '—', creadaEn: r.creadaEn, origenes: enMovimiento ? origenes : libres, cantidad: enMovimiento ? cantidad : libres.reduce((n, o) => n + o.cantidad, 0),
       destino: destinoSugerido(p, r, bloqueadas), vencida: porTrasladarVencido(r.creadaEn, ahoraIso, plazoHoras),
     })
   }

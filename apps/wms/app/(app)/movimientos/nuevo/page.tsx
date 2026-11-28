@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ArrowLeft, ShieldCheck } from 'lucide-react'
 import { redirect } from 'next/navigation'
 import { exigirContexto } from '@/lib/contexto'
-import { puedeEjecutarMovimiento } from '@/domain/inventario'
+import { puedeEjecutarMovimiento, reservadoPorCelda } from '@/domain/inventario'
 import { borradorDeTraslado, tareasDeTraslado, TEXTO_RAZON_DESTINO, TEXTO_TAREA_TRASLADO } from '@/domain/traslado'
 import { repositorio } from '@/services/repositorio-actual'
 import { FormMovimientoTabla } from '@/components/inventario/tabla/form-movimiento-tabla'
@@ -19,8 +19,8 @@ export default async function NuevoMovimiento({ searchParams }: { searchParams?:
   let tareaCerrada = false
   if (idTarea) {
     const repo = repositorio()
-    const [p, registros, bloqueadas] = await Promise.all([repo.panorama(), repo.tareasTraslado(), repo.posicionesBloqueadas()])
-    tarea = tareasDeTraslado(p, registros, new Date().toISOString(), undefined, bloqueadas).find((t) => t.id === idTarea) ?? null
+    const [p, registros, bloqueadas, ordenes] = await Promise.all([repo.panorama(), repo.tareasTraslado(), repo.posicionesBloqueadas(), repo.listarMovimientos()])
+    tarea = tareasDeTraslado(p, registros, new Date().toISOString(), undefined, bloqueadas, reservadoPorCelda(ordenes)).find((t) => t.id === idTarea) ?? null
     tareaCerrada = !tarea
   }
   return (
@@ -37,11 +37,12 @@ export default async function NuevoMovimiento({ searchParams }: { searchParams?:
           <p className="mt-1 text-sm text-gray-800" data-testid="destino-sugerido">{tarea.destino
             ? <>Destino sugerido: <strong className="tabular">{tarea.destino.codigo}</strong> ({TEXTO_RAZON_DESTINO[tarea.destino.razon]}). Puedes cambiarlo en la línea.</>
             : 'No hay una ubicación libre de Aprobados para este propietario: elige el destino en la línea o avisa al Jefe de Almacén.'}</p>
+          {tarea.enMovimiento && <p className="mt-1 text-sm font-medium text-amber-900" data-testid="tarea-en-movimiento">Ya está en un movimiento abierto: falta que otra persona lo verifique en Movimientos.</p>}
           <p className="mt-1 text-xs text-gray-600">Lo mueve un auxiliar o un jefe y lo verifica otra persona. La tarea se cierra cuando se verifica.</p>
         </section>
       )}
       {tareaCerrada && <Aviso tipo="ok" testid="tarea-traslado-cerrada">Esa tarea de traslado ya no tiene nada por mover: ya se trasladó y se verificó.</Aviso>}
-      <FormMovimientoTabla usuarioId={ctx.usuario.id} inicial={tarea ? borradorDeTraslado(tarea, `traslado-${tarea.id}`) : undefined} />
+      <FormMovimientoTabla usuarioId={ctx.usuario.id} inicial={tarea && !tarea.enMovimiento ? borradorDeTraslado(tarea, `traslado-${tarea.id}`) : undefined} />
     </div>
   )
 }
