@@ -336,7 +336,7 @@ test.describe('productos y registro sanitario', () => {
     await expect(page.locator('#campo-rsVence-error')).toContainText('No entiendo esa fecha')
   })
 
-  test('Katia edita un dato regulatorio: el motivo es obligatorio y queda en el historial', async ({ page }, info) => {
+  test('Katia completa un dato vacío sin motivo; corregirlo después pide un motivo corto; todo queda en el historial (0071)', async ({ page }, info) => {
     await entrarComo(page, 'direccion_tecnica')
     await page.goto('/wms/productos?rs=SIN_DATO')
     await page.locator('main a[href*="/productos/prod"]:visible').first().click()
@@ -345,12 +345,16 @@ test.describe('productos y registro sanitario', () => {
     await page.fill('#reg-registroSanitario', 'EG-55555')
     await page.fill('#reg-rsVence', '12/2032')
     await page.getByTestId('guardar-regulatorio').click()
-    await expect(page.getByRole('alert').filter({ hasText: 'motivo es obligatorio' })).toBeVisible()
+    await expect(page.getByTestId('mensaje-ok')).toContainText('quedaron en el historial')
+    await expect(page.getByTestId('historial-regulatorio')).toContainText('EG-55555')
+    await expect(page.getByTestId('historial-regulatorio')).toContainText('Dato completado (estaba vacío)')
+    await page.fill('#reg-registroSanitario', 'EG-55556')
+    await page.getByTestId('guardar-regulatorio').click()
+    await expect(page.getByRole('alert').filter({ hasText: 'motivo corto' })).toBeVisible()
     await page.fill('#reg-motivo', 'Carga del registro ante DIGEMID.')
     await page.getByTestId('guardar-regulatorio').click()
-    await expect(page.getByTestId('mensaje-ok')).toContainText('quedaron en el historial')
     await expect(page.getByTestId('historial-regulatorio')).toContainText('Carga del registro ante DIGEMID.')
-    await expect(page.getByTestId('historial-regulatorio')).toContainText('EG-55555')
+    await expect(page.getByTestId('historial-regulatorio')).toContainText('EG-55556')
   })
 
   test('D-38: la ficha muestra presentación y principio activo y Katia los edita con historial', async ({ page }, info) => {

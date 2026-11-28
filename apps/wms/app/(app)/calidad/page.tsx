@@ -50,7 +50,7 @@ export default async function Calidad() {
 
       <section aria-labelledby="pendientes" data-testid="cola-dt">
         <h2 id="pendientes" className="flex items-center gap-2 font-heading text-lg font-medium uppercase tracking-wide text-gray-800"><ClipboardList className="h-5 w-5" aria-hidden />Listas para firma de DT<span className="tabular rounded-full bg-gray-100 px-2 py-0.5 text-sm text-gray-700">{cola.organolepticas.length}</span></h2>
-        <p className="mb-3 text-sm text-gray-600">Actas organolépticas ya llenas. Katia decide Aprobado o Bajas/Rechazados y firma.</p>
+        <p className="mb-3 text-sm text-gray-600">Actas organolépticas ya llenas por Sandra. Katia decide el destino y firma.</p>
         {cola.organolepticas.length === 0
           ? <div className="card flex items-center gap-3 text-sm text-gray-700"><CheckCircle2 className="h-5 w-5 text-green-700" aria-hidden />Nada espera a Dirección Técnica por ahora.</div>
           : <ul className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200 bg-white">{cola.organolepticas.map((o) => <Fila key={o.id} o={o} hoy={panorama.hoy} />)}</ul>}

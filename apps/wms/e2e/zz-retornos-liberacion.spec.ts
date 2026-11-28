@@ -75,9 +75,9 @@ async function llenarYEnviarActa(page: Page, lote: string) {
   await page.getByTestId('marcar-conformes').click()
   await page.getByTestId('marcar-conformes').click()
   await page.getByRole('group', { name: /Trae certificado/ }).getByRole('radio', { name: 'Sí' }).click()
-  await page.getByRole('group', { name: /Destino que sugieres/ }).getByRole('radio', { name: 'Aprobado' }).click()
+  await page.getByRole('group', { name: /Destino que propones/ }).getByRole('radio', { name: 'Aprobado' }).click()
   await page.getByTestId('enviar-dt').click()
-  await expect(page.getByText('Ya está en la cola de Dirección Técnica')).toBeVisible()
+  await expect(page.getByTestId('lista-para-firma')).toBeVisible()
 }
 
 test.describe('retornos: una recepción tipo devolución', () => {
@@ -300,9 +300,9 @@ test.describe('observación reversible de un producto', () => {
       await page.getByTestId('marcar-conformes').click()
       await page.getByTestId('marcar-conformes').click()
       await page.getByRole('group', { name: /Trae certificado/ }).getByRole('radio', { name: 'Sí' }).click()
-      await page.getByRole('group', { name: /Destino que sugieres/ }).getByRole('radio', { name: 'Aprobado' }).click()
+      await page.getByRole('group', { name: /Destino que propones/ }).getByRole('radio', { name: 'Aprobado' }).click()
       await page.getByTestId('enviar-dt').click()
-      await expect(page.getByText('Ya está en la cola de Dirección Técnica')).toBeVisible()
+      await expect(page.getByTestId('lista-para-firma')).toBeVisible()
     }
     await cambiarRol(page, 'direccion_tecnica')
     await page.goto('/wms/calidad')
