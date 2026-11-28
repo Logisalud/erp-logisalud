@@ -136,7 +136,7 @@ export function PanelActa({ solicitud, roles, motivoSinActa, base }: { solicitud
             <div>
               {!anulando ? <button type="button" className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 text-sm text-gray-700 hover:bg-gray-100" onClick={() => setAnulando(true)} data-testid="abrir-anular"><Ban className="h-4 w-4" aria-hidden />Anular esta acta…</button> : (
                 <div className="space-y-3 rounded-lg border border-gray-200 p-4">
-                  <p className="text-sm text-gray-700">Un acta firmada no se edita. Si hay un error, se anula con motivo y se emite otra vinculada; ambas quedan guardadas. <strong>El stock ya ingresado no cambia.</strong></p>
+                  <p className="text-sm text-gray-700">Un acta firmada no se edita. Si hay un error, se anula con motivo y se emite otra vinculada; ambas quedan guardadas. <strong>Al anularla, el stock vuelve a Recepción</strong> (no se puede si Dirección Técnica ya decidió algún lote).</p>
                   <div><label htmlFor="motivo-anulacion" className="etiqueta">Motivo</label><input id="motivo-anulacion" className="campo" value={motivo} onChange={(e) => setMotivo(e.target.value)} autoComplete="off" /></div>
                   <div className="flex gap-2"><button type="button" className="btn-primary btn-sm" disabled={pendiente} onClick={() => ejecutar(() => anularActaAccion(vigente.id, motivo), { exito: 'Acta anulada.', alExito: () => setAnulando(false) })} data-testid="confirmar-anular">Anular el acta</button><button type="button" className="btn-secondary btn-sm" onClick={() => setAnulando(false)}>No anular</button></div>
                 </div>

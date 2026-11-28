@@ -32,7 +32,7 @@ async function actaEnEspera(): Promise<string> {
   const sol = await base.como(base.personas.sandra.id, async (c) => (await c.query(`select wms.crear_solicitud('COMPRA_LOCAL', $1, $2::jsonb, $3::jsonb, true) id`,
     [logissa, JSON.stringify({ oc_id: oc.id, guia_numero: 'T001-77' }), JSON.stringify([{ oc_item_id: oi, lote: 'TR-' + randomUUID().slice(0, 4), vence: '2028-06-30', cantidad: 10 }])])).rows[0].id as string)
   const ing = await A.recibir(sol)
-  const pos = await idPosicion(base.admin, 'A-6')
+  const pos = await idPosicion(base.admin, 'A-1')
   for (const l of await A.q('select id from wms.solicitud_ingreso_lineas where solicitud_id = $1 and cantidad > 0', [sol])) await A.verificar(l.id, pos)
   await A.datosRecepcion(ing)
   return base.como(base.personas.charlie.id, async (c) => (await c.query('select wms.generar_acta_recepcion($1) id', [ing])).rows[0].id as string)
