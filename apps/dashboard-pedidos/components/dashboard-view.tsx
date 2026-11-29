@@ -207,6 +207,8 @@ export function DashboardView() {
               statusFilter={statusFilter}
               onSelectStatus={(status) => setStatusFilter(status)}
               isTvMode={isTvMode}
+              fechaPedidosFeed={stats?.fechaPedidosFeed ?? null}
+              feedEsAyer={stats?.feedEsAyer ?? false}
             />
           </div>
 

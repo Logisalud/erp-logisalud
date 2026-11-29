@@ -10,6 +10,8 @@ interface OrderFeedProps {
   statusFilter: RealtimeOrderStatus | "TODOS";
   onSelectStatus: (status: RealtimeOrderStatus | "TODOS") => void;
   isTvMode: boolean;
+  fechaPedidosFeed: string | null;
+  feedEsAyer: boolean;
 }
 
 export function OrderFeed({
@@ -19,6 +21,8 @@ export function OrderFeed({
   statusFilter,
   onSelectStatus,
   isTvMode,
+  fechaPedidosFeed,
+  feedEsAyer,
 }: OrderFeedProps) {
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -52,12 +56,19 @@ export function OrderFeed({
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
             </span>
-            <h3 className="font-heading font-bold text-base tracking-tight">Stream de Pedidos</h3>
+            <h3 className="font-heading font-bold text-base tracking-tight">
+              Pedidos · {feedEsAyer ? "Ayer" : "Hoy"}
+            </h3>
           </div>
           <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-mono text-slate-400">
             {filtered.length} pedidos
           </span>
         </div>
+        {feedEsAyer && fechaPedidosFeed && (
+          <p className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-500">
+            No hubo pedidos hoy. Mostrando los de ayer ({new Date(`${fechaPedidosFeed}T12:00:00`).toLocaleDateString("es-PE", { timeZone: "America/Lima", day: "2-digit", month: "2-digit", year: "numeric" })}).
+          </p>
+        )}
 
         {/* Buscador Simple */}
         <input
@@ -129,7 +140,8 @@ export function OrderFeed({
                         {order.codigoDisplay}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
-                        {new Date(order.fechaCreacion).toLocaleTimeString("es-PE", {
+                        {new Date(order.fechaCreacion).toLocaleDateString("es-PE", { timeZone: "America/Lima", day: "2-digit", month: "2-digit" })} · {new Date(order.fechaCreacion).toLocaleTimeString("es-PE", {
+                          timeZone: "America/Lima",
                           hour: "2-digit",
                           minute: "2-digit",
                         })}

@@ -31,7 +31,7 @@ export function KpiBar({ stats, isTvMode }: KpiBarProps) {
       <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-xs">
         {/* Total BD */}
         <div className="flex items-center gap-2">
-          <span className="text-slate-400 font-medium">Total Pedidos:</span>
+          <span className="text-slate-400 font-medium">Pedidos históricos:</span>
           <span className="font-heading font-bold text-base text-slate-100 dark:text-white tabular-nums">
             {s.totalPedidosBD}
           </span>

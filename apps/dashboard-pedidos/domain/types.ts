@@ -73,6 +73,8 @@ export interface DashboardStats {
   totalPedidosBD: number;
   pedidosHoy: number;
   montoTotalHoy: number;
+  fechaPedidosFeed: string;
+  feedEsAyer: boolean;
   listosOperaciones: number;
   enRuta: number;
   entregadosHoy: number;
