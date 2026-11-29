@@ -9,6 +9,8 @@ import { ETIQUETA_TIPO_INGRESO, puedeGenerarActa, puedePrepararSolicitud } from 
 import { formatoFecha, formatoFechaHora } from '@/domain/fechas'
 import { ChipEstado } from '@/components/chips'
 import { AccionesSolicitud } from '@/components/entradas/acciones-solicitud'
+import { AccionDelPaso } from '@/components/entradas/accion-del-paso'
+import { CuarentenaPrevista } from '@/components/entradas/cuarentena-prevista'
 import { Aviso } from '@/components/entradas/aviso'
 import { AvancePasos } from '@/components/guia/avance-pasos'
 import { avanceDeIngreso } from '@/domain/pasos'
@@ -20,6 +22,7 @@ import { HistorialSolicitud } from '@/components/entradas/historial-solicitud'
 import { LineasSolicitud } from '@/components/entradas/lineas-solicitud'
 import { PanelActa } from '@/components/entradas/panel-acta'
 import { SinActa } from '@/components/entradas/sin-acta'
+import { DocumentosSolicitud } from '@/components/entradas/documentos-solicitud'
 
 export const metadata = { title: 'Solicitud de ingreso — WMS LOGISALUD' }
 
@@ -29,7 +32,8 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
   const id = decodeURIComponent(params.id)
   const sol = await repo.obtenerSolicitud(id)
   if (!sol) notFound()
-  const [posiciones, panorama] = await Promise.all([repo.posicionesDestino(sol.tipo), repo.panorama()])
+  const [posiciones, panorama, cuarentenas, miFirma] = await Promise.all([repo.posicionesDestino(sol.tipo), repo.panorama(), repo.posicionesCuarentena(),
+    repo.miFirma({ id: ctx.usuario.id, nombre: ctx.usuario.nombre, roles: ctx.roles })])
 
   const puedeRecibir = puede(ctx.roles, 'ejecutar')
   const puedePreparar = puedePrepararSolicitud(ctx.roles)
@@ -64,7 +68,10 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
         {sol.tipo === 'DEVOLUCION' && <p className="mt-1 text-sm text-gray-700">Se deja en el Área de Devoluciones y no pasa por Cuarentena: su acta organoléptica decide si va a Aprobado o a Bajas/Rechazados.</p>}
       </header>
 
-      <AvancePasos avance={avanceDeIngreso(sol.estado, sol.id)} roles={ctx.roles} titulo="Dónde va este ingreso y qué sigue" testid="avance-ingreso" />
+      {/* La caja es el ÚNICO lugar con el botón de cada paso (autorizar, registrar la llegada); en recepción, lleva al acta. */}
+      <AvancePasos avance={avanceDeIngreso(sol.estado, sol.id)} roles={ctx.roles} titulo="Dónde va este ingreso y qué sigue" testid="avance-ingreso"
+        accion={sol.estado === 'BORRADOR' || sol.estado === 'ENVIADA' || sol.estado === 'PROGRAMADA'
+          ? <AccionDelPaso solicitud={sol} puedePreparar={puedePreparar} puedeRecibir={puedeRecibir} cuarentenas={cuarentenas} /> : undefined} />
 
       {sol.estado === 'CERRADA' && sol.tipo === 'COMPRA_LOCAL' && <BloqueCantidadFisica bloques={sol.cantidadFisica} ocId={sol.ocId} ocCodigo={sol.ocCodigo} solicitudNumero={sol.numero} />}
 
@@ -75,12 +82,12 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
         </section>
       )}
 
-      <AccionesSolicitud solicitud={sol} puedePreparar={puedePreparar} puedeRecibir={puedeRecibir} />
+      <AccionesSolicitud solicitud={sol} puedePreparar={puedePreparar} />
 
       <section aria-labelledby="lineas">
         <h2 id="lineas" className="font-heading text-lg font-medium uppercase tracking-wide text-gray-800">{enRecepcion ? 'Verifica lo que llegó' : 'Lo que se espera'}</h2>
         <p className="mb-3 text-sm text-gray-600">
-          {enRecepcion ? 'La solicitud dice qué esperamos. Confirma cada línea: si coincide, sigue; si hay una diferencia, la solicitud se actualiza con su motivo y queda el historial.'
+          {enRecepcion ? 'La solicitud dice qué esperamos. Confirma cada línea: si coincide, sigue; si hay una diferencia, la solicitud se actualiza con su motivo y queda el historial. Lo verificado queda en Recepción (en Cuarentena) hasta que el acta se emite.'
             : sol.estado === 'CERRADA' ? 'Lo recibido, línea por línea.' : 'Producto, lote, vencimiento y cantidad anunciados. Sin inventario todavía.'}
         </p>
         <LineasSolicitud solicitud={sol} posiciones={posiciones} hoy={panorama.hoy} puedeRecibir={puedeRecibir} puedeAjustar={puedeAjustar} />
@@ -90,14 +97,15 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
         <section className="card" aria-labelledby="datos">
           <h2 id="datos" className="font-heading text-lg font-medium uppercase tracking-wide text-gray-800">Datos de la recepción</h2>
           <p className="text-sm text-gray-600">Lo que solo se sabe al recibir: temperatura, bultos, vehículo y verificaciones. Van en el acta.</p>
+          <CuarentenaPrevista solicitud={sol} cuarentenas={cuarentenas} editable={enRecepcion && puedeRecibir} />
           <DatosRecepcion solicitud={sol} editable={editableRecepcion} hoy={panorama.hoy} />
         </section>
       )}
 
       {sol.recepcion ? (
-        <section className="card" aria-labelledby="acta">
+        <section className="card scroll-mt-20" aria-labelledby="acta" id="acta-recepcion">
           <h2 id="acta" className="font-heading text-lg font-medium uppercase tracking-wide text-gray-800">Acta de Recepción</h2>
-          <PanelActa solicitud={sol} roles={ctx.roles} motivoSinActa={motivoSinActa} base={`${prefijo}/entradas/${sol.id}`} />
+          <PanelActa solicitud={sol} roles={ctx.roles} motivoSinActa={motivoSinActa} base={`${prefijo}/entradas/${sol.id}`} miFirma={{ nombre: ctx.usuario.nombre, tiene: !!miFirma, huella: miFirma?.imagenHash, prefijo }} />
         </section>
       ) : (
         <section className="card" aria-labelledby="acta">
@@ -135,6 +143,8 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
         <h2 id="solicitud" className="font-heading text-lg font-medium uppercase tracking-wide text-gray-800">Historial de la solicitud</h2>
         <HistorialSolicitud solicitud={sol} puedeEditar={puedeAjustar} />
       </section>
+
+      <DocumentosSolicitud solicitud={sol} prefijo={prefijo} />
 
       {sol.expedienteId && (
         <Link href={`/expedientes/${sol.expedienteId}`} className="btn-secondary" data-testid="ver-expediente"><FolderOpen className="h-5 w-5" aria-hidden />Ver el expediente de {sol.ocCodigo ?? sol.numero}</Link>

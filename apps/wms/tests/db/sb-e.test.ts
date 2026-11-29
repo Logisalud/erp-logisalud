@@ -34,7 +34,7 @@ describe('el Administrador en las entradas', () => {
     expect((await a.uno('select estado from wms.solicitudes_ingreso where id = $1', [sol])).estado).toMatch(/PROGRAMADA/)
     const lineas = await a.q('select id from wms.solicitud_ingreso_lineas where solicitud_id = $1', [sol])
     const ing = await a.recibir(sol)
-    const pos = await idPosicion(base.admin, 'A-6')
+    const pos = await idPosicion(base.admin, 'A-1')   // 0070: se verifica en Recepción
     for (const l of lineas) await a.verificar(l.id, pos)
     await a.datosRecepcion(ing)
     const acta = await base.como(a.P().charlie.id, async (c) => (await c.query('select wms.generar_acta_recepcion($1) id', [ing])).rows[0].id as string)

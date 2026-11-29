@@ -60,8 +60,18 @@ El equipo usa teléfonos personales.
 - Registro sanitario y su vencimiento son atributos del producto.
 - **Datos regulatorios (D-37, 2026-10-08):** solo Katia (Dirección Técnica) y Sandra (asistente) los crean y editan, con la **misma autoridad y sin validación adicional**:
   registro sanitario, vencimiento del registro, forma farmacéutica, concentración, fabricante y condición de almacenamiento. Se aplica en la base de datos
-  (RLS + `wms.editar_regulatorio`/`crear_producto`; sin DML directo). Cada cambio guarda campo, valor anterior, valor nuevo, usuario, fecha y **motivo obligatorio**.
-  Un lote solo se aprueba si el producto tiene registro sanitario y vencimiento cargados y vigentes. Las actas firmadas conservan los datos como estaban al firmarse.
+  (RLS + `wms.editar_regulatorio`/`crear_producto`; sin DML directo). Cada cambio guarda campo, valor anterior, valor nuevo, usuario y fecha.
+  **Gerencia, 27-nov-2026 (migración 0071):** editar la ficha **no requiere firma ni validación adicional** (Katia y Sandra, misma autoridad; solo historial; si edita el
+  Administrador, el producto sigue quedando «por validar»). **Completar un dato vacío no pide motivo** (el historial dice «Dato completado (estaba vacío)»); **corregir uno
+  que ya tenía valor pide un motivo corto**. **Aprobar un lote exige solo el registro sanitario vigente y su vencimiento**: los demás datos de la ficha no bloquean. Los datos
+  que bloquean son el parámetro `ficha_campos_obligatorios` (por defecto `registro_sanitario,rs_vence`; Dirección Técnica o el Administrador suman otros en
+  «Productos por completar»; el registro y su vencimiento van siempre) y los usan `wms.producto_completo`/`validar_movimiento` y el dominio (`productoCompleto`).
+  Si falta un dato, Sandra o Katia lo completan **en la misma pantalla del acta organoléptica** y Katia firma. **Dar de baja o rechazar no exige la ficha.**
+  Las actas firmadas conservan los datos como estaban al firmarse.
+- **Nombre del producto (Gerencia, 27-nov-2026; excepción expresa a PIL-8):** Katia y Sandra (no el Administrador) cambian el **nombre** (`catalogo.productos.descripcion`,
+  de Compras) desde la ficha del producto o desde el acta organoléptica, con **motivo obligatorio**. Una sola función, `wms.renombrar_producto`, que nunca toca el código ni otra
+  columna; historial en `wms.producto_nombre_cambios` (nombre anterior y nuevo, usuario, fecha y motivo). Revertir = volver al nombre anterior desde el historial (otro cambio, con
+  su motivo). **Presentación y principio activo siguen en solo lectura** (se corrigen en Compras).
   Presentación y principio activo viven en `catalogo.productos` (Compras): ver `regulatorio-duplicidad.md` (decisión pendiente).
 - *(Reemplazado por D-37: «Sandra crea el producto; Katia lo valida».)*
 - No hay productos controlados.
@@ -98,7 +108,9 @@ La recepción no empieza cuando llega el camión: empieza con la **Solicitud de 
 - Unidad: la misma de Compras (unidades). Las cajas master no se cuentan.
 
 ## Recepción (REC-01, REC-02)
-1. Recepción es un proceso, no un estado. Recepción (A-1 a A-5, A-M1) es tránsito: al confirmar, el inventario nace en Cuarentena (A-6 a A-9) —o, si es devolución, en el Área de Devoluciones—.
+1. **Recepción es un proceso, no un estado; el stock existe desde la llegada (Gerencia, 2026-11-27; migración 0070).** Al registrar la llegada se indica la posición de **Cuarentena prevista** (A-6 a A-9; por defecto la primera libre; editable hasta que el acta se emite). Al confirmar (verificar) cada línea recibida nace su saldo en la posición de **Recepción** elegida (A-1 a A-5, A-M1) con estado sanitario **Cuarentena** (Recepción admite solo Cuarentena, transitorio); esa es la entrada del Kardex, con la fecha de la recepción física. Corregir o quitar una línea antes de las firmas corrige ese saldo con una reversa vinculada. **El acta no se emite hasta tener las cuatro firmas** (transportista, responsable de conteo, Jefe de Almacén, DT); al emitirse, el stock pasa solo de Recepción a la Cuarentena prevista (movimiento interno referido al acta, sin verificación aparte; no es otra entrada del Kardex) y el ingreso se cierra solo (lotes, expediente, actas organolépticas, alertas): ya no existe el paso «Confirmar el ingreso». Si el acta se anula, la reversa devuelve a Recepción lo que siga en Cuarentena con estado Cuarentena; si DT ya decidió algún lote, la anulación se rechaza. Más de 24 horas en Recepción (`plazo_en_recepcion_horas`) avisa a DT y al Jefe de Almacén. El mapa y los reportes lo muestran «En recepción · A-3 · hace 5 h». La **devolución** no pasa por Recepción ni por Cuarentena: su stock nace al emitirse el acta, en el Área de Devoluciones.
+1b. **Línea que no llega (no facturada, pendiente de llegada u otro):** Sandra (o quien recibe: auxiliar, Jefe de Almacén, Jefe de Transporte) baja la cantidad según la guía/factura o la **quita de la solicitud** con motivo (No facturado, Pendiente de llegada, Otro + texto) y fecha estimada opcional. La OC de Compras no se toca. Saldo pendiente de la línea de OC = pedido − (lo mayor entre lo recibido en Compras y lo cerrado en el WMS) − lo comprometido en otras solicitudes abiertas; una línea quitada no compromete nada.
+1c. **Lotes de relleno:** en una línea activa no se aceptan «0», «-», «N/A», «S/L», «SL», «NA» ni vacío (dominio y base). Una línea quitada puede quedar sin lote.
 2. Vencimiento: se registra la **fecha completa** que muestra el producto físico. Solo si el producto mismo muestra únicamente mes y año, se usa el último día del mes (y se conserva el texto original).
 3. Temperatura (rango 15–25 °C) en el Acta de Recepción. Fuera de rango: se recibe y se alerta a Katia.
 4. Registro sanitario vencido: alerta inmediata a Katia; el lote no puede aprobarse hasta que ella resuelva.
@@ -112,6 +124,13 @@ La recepción no empieza cuando llega el camión: empieza con la **Solicitud de 
 
 ## Evaluación organoléptica y aprobación
 - Acta de Evaluación Organoléptica (LS-FR.55.02): una por producto y lote, también en devoluciones. La llena Sandra; Katia decide y firma en el WMS.
+- **Gerencia, 27-nov-2026 (0071):** Sandra (asistente_dt) elabora el acta y la guarda como **«Borrador»** y luego la deja **«Lista para firma de DT»**, sin firmar. Sandra
+  **propone** el destino (Aprobado, Devolución o Baja); **Katia decide el destino al firmar y lo puede cambiar** (`wms.firmar_acta_organoleptica`: Aprobado → Aprobado; Devolución o
+  Baja → Bajas/Rechazados; el contenido firmado guarda el destino propuesto y el decidido). **Solo Dirección Técnica firma.**
+- **Campos del acta (0071):** «N.° de guía/DAM» muestra la guía del proveedor de la solicitud (DAM si es importación); si falta, Sandra o Katia la escriben en el acta. La **OC va
+  en su propio campo** (en el formato LS-FR.55.02, fila 9: «N° O/C»). Para Logissa nunca se dice «Propietario»: se muestra el **Proveedor** de la OC (en una devolución, el cliente
+  que devuelve); solo si el stock es de un cliente de almacenamiento se muestra **«Cliente: [nombre]»**. El laboratorio/fabricante (el formato lo trae) y el registro sanitario
+  con su vencimiento se muestran y, si faltan o hay que corregirlos, Sandra o Katia los editan ahí mismo (es la ficha del producto, con su historial).
 - Muestra según la tabla LS-TB.02.02 (parámetro con código y vigencia; reemplaza techo(√n)+1): lotes de menos de 100 unidades y devoluciones, 100 %; simplificada 100–1.000 → 20, 1.001–10.000 → 30, 10.001–100.000 → 80, más de 100.000 → 150; normal (producto o proveedor nuevo) 50, 150, 300, 500; estricta (antecedentes de calidad que marca DT) 100 %. Vuelve completa a su caja: no descuenta stock.
 - El acta firmada sustenta la decisión. No existe Acta de Liberación.
 - Lo rechazado en Cuarentena nunca vuelve al proveedor.
@@ -134,7 +153,7 @@ La recepción no empieza cuando llega el camión: empieza con la **Solicitud de 
 Cada posición tiene tipo de área y propietario. El sistema bloquea combinaciones inválidas:
 | Tipo de área | Estados admitidos |
 |---|---|
-| Recepción | Ninguno (tránsito) |
+| Recepción | Cuarentena, solo transitorio: lo llena la llegada y lo vacía el acta al emitirse (0070); no se mueve a mano ni recibe carga inicial |
 | Cuarentena (compartida) | Cuarentena |
 | Devoluciones (por propietario) | Devoluciones, solo con origen devolución |
 | Aprobados (por propietario) | Aprobado |
@@ -231,3 +250,19 @@ Ningún registro se oculta ni se borra. Toda corrección deja historia (usuario,
 - **Retornos:** todo lo que salió y vuelve (rechazado o no entregado) entra como recepción tipo devolución: Devoluciones, acta de recepción y acta organoléptica al 100 %, y Aprobado o Bajas. Nunca vuelve más de lo que salió, por lote. Reprogramar = nueva Orden de Salida.
 - **Liberación (LS-POE.04.05):** productos de Logissa, Sandra evalúa y Katia dictamina; observación reversible = sigue en Cuarentena. Productos de clientes: libera el DT del cliente; Sandra o Katia registran su dictamen con el documento y confirman el cambio de estado. Rol «DT de cliente» apagado hasta SEC1. Reemplaza el LS-FR.04.
 - **Muestreo:** tabla LS-TB.02.02 como parámetro (ver arriba). Decisiones D-93 a D-96.
+
+## Vistas del cliente de almacenamiento (B3, regla acordada el 27-nov-2026, sin construir)
+- El cliente de almacenamiento ve en su stock **solo lo Aprobado y ubicado en su área de Aprobados**.
+- Lo «Aprobado · por trasladar» (todavía en Cuarentena o Recepción) aparece **solo como informativo** y **no se puede ordenar**.
+- Se aplica cuando se construyan las vistas de cliente (B3, con SEC1 en producción, D-68).
+
+## Maestro de transportistas de proveedores (migración 0072, sin aplicar)
+- **Qué guarda:** la empresa de transporte (razón social, RUC de 11 dígitos, contacto), sus vehículos (placa y marca), sus conductores (nombre, DNI de 8 dígitos y licencia) y los proveedores de Compras a los que suele atender (por RUC). Nada se borra: se desactiva. Una placa no se repite dentro de una empresa (se compara sin guiones ni espacios) y un DNI tampoco.
+- **Quién lo llena:** el Jefe de Transporte (y el Administrador, que cuenta como él). Lo lee todo el personal; el conductor y el usuario de cliente no.
+- **En el acta de recepción:** quien registra la firma del transportista elige la empresa (primero las que atienden al proveedor de la solicitud), el vehículo y el conductor, y se autocompletan nombre, DNI y placa. Si falta el vehículo, el conductor o la empresa, lo agrega ahí mismo y queda en el maestro (solo agrega: no edita ni desactiva); una empresa nueva queda asociada al proveedor de la solicitud. Solo se puede mientras el acta no tenga la firma del transportista.
+- **La firma no cambia:** se dibuja cada vez, en el mismo orden (transportista → responsable de conteo → Jefe de Almacén → Dirección Técnica). Junto con la firma queda anotado de qué empresa, vehículo y conductor del maestro salió (inmutable, como la firma). Si se cambia a mano el DNI o la placa, esa elección se suelta: lo anotado siempre coincide con lo firmado. Se puede seguir firmando con los datos escritos a mano.
+
+## Traslado a Aprobados y firma guardada (Gerencia, 28-nov-2026; migración 0073, sin aplicar)
+- **Traslado:** cuando Dirección Técnica aprueba un lote nace la tarea «Mover a su ubicación definitiva» (una por lote). El Jefe de Almacén recibe el aviso al instante; jefes y auxiliares la ven en «Mis tareas»; a las 24 h el Jefe recibe el recordatorio (D-28b). La pantalla Mover se abre con todo precargado y un destino sugerido en Aprobados del mismo propietario (donde ya está ese lote; si no, ese producto; si no, la primera libre), que se puede cambiar. La ejecuta cualquier auxiliar o jefe y la verifica otra persona; se cierra cuando lo movido se verifica. Mientras tanto se muestra «Aprobado · por trasladar» y no se asigna ni se pica.
+- **Firma guardada:** responsable de conteo, Jefe de Almacén y Dirección Técnica firman en la misma pantalla. La primera vez dibujan su firma y queda en su perfil; después la aplican con un clic («Firmar como [nombre]», con confirmación) y la pueden reemplazar. Solo la aplica su dueño con su sesión; queda usuario, hora, huella del documento y huella de la firma. El transportista dibuja cada vez.
+- **Inicio:** «Faltan tus firmas» lista, para cada persona, las actas donde le toca por su rol (y para DT, las organolépticas «Lista para firma de DT»), con enlace directo y de la más antigua a la más nueva. Para DT es lo primero de Inicio.

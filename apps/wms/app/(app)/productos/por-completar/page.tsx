@@ -6,6 +6,8 @@ import { repositorio } from '@/services/repositorio-actual'
 import { puedeEditarRegulatorio } from '@/domain/permisos'
 import { datosFaltantes, productoCompleto } from '@/domain/regulatorio'
 import { sinGemelosBonificacion, vinculosBonificacion } from '@/domain/bonificacion'
+import { CAMPOS_FICHA_POR_DEFECTO } from '@/domain/regulatorio'
+import { CamposFichaObligatorios } from '@/components/campos-ficha-obligatorios'
 
 export const metadata = { title: 'Productos por completar — WMS LOGISALUD' }
 
@@ -16,14 +18,15 @@ export default async function ProductosPorCompletar() {
   const p = await repositorio().panorama()
   const { bonificacionDe } = vinculosBonificacion(p.productos)
   // un producto con código de bonificación (BO) se completa una sola vez: aquí sale su producto normal, no los dos
-  const filas = sinGemelosBonificacion(p.productos).filter((x) => !productoCompleto(x.reg)).sort((a, b) => a.descripcion.localeCompare(b.descripcion, 'es'))
+  const filas = sinGemelosBonificacion(p.productos).filter((x) => !productoCompleto(x.reg, p.camposFichaObligatorios)).sort((a, b) => a.descripcion.localeCompare(b.descripcion, 'es'))
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <Link href="/productos" className="inline-flex min-h-10 items-center gap-1.5 text-sm text-gray-700 hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden />Productos</Link>
       <header>
         <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">Productos por completar</h1>
-        <p className="mt-1 max-w-3xl text-gray-600">Compras crea los productos y llegan aquí solos. Hasta que completes sus datos —registro sanitario y su vencimiento, fabricante, forma farmacéutica, concentración y condición de almacenamiento— figuran «pendientes de Dirección Técnica» y no se aprueban lotes suyos. En la ficha también marcas «sin material de envase».</p>
+        <p className="mt-1 max-w-3xl text-gray-600">Compras crea los productos y llegan aquí solos. Hasta que completes los datos que bloquean aprobar (abajo; por defecto, el registro sanitario y su vencimiento) figuran «pendientes de Dirección Técnica» y no se aprueban lotes suyos. Los demás datos de la ficha se completan igual, sin firma ni validación adicional.</p>
       </header>
+      <CamposFichaObligatorios actuales={p.camposFichaObligatorios ?? CAMPOS_FICHA_POR_DEFECTO} puedeCambiar={ctx.roles.includes('direccion_tecnica') || ctx.roles.includes('admin_wms')} />
       {filas.length === 0 ? (
         <div className="rounded-lg border border-green-200 bg-green-50 px-6 py-10 text-center text-green-900" data-testid="por-completar-vacio">
           <CheckCircle2 className="mx-auto h-9 w-9" aria-hidden />
@@ -40,7 +43,7 @@ export default async function ProductosPorCompletar() {
                   <p className="font-medium text-gray-900">{x.descripcion}</p>
                   <p className="text-xs text-gray-600">{x.codigo}{x.presentacion ? ` · ${x.presentacion}` : ''}</p>
                   {bonificacionDe.get(x.id) && <p className="mt-0.5 text-xs text-gray-600" data-testid="incluye-bonificacion">Incluye su código de bonificación {bonificacionDe.get(x.id)!.codigo}: se completa una sola vez.</p>}
-                  <p className="mt-2 flex items-start gap-2 text-sm text-amber-950"><ClipboardList className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /><span>Falta: {datosFaltantes(x.reg).join(', ')}.</span></p>
+                  <p className="mt-2 flex items-start gap-2 text-sm text-amber-950"><ClipboardList className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /><span>Falta: {datosFaltantes(x.reg, p.camposFichaObligatorios).join(', ')}.</span></p>
                 </Link>
               </li>
             ))}

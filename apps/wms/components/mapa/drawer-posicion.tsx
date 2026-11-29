@@ -7,7 +7,7 @@ import { normalizar } from '@/domain/busqueda'
 import { AREAS_COMPARTIDAS } from '@/domain/zonas'
 import type { CeldaVista, FilaStockVista, PosicionVista } from '@/domain/vista-mapa'
 import { vistaPropietario } from '../propietarios-color'
-import { ChipEnTransito, ChipEstado, ChipPorTrasladar, ChipPorVerificar } from '../chips'
+import { ChipEnRecepcion, ChipEnTransito, ChipEstado, ChipPorTrasladar, ChipPorVerificar } from '../chips'
 
 function titulo(p: PosicionVista): string {
   if (p.forma === 'SUBRACK') return `Subrack ${p.subnivel}`
@@ -42,6 +42,7 @@ function Fila({ f, resaltar }: { f: FilaStockVista; resaltar: boolean }) {
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <ChipEstado estado={f.estado} />
         {f.porTrasladar && <ChipPorTrasladar />}
+        {f.enRecepcion && <ChipEnRecepcion texto={f.enRecepcion.texto} vencido={f.enRecepcion.vencido} />}
         <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-700">
           <span aria-hidden className="flex h-4 w-4 items-center justify-center rounded text-[10px] font-bold text-white" style={{ background: v.color }}>{v.letra}</span>
           {v.corto}

@@ -22,16 +22,17 @@ const falla = <T extends { ok: boolean }>(r: T) => { expect(r.ok).toBe(false); r
 const propietario = async (codigo: string) => (await repo.panorama()).propietarios.find((p) => p.codigo === codigo)!.id
 
 async function recibirTodo(id: string, pos: string) {
-  exito(await repo.iniciarRecepcion(id, CHARLIE))
+  // 0070: con una Cuarentena (A-6..A-9) se registra como prevista y se verifica en Recepción (A-1); una devolución va directo a su área.
+  const cuarentena = /^pos:A-[6-9]$/.test(pos)
+  exito(await repo.iniciarRecepcion(id, CHARLIE, cuarentena ? pos : undefined))
   const s = (await repo.obtenerSolicitud(id))!
-  for (const l of s.lineas) exito(await repo.verificarLinea(id, l.id, { coincide: true, posicionId: pos }, CHARLIE))
+  for (const l of s.lineas) exito(await repo.verificarLinea(id, l.id, { coincide: true, posicionId: cuarentena ? 'pos:A-1' : pos }, CHARLIE))
   exito(await repo.editarRecepcion(id, { temperaturaC: 20, bultos: 3, paletas: 1, placa: 'ABC-123', tipoConteo: 'MUESTREO' }, CHARLIE))
   const g = exito(await repo.generarActa(id, CHARLIE))
   exito(await repo.firmarActa(g.actaId, { rol: 'TRANSPORTISTA', nombre: 'Pedro Quispe', dni: '45678912', placa: 'ABC-123', imagen: IMG }, CHARLIE))
   exito(await repo.firmarActa(g.actaId, { rol: 'RESPONSABLE_CONTEO' }, AUX))
   exito(await repo.firmarActa(g.actaId, { rol: 'JEFE_ALMACEN' }, CHARLIE))
-  exito(await repo.firmarActa(g.actaId, { rol: 'DIRECCION_TECNICA' }, KATIA))
-  exito(await repo.confirmarIngreso(id, CHARLIE))
+  exito(await repo.firmarActa(g.actaId, { rol: 'DIRECCION_TECNICA' }, KATIA))   // la cuarta firma confirma el ingreso
   return (await repo.obtenerSolicitud(id))!
 }
 

@@ -46,14 +46,19 @@ describe('ingreso: todo nace en Cuarentena (zona y estado)', () => {
     expect(e.message).toMatch(/no admite unidades en estado CUARENTENA/i)
   })
 
-  it('Recepción es tránsito: no admite stock', async () => {
+  it('Recepción es tránsito (0070): solo Cuarentena, nunca otro estado, y no se le carga ni se le mueve a mano', async () => {
     const logissa = await idPropietario(base.admin, 'LOGISSA')
     const lote = await crearLote(base.admin, base.productos.dapa, 'ING-4', '2028-01-31', logissa)
-    const e = await falla(base.como(P().charlie.id, async (c) => postear(c, 'INGRESO', [{
+    const partida = async (c: import('pg').Client, estado: 'CUARENTENA' | 'APROBADO', origen = 'COMPRA_LOCAL') => ({
       posicion_id: await idPosicion(c, 'A-1'), producto_id: base.productos.dapa, lote_id: lote,
-      propietario_id: logissa, estado: 'CUARENTENA', origen: 'COMPRA_LOCAL', procedencia_id: randomUUID(), delta: 1,
-    }])))
-    expect(e.message).toMatch(/RECEPCION no admite/i)
+      propietario_id: logissa, estado, origen, procedencia_id: randomUUID(), delta: 1,
+    })
+    // Aprobado (o cualquier estado que no sea Cuarentena) no entra a Recepción: Recepción no es un estado
+    const e = await falla(base.como(P().admin.id, async (c) => postear(c, 'CARGA_INICIAL', [await partida(c, 'APROBADO', 'CARGA_INICIAL')])))
+    expect(e.message).toMatch(/RECEPCION no admite|Recepción no es un estado/i)
+    // La carga inicial tampoco la usa aunque venga en Cuarentena: Recepción la llena solo la llegada
+    const e2 = await falla(base.como(P().admin.id, async (c) => postear(c, 'CARGA_INICIAL', [await partida(c, 'CUARENTENA', 'CARGA_INICIAL')])))
+    expect(e2.message).toMatch(/lo mueve solo el acta de recepción/)
   })
 
   it('Devoluciones admite el estado Devoluciones solo con origen devolución; nunca Cuarentena', async () => {

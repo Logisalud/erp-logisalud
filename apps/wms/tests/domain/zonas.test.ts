@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AREAS_DE_SALIDA, AREAS_FUERA_DE_ALCANCE, AREAS_RETIRADAS, ETIQUETA_AREA, areaAdmite, asignacionesSolapan, asignacionVigente, mensajeZonaNoAdmite,
+  AREAS_DE_SALIDA, AREAS_FUERA_DE_ALCANCE, AREAS_RETIRADAS, AREAS_SOLO_DEL_ACTA, ETIQUETA_AREA, areaAdmite, asignacionesSolapan, asignacionVigente, mensajeZonaNoAdmite,
   posicionAcepta, propietarioVigente,
 } from '@/domain/zonas'
 import type { Asignacion } from '@/domain/tipos'
@@ -23,11 +23,13 @@ describe('matriz de zonas BPA', () => {
     expect(areaAdmite('DEVOLUCIONES', 'CUARENTENA', 'DEVOLUCION')).toBe(false) // D-31: nunca pasa por Cuarentena
     expect(areaAdmite('DEVOLUCIONES', 'DEVOLUCIONES', 'COMPRA_LOCAL')).toBe(false)
   })
-  it('Recepción y Contramuestra no admiten ningún estado', () => {
-    for (const a of ['RECEPCION', 'CONTRAMUESTRA'] as const) {
-      expect(areaAdmite(a, 'CUARENTENA', 'COMPRA_LOCAL')).toBe(false)
-      expect(areaAdmite(a, 'APROBADO', 'COMPRA_LOCAL')).toBe(false)
-    }
+  it('Contramuestra no admite ningún estado; Recepción (0070) solo Cuarentena, transitorio: nunca Aprobado, Devoluciones ni Bajas', () => {
+    expect(areaAdmite('CONTRAMUESTRA', 'CUARENTENA', 'COMPRA_LOCAL')).toBe(false)
+    expect(areaAdmite('CONTRAMUESTRA', 'APROBADO', 'COMPRA_LOCAL')).toBe(false)
+    expect(areaAdmite('RECEPCION', 'CUARENTENA', 'COMPRA_LOCAL')).toBe(true)
+    for (const e of ['APROBADO', 'DEVOLUCIONES', 'BAJAS_RECHAZADOS'] as const) expect(areaAdmite('RECEPCION', e, 'COMPRA_LOCAL')).toBe(false)
+    expect(AREAS_SOLO_DEL_ACTA.has('RECEPCION')).toBe(true)   // ni Mover ni la carga inicial la eligen: la llena la llegada y la vacía el acta
+    expect(mensajeZonaNoAdmite('RECEPCION', 'APROBADO')).toMatch(/Recepción no es un estado/)
   })
   it('Despacho admite solo Aprobado (el espejo de area_estado_admitido; Embalaje ya no es un área)', () => {
     for (const a of ['DESPACHO'] as const) {

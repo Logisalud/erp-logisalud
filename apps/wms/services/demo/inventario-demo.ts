@@ -9,7 +9,7 @@ import {
   TRAMOS_POR_DEFECTO,
 } from '@/domain/inventario'
 import { puedeVerificar } from '@/domain/verificacion'
-import { AREAS_DE_SALIDA, areaAdmite } from '@/domain/zonas'
+import { AREAS_DE_SALIDA, AREAS_SOLO_DEL_ACTA, MENSAJE_RECEPCION_SOLO_ACTA, areaAdmite } from '@/domain/zonas'
 import { posicionAcepta } from '@/domain/zonas'
 import { ETIQUETA_ROL } from '@/domain/permisos'
 import { TEXTO_INFORME_OBLIGATORIO, huellaDeCarga, ESTADOS_CARGA, erroresDeFilaCarga, puedeConfirmarCargaInicial, puedeSubirCargaInicial, resumenCarga } from '@/domain/carga-inicial'
@@ -19,6 +19,7 @@ import { nombrePersonaDemo } from '@/lib/sesion-demo'
 import { sumarDias } from './datos'
 import { modoPilotoDemo } from './piloto-estado'
 import { EntradasDemo, alertar, estadoE, falla, ahora, nuevoId } from './entradas-demo'
+import { cerrarTareasTraslado } from './traslado-firmas-demo'
 import { anotar, numeroDe, siguiente, type AjusteDemo, type ConteoDemo, type ConteoLineaDemo } from './libro'
 import { registrar, type EstadoDemo } from './estado'
 import type { Actor, ResultadoAccion } from '../repositorio'
@@ -289,6 +290,7 @@ export class InventarioDemo extends EntradasDemo {
       if (origenPos && razonOrigenPorMotivo(motivo, origenPos.tipoArea)) return falla(MENSAJE_ORIGEN_SALIDA_CUARENTENA)
       if (razonDestinoPorMotivo(motivo, destino.tipoArea)) return falla(MENSAJE_DESTINO_SALIDA_CUARENTENA)
       if (AREAS_DE_SALIDA.has(destino.tipoArea)) return falla('Despacho se usa solo en las salidas: no se mueve a mano')
+      if (AREAS_SOLO_DEL_ACTA.has(destino.tipoArea) || (origenPos && AREAS_SOLO_DEL_ACTA.has(origenPos.tipoArea))) return falla(MENSAJE_RECEPCION_SOLO_ACTA)
       if (!areaAdmite(destino.tipoArea, l.estado, origen)) return falla(`La zona de destino (${destino.tipoArea}) no admite unidades en estado ${l.estado}`)
       if (!posicionAcepta(destino, lote.propietarioId, e.panorama.asignaciones, e.panorama.hoy)) return falla('La posición de destino no acepta stock de ese propietario (sin asignación vigente)')
       if (ocupadaPorConteo(e, [l.desdePosicionId, l.haciaPosicionId])) return falla('Una de las ubicaciones está en conteo: no se mueve hasta cerrarlo')
@@ -352,6 +354,7 @@ export class InventarioDemo extends EntradasDemo {
         }))
       for (const l of ok) { l.verificacion = 'CONFIRMADA'; l.movimientoId = movId }
       o.movimientoId = movId
+      cerrarTareasTraslado(e, actor)   // 0073: la tarea de traslado se cierra con lo verificado
     }
     const conDif = revision.filter((r) => r.resultado === 'DIFERENCIA')
     for (const r of conDif) {
@@ -629,7 +632,7 @@ export class InventarioDemo extends EntradasDemo {
       if (!Number.isInteger(cant) || cant <= 0) out.push({ fila, error: 'La cantidad debe ser un entero mayor que cero' })
       const est = f.estado.trim().toUpperCase() as Estado
       if (!ESTADOS.includes(est)) out.push({ fila, error: `El estado «${f.estado}» no existe` })
-      else if (ESTADOS_CARGA.includes(est) && pos && !areaAdmite(pos.tipoArea, est, 'CARGA_INICIAL')) out.push({ fila, error: `La zona ${pos.tipoArea} no admite unidades en estado ${est}` })
+      else if (ESTADOS_CARGA.includes(est) && pos && (AREAS_SOLO_DEL_ACTA.has(pos.tipoArea) || !areaAdmite(pos.tipoArea, est, 'CARGA_INICIAL'))) out.push({ fila, error: `La zona ${pos.tipoArea} no admite unidades en estado ${est}` })
       if (pos && prop && !posicionAcepta(pos, prop.id, e.panorama.asignaciones, e.panorama.hoy)) out.push({ fila, error: `La ubicación ${f.posicion} no acepta stock de ese propietario` })
       if (prop && est !== 'CUARENTENA' && ESTADOS_CARGA.includes(est) && !this.posicionCuarentena(e, prop.id)) out.push({ fila, error: `No hay una ubicación de Cuarentena para el propietario ${f.propietario}: la carga ingresa primero por Cuarentena` })
       if (prod && est === 'APROBADO') {

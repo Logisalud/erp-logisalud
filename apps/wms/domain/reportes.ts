@@ -12,6 +12,7 @@ import { filasDeStock, type Panorama } from './panorama'
 import { puede } from './permisos'
 import type { EventoAuditoria, Rol } from './tipos'
 import { asignacionVigente, AREAS_COMPARTIDAS, ETIQUETA_AREA } from './zonas'
+import { textoEnRecepcion } from './recepcion'
 
 export type IdReporte = ReporteVista
 export type Valor = string | number | null
@@ -187,10 +188,11 @@ export function totalesPorTramo(filas: FilaReporte[], orden: string[]): ChipTram
   })
 }
 
-export function filasInventario(p: Panorama): FilaReporte[] {
+export function filasInventario(p: Panorama, ahoraIso = new Date().toISOString()): FilaReporte[] {
   return filasDeStock(p).filter((f) => f.saldo.cantidad > 0).map((f) => ({
     producto: `${f.producto.codigo} · ${f.producto.descripcion}`, lote: f.lote.codigo, vence: f.lote.vence ?? null, propietario: f.propietario.codigo, ubicacion: f.posicion.codigo,
-    area: ETIQUETA_AREA[f.posicion.tipoArea], estado: ETIQUETA_ESTADO[f.saldo.estado], cantidad: f.saldo.cantidad,
+    // 0070: lo recién llegado que espera el acta se lee «En recepción · A-3 · hace 5 h» (Recepción no es un estado: sigue en Cuarentena)
+    area: f.posicion.tipoArea === 'RECEPCION' ? textoEnRecepcion(f.posicion.codigo, f.saldo.desde, ahoraIso) : ETIQUETA_AREA[f.posicion.tipoArea], estado: ETIQUETA_ESTADO[f.saldo.estado], cantidad: f.saldo.cantidad,
   })).sort((a, b) => String(a.producto).localeCompare(String(b.producto), 'es') || String(a.vence ?? '9999').localeCompare(String(b.vence ?? '9999')) || String(a.ubicacion).localeCompare(String(b.ubicacion), 'es', { numeric: true }))
 }
 
@@ -215,14 +217,14 @@ export function filasRecepciones(sols: SolicitudResumen[]): FilaReporte[] {
   })).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(b.numero).localeCompare(String(a.numero)))
 }
 
-export function filasCalidad(p: Panorama): FilaReporte[] {
+export function filasCalidad(p: Panorama, ahoraIso = new Date().toISOString()): FilaReporte[] {
   const out: FilaReporte[] = []
   for (const f of filasDeStock(p)) {
     if (f.saldo.cantidad <= 0) continue
     const dias = f.lote.vence ? diasEntre(p.hoy, f.lote.vence) : null
     let situacion: string | null = null
     if (dias !== null && dias < 0) situacion = 'Vencido'
-    else if (f.saldo.estado === 'CUARENTENA') situacion = 'En Cuarentena'
+    else if (f.saldo.estado === 'CUARENTENA') situacion = f.posicion.tipoArea === 'RECEPCION' ? `${textoEnRecepcion(f.posicion.codigo, f.saldo.desde, ahoraIso)} (en Cuarentena, falta el acta)` : 'En Cuarentena'
     else if (f.saldo.estado === 'BAJAS_RECHAZADOS') situacion = 'Dado de baja'
     else if (f.saldo.estado === 'APROBADO' && (f.posicion.tipoArea === 'CUARENTENA' || f.posicion.tipoArea === 'RECEPCION')) situacion = 'Aprobado, por trasladar'
     else if (dias !== null && dias <= DIAS_ALERTA_VENCIMIENTO) situacion = `Vence en ${DIAS_ALERTA_VENCIMIENTO} días o menos`

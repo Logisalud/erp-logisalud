@@ -8,7 +8,6 @@ import {
   RUTA_EDITABLE, claveDeOrden, clavePlanParada, motivoFaltaContingencia, puedePlanificarRutas, validarPlan, totalUnidades,
   type ConductorEnDocumentos, type DocumentoTipo, type OrdenPlanificable, type ParadaVista, type PanoramaRutas, type PedidoPlanificable, type PersonalTransporte, type PlanParada, type PlanRuta, type RutaVista, type VehiculoVista,
 } from '@/domain/rutas'
-import { AREAS_DE_SALIDA } from '@/domain/zonas'
 import { requiereEmbalaje } from '@/domain/pedidos-despacho'
 import { embalajeActivoDemo } from './ajustes'
 import { PARAMETROS_LS_FR_POR_DEFECTO, PENDIENTES_LS_FR, armarRegistroLsFr, puedeImprimirLsFr, type ExtrasLsFr, type RegistroLsFrVista } from '@/domain/ls-fr-43-03'
@@ -156,7 +155,8 @@ export function celdasLibres(e: EstadoDemo, productoId: string, propietarioId: s
   for (const s of e.panorama.saldos) {
     if (s.productoId !== productoId || s.propietarioId !== propietarioId || s.estado !== 'APROBADO' || s.cantidad <= 0) continue
     const p = pos.get(s.posicionId)
-    if (!p || AREAS_DE_SALIDA.has(p.tipoArea)) continue
+    // Igual que la base (`_candidatos`, 0012): solo se asigna y se pica lo que está en el área de Aprobados. Lo «Aprobado · por trasladar» espera su traslado (0073).
+    if (!p || p.tipoArea !== 'APROBADOS') continue
     const comprometido = comprometidoEn(e, s.posicionId, s.loteId, s.procedenciaId)
     const libre = s.cantidad - comprometido
     if (libre > 0) porLote.set(s.loteId, [...(porLote.get(s.loteId) ?? []), { posicionId: s.posicionId, codigo: p.codigo, procedenciaId: s.procedenciaId, libre }])

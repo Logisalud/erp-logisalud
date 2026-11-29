@@ -1,4 +1,4 @@
-import { expect, type Page, type TestInfo } from '@playwright/test'
+import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
 
 export type RolDemo = 'direccion_tecnica' | 'asistente_dt' | 'jefe_almacen' | 'jefe_transporte' | 'reemplazante_jefe' | 'auxiliar' | 'admin_wms' | 'auditoria_lectura' | 'autoriza_salidas_sin_venta' | 'conductor' | 'auxiliar_transporte'
 
@@ -46,4 +46,36 @@ export async function elegirProductoKardex(page: Page, consulta: string) {
   await page.locator('#k-producto').fill(consulta)
   await page.locator('[role="option"] button').first().click()
   await expect(page.getByTestId('k-producto-valor')).not.toHaveValue('')
+}
+
+/** Dibuja un trazo en un cuadro de firma (mouse; también sirve en el teléfono). */
+export async function dibujarFirma(page: Page, lienzo: Locator) {
+  await lienzo.scrollIntoViewIfNeeded()
+  const caja = (await lienzo.boundingBox())!
+  await page.mouse.move(caja.x + 20, caja.y + 40)
+  await page.mouse.down()
+  await page.mouse.move(caja.x + 90, caja.y + 100, { steps: 6 })
+  await page.mouse.move(caja.x + 150, caja.y + 50, { steps: 6 })
+  await page.mouse.up()
+}
+
+/**
+ * 0073 · Firma guardada: dentro de `ambito`, si la persona todavía no guardó su firma la dibuja y la guarda; después, si hay botón
+ * «Firmar como …», firma y confirma. Devuelve si tuvo que dibujarla (primera vez).
+ */
+export async function firmarConMiFirma(page: Page, ambito: Locator): Promise<boolean> {
+  const panel = ambito.getByTestId('firmar-con-mi-firma')
+  await expect(panel).toBeVisible()
+  const primeraVez = (await panel.getByTestId('guardar-mi-firma').count()) > 0
+  if (primeraVez) {
+    await dibujarFirma(page, panel.getByTestId('lienzo-firma'))
+    await panel.getByTestId('firma-lista').click()
+    await panel.getByTestId('guardar-mi-firma').click()
+    await expect(panel.getByTestId('mi-firma-imagen')).toBeVisible()
+  }
+  if (await panel.getByTestId('firmar-como').count()) {
+    await panel.getByTestId('firmar-como').click()
+    await panel.getByTestId('confirmar-firma').click()
+  }
+  return primeraVez
 }

@@ -3,14 +3,17 @@ import { CAMPOS_CATALOGO, CAMPOS_REGULATORIOS, type CambioRegulatorio, type Even
 import type { Panorama, ProductoConReg } from '@/domain/panorama'
 import {
   autorizarAltaProducto, autorizarEdicionRegulatoria, autorizarEscrituraCatalogo, autorizarMarcaSinMaterialEnvase, esSi, validarEdicionRegulatoria, validarEntradaProducto, validarMotivoRegulatorio,
-  type DatosRegulatorios, type EntradaProducto,
+  validarNombreProducto, type CambioNombreProducto, type DatosRegulatorios, type EntradaProducto,
 } from '@/domain/productos'
 import { puedeValidarProducto } from '@/domain/permisos'
 import { estado, registrar } from './estado'
 import { modoPilotoDemo } from './piloto-estado'
+import { ficha } from './ficha-estado'
+import { camposFichaDesdeTexto, type CampoFicha } from '@/domain/regulatorio'
 import { estadoE } from './entradas-demo'
 import { modoEjemplos } from '@/lib/demo'
 import { EjemplosDemo } from './ejemplos-demo'
+import { guardarMiFirmaDemo, miFirmaDemo, tareasTrasladoDemo } from './traslado-firmas-demo'
 import { sembrarInventario } from './inventario-demo'
 import type { Actor, Repositorio, ResultadoAccion } from '../repositorio'
 
@@ -22,8 +25,14 @@ export class RepositorioDemo extends EjemplosDemo implements Repositorio {
     sembrarInventario(estadoE())
     const panorama = structuredClone(estado().panorama)
     panorama.productos = heredarBonificacion(panorama.productos)
+    panorama.camposFichaObligatorios = [...ficha(estado()).camposObligatorios]
     return panorama
   }
+
+  // 0073: traslado a Aprobados y firma guardada
+  async tareasTraslado() { return tareasTrasladoDemo(estadoE()) }
+  async miFirma(actor: Actor) { return miFirmaDemo(estadoE(), actor) }
+  async guardarMiFirma(imagen: string, actor: Actor) { return guardarMiFirmaDemo(estadoE(), imagen, actor) }
 
   async auditoria(limite = 100): Promise<EventoAuditoria[]> {
     return estado().auditoria.slice(0, limite)
@@ -68,14 +77,16 @@ export class RepositorioDemo extends EjemplosDemo implements Repositorio {
     if ((datos.presentacion !== undefined || datos.principioActivo !== undefined) && modoPilotoDemo(estado()) === 'si') {
       return { ok: false, mensaje: 'En el piloto presentación y principio activo se corrigen en Compras: el WMS no escribe en el catálogo.' }
     }
-    const errMotivo = validarMotivoRegulatorio(motivo)
-    if (errMotivo) return { ok: false, mensaje: errMotivo, errores: { motivo: errMotivo } }
     const e = estado()
     const prod = e.panorama.productos.find((p) => p.id === id)
     if (!prod) return { ok: false, mensaje: 'No encontramos ese producto.' }
     const actual: Regulatorio = prod.reg ?? { productoId: id, creadoPor: actor.id }
     const v = validarEdicionRegulatoria(datos, actual)
     if (!v.ok) return { ok: false, mensaje: 'Revisa los campos marcados.', errores: v.errores as Record<string, string> }
+    // 0071: completar un dato vacío no pide motivo; corregir uno que ya tenía valor, sí
+    const errMotivo = validarMotivoRegulatorio(motivo, { ...actual, presentacion: prod.presentacion, principioActivo: prod.principioActivo }, v.datos)
+    if (errMotivo) return { ok: false, mensaje: errMotivo, errores: { motivo: errMotivo } }
+    motivo = motivo?.trim() || 'Dato completado (estaba vacío)'
     const nuevo: Regulatorio = { ...actual }
     const cambios: CambioRegulatorio[] = []
     for (const c of CAMPOS_REGULATORIOS) {
@@ -131,5 +142,33 @@ export class RepositorioDemo extends EjemplosDemo implements Repositorio {
 
   async historialRegulatorio(id: string): Promise<CambioRegulatorio[]> {
     return estado().cambiosRegulatorios.filter((c) => c.productoId === id)
+  }
+
+  /** 0071 (excepción PIL-8): solo el nombre, solo Katia y Sandra, con motivo e historial. También en modo piloto. */
+  async renombrarProducto(id: string, nombre: string, motivo: string, actor: Actor): Promise<ResultadoAccion<{ cambio: boolean }>> {
+    const v = validarNombreProducto(nombre, motivo, actor.roles)
+    if (!v.ok) return { ok: false, mensaje: v.mensaje, errores: v.errores }
+    const e = estado()
+    const prod = e.panorama.productos.find((p) => p.id === id)
+    if (!prod) return { ok: false, mensaje: 'No encontramos ese producto.' }
+    if (prod.descripcion === v.nombre) return { ok: true, cambio: false }
+    const f = ficha(e)
+    f.cambiosNombre.unshift({ id: String(f.cambiosNombre.length + 1), productoId: id, anterior: prod.descripcion, nuevo: v.nombre, usuario: actor.nombre, ts: new Date().toISOString(), motivo: motivo.trim() })
+    registrar(e, actor, 'producto_renombrado', 'productos', prod.codigo, `Nombre: «${prod.descripcion}» → «${v.nombre}»`, motivo.trim())
+    prod.descripcion = v.nombre
+    return { ok: true, cambio: true }
+  }
+
+  async historialNombre(id: string): Promise<CambioNombreProducto[]> {
+    return ficha(estado()).cambiosNombre.filter((c) => c.productoId === id).map((c) => ({ ...c }))
+  }
+
+  async cambiarCamposFichaObligatorios(campos: CampoFicha[], actor: Actor): Promise<ResultadoAccion> {
+    if (!actor.roles.includes('direccion_tecnica') && !actor.roles.includes('admin_wms')) return { ok: false, mensaje: 'Solo Dirección Técnica o el Administrador cambian qué datos de la ficha bloquean aprobar un lote.' }
+    const e = estado()
+    const nuevos = camposFichaDesdeTexto(campos.join(','))
+    ficha(e).camposObligatorios = nuevos
+    registrar(e, actor, 'ficha_campos_obligatorios_cambiados', 'parametros', 'ficha_campos_obligatorios', nuevos.join(','))
+    return { ok: true }
   }
 }

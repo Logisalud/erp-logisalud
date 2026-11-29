@@ -11,7 +11,7 @@ import type { Actor } from '@/services/repositorio'
 const actor = (rol: Actor['roles'][number], nombre: string = rol): Actor => ({ id: `demo:${rol}`, nombre, roles: [rol] })
 const CHARLIE = actor('jefe_almacen', 'Charlie'); const KATIA = actor('direccion_tecnica', 'Katia'); const SANDRA = actor('asistente_dt', 'Sandra')
 const AUX = actor('auxiliar', 'Christians'); const ADMIN = actor('admin_wms', 'Sebastián')
-const A6 = 'pos:A-6'
+const A6 = 'pos:A-1'   // 0070: se verifica en Recepción
 const TRANSP = { rol: 'TRANSPORTISTA' as const, nombre: 'Pedro Quispe', dni: '45678912', placa: 'ABC-123', imagen: FIRMA_PNG_EJEMPLO }
 
 let repo: RepositorioDemo
@@ -143,7 +143,6 @@ describe('F · «sin material de envase» y formato versionado (demo)', () => {
     const a = exito(await repo.generarActa(x.id, CHARLIE)).actaId
     exito(await repo.firmarActa(a, TRANSP, CHARLIE)); exito(await repo.firmarActa(a, { rol: 'RESPONSABLE_CONTEO' }, AUX))
     exito(await repo.firmarActa(a, { rol: 'JEFE_ALMACEN' }, CHARLIE)); exito(await repo.firmarActa(a, { rol: 'DIRECCION_TECNICA' }, KATIA))
-    exito(await repo.confirmarIngreso(x.id, CHARLIE))
     const nueva = (await repo.obtenerSolicitud(x.id))!.organolepticas[0]
     expect(nueva).toMatchObject({ formatoVersion: 2, materialEnvaseOculto: true })
     const sinMaterial = checklistConforme()

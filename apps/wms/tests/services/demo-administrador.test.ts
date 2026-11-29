@@ -59,7 +59,7 @@ describe('el Administrador hace lo operativo de las entradas', () => {
     }, true, ADMIN))
     exito(await repo.iniciarRecepcion(r.id, CHARLIE))
     const s = (await repo.obtenerSolicitud(r.id))!
-    for (const l of s.lineas) exito(await repo.verificarLinea(r.id, l.id, { coincide: true, posicionId: 'pos:A-6' }, CHARLIE))
+    for (const l of s.lineas) exito(await repo.verificarLinea(r.id, l.id, { coincide: true, posicionId: 'pos:A-1' }, CHARLIE))
     exito(await repo.editarRecepcion(r.id, { temperaturaC: 20, bultos: 3, paletas: 1, placa: 'ABC-123', tipoConteo: 'TOTAL' }, CHARLIE))
     const g = exito(await repo.generarActa(r.id, CHARLIE))
     exito(await repo.firmarActa(g.actaId, { rol: 'TRANSPORTISTA', nombre: 'Pedro Quispe', dni: '45678912', placa: 'ABC-123', imagen: IMG }, CHARLIE))

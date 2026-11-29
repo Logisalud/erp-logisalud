@@ -2,7 +2,7 @@ import 'server-only'
 
 import { crearClienteServidor } from '@logisalud/auth/server'
 import {
-  AREA_DESTINO, ESTADO_INICIAL, ETIQUETA_TIPO_INGRESO, MENSAJE_SIN_RECEPCION, pasoDeSolicitud, ROLES_FIRMA, temperaturaFueraDeRango, validarEntradaSolicitud,
+  AREA_AL_RECIBIR, ESTADO_INICIAL, ETIQUETA_TIPO_INGRESO, MENSAJE_SIN_RECEPCION, pasoDeSolicitud, ROLES_FIRMA, temperaturaFueraDeRango, validarEntradaSolicitud,
   validarLineaSolicitud, validarTransportista, type CambioEntrada, type Decision, type EntradaSolicitud, type EstadoRegistroCompras,
   type TipoIngreso,
 } from '@/domain/entradas'
@@ -21,6 +21,8 @@ import type { DictamenClienteVista, ObservacionVista } from '@/domain/liberacion
 import type { ResultadoBusqueda } from '@/domain/panorama'
 import type { Actor, ResultadoAccion } from '../repositorio'
 import { mensajeHumano, num, rpc, s, traerTodo, type Fila } from './util'
+import { CAMPOS_FICHA_POR_DEFECTO, camposFichaDesdeTexto, datosFaltantes, productoCompleto, type CampoFicha } from '@/domain/regulatorio'
+import type { DestinoSugerido } from '@/domain/entradas'
 
 // ESTE ADAPTADOR NO SE EJECUTÓ CONTRA UNA BASE REAL (no hay base de pruebas: ver gate-0.md §G.1).
 // Está verificado contra el contrato de las funciones SQL de la migración 0005 (que sí se probó
@@ -81,6 +83,8 @@ interface Carga {
   formatos: Fila[]
   salidasNumero: Map<string, string>
   nombres: Map<string, string>
+  /** 0070: saldos que esperan en Recepción (pocas filas: lo recibido que espera su acta). */
+  enRecepcion: Fila[]
 }
 
 async function cargar(): Promise<Carga> {
@@ -108,7 +112,13 @@ async function cargar(): Promise<Carga> {
     ...cambios.map((r) => s(r.usuario)), ...firmas.map((r) => s(r.registrado_por)), ...organolepticas.map((r) => s(r.decidido_por)), ...alertas.map((r) => s(r.atendida_por)),
     ...observaciones.flatMap((r) => [s(r.registrada_por), s(r.cerrada_por)]), ...dictamenes.flatMap((r) => [s(r.registrado_por), s(r.confirmado_por), s(r.anulado_por)]),
   ])
-  return { solicitudes, lineas, cambios, versiones, ingresos, lotesIngreso, lotes, posiciones, productos, regulatorio, propietarios, actas, firmas, organolepticas, alertas, observaciones, dictamenes, proveedoresConfig, formatos, salidasNumero, nombres }
+  const idsRecepcion = posiciones.filter((p) => p.tipo_area === 'RECEPCION').map((p) => String(p.id))
+  let enRecepcion: Fila[] = []
+  if (idsRecepcion.length) {
+    const { data } = await crearClienteServidor().schema('wms').from('saldos').select('posicion_id, procedencia_id, cantidad, actualizado_en').in('posicion_id', idsRecepcion).gt('cantidad', 0)
+    enRecepcion = (data ?? []) as Fila[]
+  }
+  return { solicitudes, lineas, cambios, versiones, ingresos, lotesIngreso, lotes, posiciones, productos, regulatorio, propietarios, actas, firmas, organolepticas, alertas, observaciones, dictamenes, proveedoresConfig, formatos, salidasNumero, nombres, enRecepcion }
 }
 
 /** Una alerta se refiere a una solicitud directamente o a través de su ingreso. */
@@ -142,7 +152,13 @@ function dictamenesDe(c: Carga, actaId: string): DictamenClienteVista[] {
   })).sort((a, b) => b.registradoEn.localeCompare(a.registradoEn))
 }
 
-function armarOrganolepticas(c: Carga): OrganolepticaVista[] {
+/** Lo que la ficha necesita para saber si está completa (sin importar el mapeo entero del repositorio, para no crear un ciclo de imports). */
+const fichaDe = (rg: Fila | undefined) => (rg ? {
+  productoId: String(rg.producto_id), creadoPor: String(rg.creado_por ?? ''), registroSanitario: s(rg.registro_sanitario), rsVence: s(rg.rs_vence), fabricante: s(rg.fabricante),
+  formaPresentacion: s(rg.forma_presentacion), concentracion: s(rg.concentracion), condicionAlmacenamiento: s(rg.condicion_almacenamiento),
+} : undefined)
+
+function armarOrganolepticas(c: Carga, campos: readonly CampoFicha[] = CAMPOS_FICHA_POR_DEFECTO): OrganolepticaVista[] {
   const prod = new Map(c.productos.map((r) => [String(r.id), r]))
   const reg = new Map(c.regulatorio.map((r) => [String(r.producto_id), r]))
   const il = new Map(c.lotesIngreso.map((r) => [String(r.id), r]))
@@ -166,12 +182,14 @@ function armarOrganolepticas(c: Carga): OrganolepticaVista[] {
       registroSanitario: s(rg?.registro_sanitario), rsVence: s(rg?.rs_vence), fabricante: s(rg?.fabricante),
       formaPresentacion: s(rg?.forma_presentacion) ?? s(p?.presentacion), lote: String(l?.codigo ?? x?.lote_codigo ?? ''), vence: String(l?.vence ?? x?.vence ?? ''), venceTexto: s(l?.vence_texto_original ?? x?.vence_texto_original),
       formatoVersion: Number(o.formato_version ?? 1), sinMaterialEnvase: rg?.sin_material_envase === true,
-      productoCompleto: ['registro_sanitario', 'rs_vence', 'fabricante', 'forma_presentacion', 'concentracion', 'condicion_almacenamiento'].every((k) => String(rg?.[k] ?? '').trim() !== ''),
+      productoCompleto: productoCompleto(fichaDe(rg), campos), faltanFicha: datosFaltantes(fichaDe(rg), campos),
       materialEnvaseOculto: ocultaMaterialEnvase(Number(o.formato_version ?? 1), rg?.sin_material_envase === true),
       propietario: String(prop.get(String(i?.propietario_id))?.razon_social ?? ''), cantidadLote: Number(o.cantidad_lote),
       cantidadMuestra: Number(o.cantidad_muestra), regimenMuestreo: (o.regimen_muestreo ?? undefined) as OrganolepticaVista['regimenMuestreo'], tablaMuestreo: s(o.tabla_muestreo),
       esDeCliente: !prop.get(String(i?.propietario_id))?.es_dueno_almacen,
       observaciones: observacionesDe(c, String(o.id)), dictamenes: dictamenesDe(c, String(o.id)), referencia: s(i?.oc_codigo) ?? s(sl?.guia_numero) ?? s(sl?.doc_original_numero),
+      ocCodigo: s(sl?.oc_codigo) ?? s(i?.oc_codigo), guiaProveedor: s(sl?.guia_numero) ?? s(i?.guia_numero), guiaDam: s(o.guia_dam),
+      proveedor: s(sl?.contraparte_nombre) ?? s(i?.contraparte_nombre), destinoFinal: (o.destino_final ?? undefined) as OrganolepticaVista['destinoFinal'],
       datos: {
         certAnalisis: o.cert_analisis == null ? null : Boolean(o.cert_analisis),
         checklist: (o.checklist ?? {}) as OrganolepticaVista['datos']['checklist'], observacion: s(o.observacion),
@@ -207,15 +225,18 @@ function armarDetalle(c: Carga, sol: Fila, bloque: BloqueFisico[], facturadas: M
     const p = prod.get(String(l.producto_id))
     const rg = reg.get(String(l.producto_id))
     const x = lotesIng.get(String(l.id))
+    const rec = x ? c.enRecepcion.find((r) => String(r.procedencia_id) === String(x.id)) : undefined
     return {
       id: String(l.id), ocItemId: s(l.oc_item_id), productoId: String(l.producto_id), codigo: String(p?.codigo ?? ''), descripcion: String(p?.descripcion ?? '—'),
-      registroSanitario: s(rg?.registro_sanitario) ?? s(l.registro_sanitario), rsVence: s(rg?.rs_vence), lote: String(l.lote), vence: String(l.vence),
+      registroSanitario: s(rg?.registro_sanitario) ?? s(l.registro_sanitario), rsVence: s(rg?.rs_vence), lote: String(l.lote ?? ''), vence: s(l.vence) ?? '',
       venceTexto: s(l.vence_texto_original), ocPedida: num(l.cantidad_oc_pedida), ocSaldo: num(l.cantidad_oc_saldo),
       ocFacturada: l.oc_item_id ? facturadas.get(String(l.oc_item_id)) : undefined,
       comprasRecibidaAntes: num(l.compras_recibida_antes), inicial: num(l.cantidad_inicial), cantidad: Number(l.cantidad),
       estadoLinea: l.estado_linea as LineaSolicitudVista['estadoLinea'], verificacion: (x?.verificacion ?? null) as LineaSolicitudVista['verificacion'],
       posicionId: s(x?.posicion_id), posicionCodigo: x?.posicion_id ? s(pos.get(String(x.posicion_id))?.codigo) : undefined,
       fisica: confirmado && x ? Number(x.cantidad) : undefined,
+      retiro: l.retiro_motivo ? { motivo: l.retiro_motivo as 'NO_FACTURADO' | 'PENDIENTE_LLEGADA' | 'OTRO', detalle: s(l.retiro_detalle), fechaEstimada: s(l.retiro_fecha_estimada) } : undefined,
+      enRecepcion: rec ? { posicionCodigo: String(pos.get(String(rec.posicion_id))?.codigo ?? ''), cantidad: Number(rec.cantidad), desde: s(rec.actualizado_en) } : undefined,
       avisosVencimiento: ing && x ? avisosDeVencimiento({
         lote: String(l.lote), vence: s(l.vence), hoy: hoyEnLima(), proveedorNombre: s(sol.contraparte_nombre),
         proveedorSoloMesAnio: !!sol.contraparte_ruc && c.proveedoresConfig.some((p) => String(p.ruc) === String(sol.contraparte_ruc) && p.vence_solo_mes_anio === true),
@@ -269,6 +290,7 @@ function armarDetalle(c: Carga, sol: Fila, bloque: BloqueFisico[], facturadas: M
       alertaTemperatura: temperaturaFueraDeRango(temp), bultos: num(ing.bultos), paletas: num(ing.paletas), placa: s(ing.placa), marcaVehiculo: s(ing.marca_vehiculo),
       tipoConteo: (ing.tipo_conteo ?? undefined) as 'MUESTREO' | 'TOTAL' | 'OTROS' | undefined, horaInicio: s(ing.hora_inicio), horaFin: s(ing.hora_fin),
       verificaciones: (ing.verificaciones ?? {}) as Record<string, boolean>, observaciones: s(ing.observaciones),
+      posicionCuarentenaId: s(ing.posicion_cuarentena_id), posicionCuarentenaCodigo: ing.posicion_cuarentena_id ? s(pos.get(String(ing.posicion_cuarentena_id))?.codigo) : undefined,
     } : undefined,
     cambios, versiones, actas,
     organolepticas: armarOrganolepticas(c).filter((o) => o.solicitudId === id),
@@ -303,6 +325,8 @@ function cambiosParaBase(cambios: CambioEntrada[], dia: DiaPorDefecto): { ok: tr
       if (!f) return { ok: false, mensaje: 'No entiendo esa fecha de vencimiento.' }
       out.push({ op: 'AGREGAR_LINEA', oc_item_id: c.ocItemId ?? null, producto_id: c.productoId ?? null, lote: c.lote, vence: f.fecha,
         vence_texto: SOLO_MES_ANIO.test(f.textoOriginal) ? f.textoOriginal : null, cantidad: c.cantidad })
+    } else if (c.op === 'QUITAR') {
+      out.push({ op: 'QUITAR', linea_id: c.lineaId, motivo: c.motivo, detalle: c.detalle ?? null, fecha_estimada: c.fechaEstimada ?? null })
     } else out.push({ op: 'ENCABEZADO', campo: c.campo, valor: c.valor })
   }
   return { ok: true, datos: out }
@@ -316,25 +340,47 @@ async function ingresoDe(solicitudId: string): Promise<string | undefined> {
 export class EntradasSupabase {
   async ocsPendientes(): Promise<OcPendiente[]> {
     // Vista de integración (solo lectura; existe si Compras está en la misma base).
-    const filas = await leerOpcional('v_oc_items', ['oc_codigo'])
+    const [filas, saldos] = await Promise.all([leerOpcional('v_oc_items', ['oc_codigo']), leerOpcional('v_oc_saldo_pendiente')])
+    // 0070: el saldo es el pendiente (descuenta lo recibido en el WMS que Compras aún no copió y lo comprometido en solicitudes abiertas).
+    const pendiente = new Map(saldos.map((r) => [String(r.oc_item_id), r]))
     const grupos = por(filas, 'oc_id')
     return [...grupos.entries()].map(([ocId, ls]) => ({
       ocId, codigo: String(ls[0].oc_codigo), proveedorNombre: String(ls[0].proveedor_nombre), proveedorRuc: String(ls[0].proveedor_ruc), estado: s(ls[0].estado_oc),
       fechaEmision: s(ls[0].fecha_emision)?.slice(0, 10), fechaEntrega: s(ls[0].fecha_entrega_estimada)?.slice(0, 10),
       items: ls.map((l) => ({
         ocItemId: String(l.oc_item_id), productoId: String(l.producto_id), codigo: String(l.producto_codigo), descripcion: String(l.producto_descripcion),
-        pedida: Number(l.cantidad_pedida), recibida: Number(l.cantidad_recibida), saldo: Number(l.saldo), facturada: Number(l.cantidad_facturada ?? 0),
+        pedida: Number(l.cantidad_pedida), recibida: Number(l.cantidad_recibida), facturada: Number(l.cantidad_facturada ?? 0),
+        saldo: Number(pendiente.get(String(l.oc_item_id))?.saldo_pendiente ?? l.saldo),
+        recibidaWms: num(pendiente.get(String(l.oc_item_id))?.recibida_wms), comprometidaWms: num(pendiente.get(String(l.oc_item_id))?.comprometida_wms),
       })),
     })).filter((oc) => oc.items.some((i) => i.saldo > 0))
   }
 
+  /** Dónde se deja lo que llega al verificarlo (0070): Recepción (compra e ingreso de cliente) o el Área de Devoluciones. */
   async posicionesDestino(tipo: TipoIngreso): Promise<PosicionDestino[]> {
-    const area = AREA_DESTINO[tipo]
-    const [pos, saldos] = await Promise.all([traerTodo('posiciones', 'wms', 'id, codigo, tipo_area'), traerTodo('saldos', 'wms', 'posicion_id, cantidad')])
+    const area = AREA_AL_RECIBIR[tipo]
+    return this.posicionesDeArea(area, area === 'DEVOLUCIONES' ? 'Devoluciones' : 'Recepción')
+  }
+
+  async posicionesCuarentena(): Promise<PosicionDestino[]> {
+    const [lista, ingresos] = await Promise.all([this.posicionesDeArea('CUARENTENA', 'Cuarentena'), traerTodo('ingresos', 'wms', 'id, estado, posicion_cuarentena_id', ['creado_en']).catch(() => [] as Fila[])])
+    const previstas = new Set(ingresos.filter((i) => i.estado === 'EN_RECEPCION' && i.posicion_cuarentena_id).map((i) => String(i.posicion_cuarentena_id)))
+    return lista.map((p) => ({ ...p, prevista: previstas.has(p.id) }))
+  }
+
+  private async posicionesDeArea(area: string, etiqueta: string): Promise<PosicionDestino[]> {
+    const [pos, saldos] = await Promise.all([traerTodo('posiciones', 'wms', 'id, codigo, tipo_area, activa'), traerTodo('saldos', 'wms', 'posicion_id, cantidad')])
     const suma = new Map<string, number>()
     for (const r of saldos) suma.set(String(r.posicion_id), (suma.get(String(r.posicion_id)) ?? 0) + Number(r.cantidad))
-    return pos.filter((p) => p.tipo_area === area).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true }))
-      .map((p) => ({ id: String(p.id), codigo: String(p.codigo), area: area === 'DEVOLUCIONES' ? 'Devoluciones' : 'Cuarentena', ocupadas: suma.get(String(p.id)) ?? 0 }))
+    return pos.filter((p) => p.tipo_area === area && p.activa !== false).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true }))
+      .map((p) => ({ id: String(p.id), codigo: String(p.codigo), area: etiqueta, ocupadas: suma.get(String(p.id)) ?? 0 }))
+  }
+
+  async elegirCuarentenaPrevista(solicitudId: string, posicionId: string, _actor: Actor): Promise<ResultadoAccion> {
+    const ingreso = await ingresoDe(solicitudId)
+    if (!ingreso) return { ok: false, mensaje: 'Todavía no empezó la recepción de esta solicitud' }
+    const { error } = await rpc('elegir_cuarentena_prevista', { p_ingreso: ingreso, p_posicion: posicionId })
+    return error ? mal(error) : ok()
   }
 
   async listarSolicitudes(): Promise<SolicitudResumen[]> {
@@ -355,6 +401,7 @@ export class EntradasSupabase {
       alertasAbiertas: d.alertas.filter((a) => a.estado === 'ABIERTA').length, conDiferencias: d.conDiferencias, tiposDiferencia: d.tiposDiferencia, confirmadaEn: d.recepcion?.confirmadoEn, registroCompras: registro.get(d.id), cerradaEn: d.cerradaEn,
       aprobadaEn: d.organolepticas.filter((o) => o.decision === 'APROBADO' && o.decididoEn).map((o) => o.decididoEn!).sort().pop(),
       lotes: d.lineas.filter((l) => l.cantidad > 0).map((l) => ({ productoId: l.productoId, lote: l.lote })),
+      actaEnFirmas: ((a) => (a ? { id: a.id, numero: a.numero, generadaEn: a.generadaEn, firmas: a.firmas.map((f) => f.rol) } : undefined))(d.actas.find((a) => a.estado === 'BORRADOR')),
     }))
   }
 
@@ -382,7 +429,10 @@ export class EntradasSupabase {
     for (const [idx, x] of entrada.lineas.entries()) {
       const r = validarLineaSolicitud(x, entrada.tipo, (t) => parsearVencimiento(t, dia))
       if (!r.ok) return { ok: false, mensaje: `Línea ${idx + 1}: ${Object.values(r.errores)[0]}`, errores: Object.fromEntries(Object.entries(r.errores).map(([k, m]) => [`${k}-${idx}`, m as string])) }
-      lineas.push({ oc_item_id: x.ocItemId ?? null, producto_id: x.productoId ?? null, lote: x.lote.trim(), vence: r.vence, vence_texto: SOLO_MES_ANIO.test(r.venceTexto) ? r.venceTexto : null, cantidad: r.cantidad })
+      lineas.push({
+        oc_item_id: x.ocItemId ?? null, producto_id: x.productoId ?? null, lote: x.lote.trim(), vence: r.vence || null, vence_texto: SOLO_MES_ANIO.test(r.venceTexto) ? r.venceTexto : null, cantidad: r.cantidad,
+        ...(x.quitar ? { quitar: { motivo: x.quitar.motivo, detalle: x.quitar.detalle ?? null, fecha_estimada: x.quitar.fechaEstimada ?? null } } : {}),
+      })
     }
     const { data, error } = await rpc('crear_solicitud', {
       p_tipo: entrada.tipo, p_propietario: entrada.propietarioId,
@@ -416,8 +466,8 @@ export class EntradasSupabase {
     return error ? mal(error) : ok()
   }
 
-  async iniciarRecepcion(id: string, _actor: Actor): Promise<ResultadoAccion> {
-    const { error } = await rpc('iniciar_recepcion', { p_solicitud: id })
+  async iniciarRecepcion(id: string, _actor: Actor, cuarentenaId?: string): Promise<ResultadoAccion> {
+    const { error } = await rpc('iniciar_recepcion', { p_solicitud: id, p_cuarentena: cuarentenaId ?? null })
     return error ? mal(error) : ok()
   }
 
@@ -496,7 +546,8 @@ export class EntradasSupabase {
   }
 
   async obtenerOrganoleptica(id: string): Promise<OrganolepticaVista | null> {
-    return armarOrganolepticas(await cargar()).find((o) => o.id === id) ?? null
+    const [c, { data: ficha }] = await Promise.all([cargar(), crearClienteServidor().schema('wms').from('parametros').select('valor').eq('clave', 'ficha_campos_obligatorios').maybeSingle()])
+    return armarOrganolepticas(c, camposFichaDesdeTexto(s(ficha?.valor))).find((o) => o.id === id) ?? null
   }
 
   async guardarOrganoleptica(id: string, d: DatosOrganolepticaGuardar, enviar: boolean, _actor: Actor): Promise<ResultadoAccion> {
@@ -506,12 +557,18 @@ export class EntradasSupabase {
     if (d.observacion !== undefined) datos.observacion = d.observacion
     if (d.destinoSugerido !== undefined) datos.destino_sugerido = d.destinoSugerido
     if (d.conclusion !== undefined) datos.conclusion = d.conclusion
+    if (d.guiaDam !== undefined) datos.guia_dam = d.guiaDam
     const { error } = await rpc('guardar_acta_organoleptica', { p_acta: id, p_datos: datos, p_enviar: enviar })
     return error ? mal(error) : ok()
   }
 
   async decidirOrganoleptica(id: string, decision: Decision, observacion: string | undefined, _actor: Actor): Promise<ResultadoAccion> {
     const { error } = await rpc('decidir_acta_organoleptica', { p_acta: id, p_decision: decision, p_observacion: observacion ?? null })
+    return error ? mal(error) : ok()
+  }
+
+  async firmarOrganoleptica(id: string, destino: DestinoSugerido, observacion: string | undefined, _actor: Actor): Promise<ResultadoAccion> {
+    const { error } = await rpc('firmar_acta_organoleptica', { p_acta: id, p_destino: destino, p_observacion: observacion ?? null })
     return error ? mal(error) : ok()
   }
 
@@ -528,7 +585,7 @@ export class EntradasSupabase {
 
   async listarAlertas(): Promise<AlertaVista[]> {
     // Las revisiones son idempotentes: crean la alerta una sola vez mientras siga abierta.
-    await Promise.all([rpc('revisar_registro_compras', {}), rpc('revisar_por_trasladar', {}), rpc('revisar_vencimientos', {}), rpc('revisar_movimientos_sin_verificar', {})])
+    await Promise.all([rpc('revisar_registro_compras', {}), rpc('revisar_por_trasladar', {}), rpc('revisar_stock_en_recepcion', {}), rpc('revisar_vencimientos', {}), rpc('revisar_movimientos_sin_verificar', {})])
     const [filas, ingresos] = await Promise.all([traerTodo('alertas', 'wms', '*', ['creada_en']), traerTodo('ingresos', 'wms', 'id, solicitud_id')])
     const nombres = await nombresDe(filas.map((r) => s(r.atendida_por)))
     const solDeIngreso = new Map(ingresos.map((i) => [String(i.id), String(i.solicitud_id)]))
@@ -670,4 +727,10 @@ export class EntradasSupabase {
     for (const r of (orgs.data ?? []) as Fila[]) out.push({ tipo: 'acta', id: String(r.id), titulo: `Acta organoléptica ${r.numero}`, detalle: 'Evaluación organoléptica', posiciones: [], unidades: 0, puntaje: 33, href: `/calidad/${r.id}` })
     return out
   }
+}
+
+/** Todas las solicitudes armadas como en su detalle (sin la conciliación con Compras), con una sola lectura: para las listas de actas (0072). */
+export async function detallesDeSolicitudes(): Promise<SolicitudDetalle[]> {
+  const c = await cargar()
+  return c.solicitudes.map((sol) => armarDetalle(c, sol, []))
 }

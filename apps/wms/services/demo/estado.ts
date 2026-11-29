@@ -23,6 +23,8 @@ export interface LineaSolicitudDemo {
   inicial?: number
   cantidad: number
   estadoLinea: EstadoLineaSolicitud
+  /** 0070: la línea se quitó de la solicitud con su motivo. */
+  retiro?: import('@/domain/recepcion').QuitarLinea
 }
 
 /** Una fila por línea de solicitud con cantidad > 0 (la "mercadería que llegó"): refleja la solicitud y se verifica. */
@@ -33,6 +35,9 @@ export interface LoteRecepcionDemo {
   posicionId?: string
   /** Lo que tenía la línea cuando se verificó: si cambia, vuelve a "por verificar". */
   foto: { cantidad: number; lote: string; vence: string }
+  /** 0070: el movimiento INGRESO que dejó esta línea en Recepción, y qué dejó (para corregirlo con una reversa vinculada). */
+  movimientoId?: string
+  enRecepcion?: { posicionId: string; loteId: string; cantidad: number }
 }
 
 export interface RecepcionDemo {
@@ -51,6 +56,8 @@ export interface RecepcionDemo {
   verificaciones: Record<string, boolean>
   observaciones?: string
   lotes: LoteRecepcionDemo[]
+  /** 0070: posición de Cuarentena prevista. */
+  posicionCuarentenaId?: string
 }
 
 export interface SolicitudDemo {
@@ -122,6 +129,12 @@ export interface EstadoDemo {
   /** Desde cuándo está Aprobado cada entrega (para el plazo de "por trasladar"). */
   aprobadoEn: Record<string, string>
   plazoPorTrasladarHoras: number
+  /** 0073: tareas «Mover a su ubicación definitiva» (nacen al aprobarse un lote; se cierran con lo verificado). */
+  tareasTraslado?: import('@/domain/traslado').RegistroTareaTraslado[]
+  /** 0073: firmas guardadas en el perfil (una vigente por persona; el historial queda). */
+  firmasUsuario?: { userId: string; imagenRef: string; imagenHash: string; vigente: boolean; creadaEn: string }[]
+  /** 0070: horas en Recepción antes de avisar (parámetro `plazo_en_recepcion_horas`). */
+  plazoEnRecepcionHoras?: number
   /** Horas sin verificar un movimiento ejecutado antes de avisar al Jefe (`movimiento_sin_verificar_horas`). */
   plazoMovSinVerificarHoras: number
   /** Horas desde el cierre de una solicitud para ver su cantidad física registrada en Compras. */

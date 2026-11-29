@@ -20,6 +20,11 @@ export const CLAVES_UNICAS: Readonly<Record<string, readonly string[]>> = {
   'wms.devoluciones_picking': ['id'],
   'wms.entregas_transportista_cliente': ['id'],
   'wms.contactos_vendedores': ['id'],
+  'wms.transportistas': ['id'],
+  'wms.transportista_vehiculos': ['id'],
+  'wms.transportista_conductores': ['id'],
+  'wms.transportista_proveedores': ['transportista_id', 'ruc'],
+  'wms.acta_transportista': ['acta_id'],
   'wms.enlaces_stock_cliente': ['id'],
   'wms.dictamenes_cliente': ['id'],
   'wms.quiebres_stock': ['id'],
@@ -89,6 +94,7 @@ export const CLAVES_UNICAS: Readonly<Record<string, readonly string[]>> = {
   // Vistas sobre Compras (solo existen si Compras está en la misma base): una fila por línea de OC.
   'wms.v_oc_items': ['oc_item_id'],
   'wms.v_oc_lineas': ['oc_item_id'],
+  'wms.v_oc_saldo_pendiente': ['oc_item_id'],
   // Copia inmutable de las OC (0038): una fila por versión; la vista, una por OC.
   'wms.oc_versiones': ['id'],
   'wms.proveedores_config': ['ruc'],

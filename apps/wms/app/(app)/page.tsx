@@ -16,13 +16,16 @@ import {
 } from '@/domain/panorama'
 import { puede, puedeCrearProducto, puedeEditarRegulatorio } from '@/domain/permisos'
 import { puedePrepararSolicitud } from '@/domain/entradas'
-import { accionesDeOrden } from '@/domain/inventario'
+import { accionesDeOrden, reservadoPorCelda } from '@/domain/inventario'
 import type { Rol } from '@/domain/tipos'
 import { formatoFecha } from '@/domain/fechas'
 import { misTareas } from '@/domain/pasos'
 import { ETIQUETA_ETAPA } from '@/domain/despacho'
 import { ETIQUETA_ESTADO_SOLICITUD, ETIQUETA_TIPO_INGRESO } from '@/domain/entradas'
 import { MisTareas } from '@/components/guia/mis-tareas'
+import { FaltanTusFirmas } from '@/components/guia/faltan-tus-firmas'
+import { tareasDeTraslado } from '@/domain/traslado'
+import { firmasPendientes } from '@/domain/firmas-pendientes'
 import { Recorrido } from '@/components/guia/recorrido'
 import { modoPilotoActivo } from '@/lib/modo-piloto'
 import { inicioEsMisRutas } from '@/domain/mis-rutas'
@@ -152,12 +155,20 @@ export default async function Inicio() {
   const piloto = await modoPilotoActivo()
   if (debeVerBienvenida(piloto, cookies().get(COOKIE_BIENVENIDA_PILOTO)?.value, ctx.usuario.id)) redirect('/bienvenida')
   const repo = repositorio()
-  const [p, ingresos, cola, expedientes, conteo, ordenes, conteos, ajustes] = await Promise.all([
+  const [p, ingresos, cola, expedientes, conteo, ordenes, conteos, ajustes, registrosTraslado] = await Promise.all([
     repo.panorama(), repo.listarSolicitudes(), repo.colaDireccionTecnica(), repo.listarExpedientes(), repo.contarAlertasAbiertas(),
-    repo.listarMovimientos(), repo.listarConteos(), repo.listarAjustes(),
+    repo.listarMovimientos(), repo.listarConteos(), repo.listarAjustes(), repo.tareasTraslado().catch(() => []),
   ])
+  // 0073: tareas «Mover a su ubicación definitiva» (auxiliares y jefes) y «Faltan tus firmas» (DT, Jefe de Almacén, responsable de conteo)
+  const traslados = tareasDeTraslado(p, registrosTraslado, new Date().toISOString(), undefined, await repo.posicionesBloqueadas().catch(() => ({})), reservadoPorCelda(ordenes))
+  const firmas = firmasPendientes(ctx.roles,
+    ingresos.filter((i) => i.actaEnFirmas).map((i) => ({ solicitudId: i.id, solicitudNumero: i.numero, actaId: i.actaEnFirmas!.id, actaNumero: i.actaEnFirmas!.numero, generadaEn: i.actaEnFirmas!.generadaEn, firmas: i.actaEnFirmas!.firmas })),
+    cola.organolepticas.map((o) => ({ id: o.id, numero: o.numero, producto: o.producto, lote: o.lote, creadaEn: o.creadaEn })))
+  const firmaAlgo = ctx.roles.some((r) => ['direccion_tecnica', 'jefe_almacen', 'auxiliar', 'asistente_dt'].includes(r))
+  const esDT = ctx.roles.includes('direccion_tecnica')
   const salidas = ctx.roles.some((r) => r !== 'usuario_cliente' && r !== 'dt_cliente') ? await repo.listarSalidas().catch(() => []) : []
-  const tareas = misTareas(ctx.roles, salidas, ingresos.map((i) => ({ id: i.id, numero: i.numero, estado: i.estado, etiquetaTipo: ETIQUETA_TIPO_INGRESO[i.tipo], etiquetaEstado: ETIQUETA_ESTADO_SOLICITUD[i.estado] })), ETIQUETA_ETAPA)
+  const tareas = misTareas(ctx.roles, salidas, ingresos.map((i) => ({ id: i.id, numero: i.numero, estado: i.estado, etiquetaTipo: ETIQUETA_TIPO_INGRESO[i.tipo], etiquetaEstado: ETIQUETA_ESTADO_SOLICITUD[i.estado] })), ETIQUETA_ETAPA,
+    traslados.map((t) => ({ id: t.id, producto: t.producto, lote: t.lote, cantidad: t.cantidad, origen: t.origenes.map((o) => o.codigo).join(', '), vencida: t.vencida, enMovimiento: t.enMovimiento, enConteo: t.enConteo })))
   const alertasMias = (ctx.roles.includes('direccion_tecnica') ? conteo.direccion_tecnica : 0) + (ctx.roles.some((r) => r === 'jefe_almacen') ? conteo.jefe_almacen : 0) + (ctx.roles.includes('asistente_dt') ? conteo.asistente_dt : 0) + (ctx.roles.includes('jefe_transporte') ? conteo.jefe_transporte : 0)
   const avisos = avisosPara(ctx.roles, p, {
     porAutorizar: ingresos.filter((i) => i.paso === 'POR_AUTORIZAR').length,
@@ -186,6 +197,9 @@ export default async function Inicio() {
         <p><Link href="/bienvenida" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-amber-900 underline underline-offset-2" data-testid="enlace-bienvenida-piloto"><FlaskConical className="h-4 w-4" aria-hidden />Qué es este piloto (lo oficial sigue siendo el proceso actual)</Link></p>
       )}
 
+      {/* 0073: para Dirección Técnica, sus firmas son el tablero principal (arriba de todo) */}
+      {esDT && <FaltanTusFirmas firmas={firmas} principal />}
+
       <Recorrido />
 
       {kpis && (
@@ -195,6 +209,8 @@ export default async function Inicio() {
           {/* Segundo grupo, «Despacho»: se agrega aquí cuando existan las salidas (ver DESPACHO_PREVISTO), sin rehacer Inicio. */}
         </div>
       )}
+
+      {firmaAlgo && !esDT && <FaltanTusFirmas firmas={firmas} />}
 
       <MisTareas tareas={tareas} />
 

@@ -30,7 +30,7 @@ describe('menú lateral por rol (D-131 a D-133)', () => {
   it('los pasos del trabajo llevan nombres que dicen qué se hace', () => {
     expect(etiquetas(persona('jefe_transporte'), 'despacho')).toEqual(['Preparar pedidos (picking)', 'Dar conformidad', 'Embalar', 'Cargar la unidad', 'Inspección de la unidad'])
     expect(etiquetas(['conformidad_despacho', 'asistente_dt'], 'despacho')).toContain('Dar conformidad')
-    expect(etiquetas(persona('jefe_transporte'), 'entradas')).toEqual(['Recepciones', 'Devoluciones'])
+    expect(etiquetas(persona('jefe_transporte'), 'entradas')).toEqual(['Solicitudes de ingreso', 'Actas de recepción', 'Actas organolépticas', 'Devoluciones'])   // en la demo el Jefe de Transporte también es Jefe de Almacén
   })
 
   it('el Auxiliar no ve la bandeja de pedidos, ni Nueva salida, ni Rutas; sí ve los pasos de piso', () => {

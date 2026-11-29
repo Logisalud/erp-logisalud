@@ -8,13 +8,16 @@ import { puedeEditarRegulatorio, puedeValidarProducto } from '@/domain/permisos'
 import { etiquetaCampo } from '@/domain/tipos'
 import { diasHasta, situacionRS } from '@/domain/regulatorio'
 import { formatoFecha, formatoFechaHora } from '@/domain/fechas'
-import { ChipEstado, ChipPorTrasladar, ChipRS } from '@/components/chips'
+import { ChipEnRecepcion, ChipEstado, ChipPorTrasladar, ChipRS } from '@/components/chips'
+import { enRecepcionVencido, textoEnRecepcion } from '@/domain/recepcion'
 import { modoPilotoActivo } from '@/lib/modo-piloto'
 import { datosFaltantes, productoCompleto } from '@/domain/regulatorio'
 import { FormRegulatorio } from '@/components/form-regulatorio'
 import { vinculosBonificacion } from '@/domain/bonificacion'
 import { PanelValidarProducto } from '@/components/panel-validar-producto'
 import { vistaPropietario } from '@/components/propietarios-color'
+import { CambiarNombreProducto, VolverANombre } from '@/components/cambiar-nombre-producto'
+import { puedeRenombrarProducto } from '@/domain/productos'
 
 export const metadata = { title: 'Producto — WMS LOGISALUD' }
 
@@ -33,7 +36,9 @@ export default async function DetalleProducto({ params, searchParams }: { params
   const base = baseDe.get(prod.id)
   const bonificacion = bonificacionDe.get(prod.id)
   const puedeEditar = puedeEditarRegulatorio(ctx.roles) && !base
-  const historial = await repositorio().historialRegulatorio((base ?? prod).id)
+  const [historial, nombres] = await Promise.all([repositorio().historialRegulatorio((base ?? prod).id), repositorio().historialNombre(prod.id)])
+  const campos = p.camposFichaObligatorios
+  const puedeRenombrar = puedeRenombrarProducto(ctx.roles)
 
   const dato = (k: string, v: string | undefined | null) => (
     <div className="flex flex-col gap-0.5 py-3 sm:flex-row sm:items-baseline sm:gap-6">
@@ -63,10 +68,10 @@ export default async function DetalleProducto({ params, searchParams }: { params
         </div>
       )}
 
-      {!productoCompleto(reg) && !base && (
+      {!productoCompleto(reg, campos) && !base && (
         <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" data-testid="producto-pendiente-dt">
           <p className="font-medium">Pendiente de Dirección Técnica</p>
-          <p className="mt-1">Faltan sus datos regulatorios: {datosFaltantes(reg).join(', ')}. Hasta completarlos no se aprueban lotes de este producto.{puedeEditar ? ' Complétalos abajo, en «Editar los datos regulatorios».' : ''}</p>
+          <p className="mt-1">Para aprobar sus lotes falta: {datosFaltantes(reg, campos).join(', ')}. Hasta completarlos no se aprueban lotes de este producto.{puedeEditar ? ' Complétalos abajo, en «Editar los datos regulatorios».' : ''}</p>
         </div>
       )}
 
@@ -75,7 +80,8 @@ export default async function DetalleProducto({ params, searchParams }: { params
       <header>
         <p className="text-sm text-gray-600">{prod.codigo}</p>
         {bonificacion && <p className="text-xs text-gray-600" data-testid="tiene-bonificacion">Su código de bonificación es {bonificacion.codigo}: es el mismo producto y usa estos mismos datos.</p>}
-        <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">{prod.descripcion}</h1>
+        <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900" data-testid="ficha-nombre">{prod.descripcion}</h1>
+        {puedeRenombrar && <CambiarNombreProducto key={prod.descripcion} productoId={prod.id} nombre={prod.descripcion} />}
         {prod.presentacion && <p className="mt-1 text-gray-700">{prod.presentacion}</p>}
         {reg && <div className="mt-3 flex flex-wrap items-center gap-2"><ChipRS situacion={sit} /><Link href={`/kardex?producto=${prod.id}`} className="text-sm text-gray-800 underline" data-testid="ver-kardex-producto">Ver su Kardex</Link></div>}
       </header>
@@ -102,7 +108,7 @@ export default async function DetalleProducto({ params, searchParams }: { params
 
       <section className="card" aria-labelledby="catalogo">
         <h2 id="catalogo" className="font-heading text-lg font-medium uppercase tracking-wide text-gray-800">Datos del producto</h2>
-        <p className="mt-1 text-sm text-gray-600">Compras llena presentación y principio activo al crear el producto; después solo Dirección Técnica los edita, desde aquí.</p>
+        <p className="mt-1 text-sm text-gray-600">Compras llena presentación y principio activo al crear el producto; en el piloto se corrigen en Compras. El nombre lo pueden cambiar Katia y Sandra (con motivo e historial).</p>
         <dl className="mt-1 divide-y divide-gray-100">
           <div data-testid="dato-presentacion">{dato('Presentación', prod.presentacion)}</div>
           <div data-testid="dato-principio-activo">{dato('Principio activo', prod.principioActivo)}</div>
@@ -114,7 +120,7 @@ export default async function DetalleProducto({ params, searchParams }: { params
       {puedeEditar && (
         <section className="card border-2 border-teal-400" aria-labelledby="editar" data-testid="panel-regulatorio">
           <h2 id="editar" className="font-heading text-lg font-medium uppercase tracking-wide text-gray-800">Editar datos regulatorios y del producto</h2>
-          <p className="mb-3 mt-1 text-sm text-gray-600">Katia y Sandra tienen la misma autoridad. El cambio rige de inmediato (si lo haces como Administrador, Dirección Técnica lo valida después) y queda registrado con tu nombre, la fecha y el motivo.</p>
+          <p className="mb-3 mt-1 text-sm text-gray-600">Katia y Sandra tienen la misma autoridad: sin firma ni validación adicional. El cambio rige de inmediato (si lo haces como Administrador, Dirección Técnica lo valida después) y queda en el historial con tu nombre y la fecha. Completar un dato vacío no pide motivo; corregir uno que ya tenía valor pide un motivo corto.</p>
           <FormRegulatorio productoId={prod.id} reg={reg} presentacion={prod.presentacion} principioActivo={prod.principioActivo} puedeMarcarSinEnvase={ctx.roles.includes('direccion_tecnica')} catalogoEnCompras={piloto} />
         </section>
       )}
@@ -129,6 +135,23 @@ export default async function DetalleProducto({ params, searchParams }: { params
               <li key={c.id} className="py-3 text-sm">
                 <p className="text-gray-900"><strong>{etiquetaCampo(c.campo)}</strong>: {c.antes ?? '—'} → <strong>{c.despues ?? '—'}</strong></p>
                 <p className="text-gray-600">{c.usuario} · {formatoFechaHora(c.ts)} · {c.motivo}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="card" aria-labelledby="historial-nombre" data-testid="historial-nombre">
+        <h2 id="historial-nombre" className="font-heading text-lg font-medium uppercase tracking-wide text-gray-800">Historial del nombre</h2>
+        {nombres.length === 0 ? (
+          <p className="mt-2 text-sm text-gray-600">El nombre no ha cambiado desde que lo creó Compras.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-gray-100">
+            {nombres.map((c) => (
+              <li key={c.id} className="py-3 text-sm" data-testid="cambio-nombre">
+                <p className="text-gray-900">{c.anterior} → <strong>{c.nuevo}</strong></p>
+                <p className="text-gray-600">{c.usuario} · {formatoFechaHora(c.ts)} · {c.motivo}</p>
+                {puedeRenombrar && c.anterior !== prod.descripcion && <VolverANombre productoId={prod.id} nombre={c.anterior} />}
               </li>
             ))}
           </ul>
@@ -155,6 +178,7 @@ export default async function DetalleProducto({ params, searchParams }: { params
                       <span className="flex flex-wrap gap-1.5">
                         <ChipEstado estado={f.saldo.estado} />
                         {trasladar && <ChipPorTrasladar />}
+                        {f.posicion.tipoArea === 'RECEPCION' && <ChipEnRecepcion texto={textoEnRecepcion(f.posicion.codigo, f.saldo.desde, new Date().toISOString())} vencido={enRecepcionVencido(f.saldo.desde, new Date().toISOString())} />}
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-700"><span aria-hidden className="flex h-4 w-4 items-center justify-center rounded text-[10px] font-bold text-white" style={{ background: v.color }}>{v.letra}</span>{v.corto}</span>
                       </span>
                     </Link>

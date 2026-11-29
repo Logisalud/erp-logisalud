@@ -2,13 +2,15 @@
 
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
-import { CircleDot, Plus, ShoppingCart, SplitSquareHorizontal, Trash2, Undo2, Users } from 'lucide-react'
+import { CircleDot, CircleSlash, Plus, ShoppingCart, SplitSquareHorizontal, Trash2, Undo2, Users } from 'lucide-react'
 import { crearSolicitudAccion } from '@/app/acciones-entradas'
 import {
   AYUDA_TIPO_INGRESO, ETIQUETA_TIPO_INGRESO, TIPOS_INGRESO, validarEntradaSolicitud, validarLineaSolicitud, type EntradaLineaSolicitud,
   type EntradaSolicitud, type TipoIngreso,
 } from '@/domain/entradas'
 import type { OcPendiente } from '@/domain/entradas-vistas'
+import { validarQuitar, type QuitarLinea } from '@/domain/recepcion'
+import { CamposQuitar } from './campos-quitar'
 import { formatoFecha, parsearVencimiento } from '@/domain/fechas'
 import type { Propietario } from '@/domain/tipos'
 import { CampoVencimiento } from '../campo-vencimiento'
@@ -26,7 +28,7 @@ function Campo({ id, etiqueta, children, error, ayuda }: { id: string; etiqueta:
   )
 }
 
-interface LineaForm { clave: number; ocItemId?: string; producto: ProductoElegido | null; lote: string; vence: string; cantidad: string }
+interface LineaForm { clave: number; ocItemId?: string; producto: ProductoElegido | null; lote: string; vence: string; cantidad: string; quitar?: Partial<QuitarLinea> }
 
 /**
  * La Solicitud de Ingreso es lo PRIMERO: anuncia lo que va a llegar (sin inventario). En una compra, los productos y sus
@@ -75,7 +77,7 @@ export function FormNuevaSolicitud({ propietarios, ocs }: { propietarios: Propie
       tipo, propietarioId: tipo === 'COMPRA_LOCAL' ? (logissa?.id ?? '') : propietarioId, ocId: tipo === 'COMPRA_LOCAL' ? ocId : undefined,
       contraparteNombre: contraparte, contraparteRuc: ruc, guiaNumero: guia, motivo, fechaPrevista: fecha || undefined,
       docOriginalTipo: tipo === 'DEVOLUCION' ? docTipo : undefined, docOriginalNumero: tipo === 'DEVOLUCION' ? docNumero : undefined,
-      lineas: lineas.map((l): EntradaLineaSolicitud => ({ ocItemId: l.ocItemId, productoId: l.producto?.id, lote: l.lote, vence: l.vence, cantidad: l.cantidad })),
+      lineas: lineas.map((l): EntradaLineaSolicitud => ({ ocItemId: l.ocItemId, productoId: l.producto?.id, lote: l.lote, vence: l.vence, cantidad: l.quitar ? 0 : l.cantidad, quitar: l.quitar as QuitarLinea | undefined })),
     }
   }
 
@@ -86,11 +88,12 @@ export function FormNuevaSolicitud({ propietarios, ocs }: { propietarios: Propie
     const v = validarEntradaSolicitud(e, prop)
     const errs: Record<string, string> = v.ok ? {} : { ...(v.errores as Record<string, string>) }
     for (const l of lineas) {
+      if (l.quitar) { const m = validarQuitar(l.quitar); if (m) errs[`quitar-${l.clave}`] = m; continue }
       const r = validarLineaSolicitud({ ocItemId: l.ocItemId, productoId: l.producto?.id, lote: l.lote, vence: l.vence, cantidad: l.cantidad }, e.tipo, parsearVencimiento)
       if (!r.ok) for (const [k, m] of Object.entries(r.errores)) errs[`${k}-${l.clave}`] = m as string
     }
     const repetidos = new Set<string>()
-    for (const l of lineas) {
+    for (const l of lineas.filter((x) => !x.quitar)) {
       const k = `${l.ocItemId ?? l.producto?.id}|${l.lote.trim()}`
       if (l.lote.trim() && repetidos.has(k)) errs[`lote-${l.clave}`] = 'Ese lote ya está en este producto: junta sus cantidades.'
       repetidos.add(k)
@@ -155,20 +158,31 @@ export function FormNuevaSolicitud({ propietarios, ocs }: { propietarios: Propie
               <p className="text-sm text-gray-600">Cada producto de la orden viene con su saldo. Si llega en más de un lote, divídelo. Lo que declares aquí es lo que se espera; al recibirlo se verifica.</p>
               {oc.items.filter((i) => i.saldo > 0).map((item) => {
                 const filas = lineas.filter((l) => l.ocItemId === item.ocItemId)
-                const declarado = filas.reduce((n, l) => n + (Number(l.cantidad) || 0), 0)
+                const quitada = filas.find((l) => l.quitar)
+                const declarado = filas.filter((l) => !l.quitar).reduce((n, l) => n + (Number(l.cantidad) || 0), 0)
                 return (
                   <div key={item.ocItemId} className="card space-y-3" data-testid="item-oc">
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0"><p className="font-medium text-gray-900">{item.descripcion}</p><p className="text-sm text-gray-600">{item.codigo} · pedidas {item.pedida.toLocaleString('es-PE')} · ya recibidas {item.recibida.toLocaleString('es-PE')}</p></div>
+                      <div className="min-w-0"><p className="font-medium text-gray-900">{item.descripcion}</p><p className="text-sm text-gray-600">{item.codigo} · pedidas {item.pedida.toLocaleString('es-PE')} · ya recibidas {Math.max(item.recibida, item.recibidaWms ?? 0).toLocaleString('es-PE')}{item.comprometidaWms ? ` · en otras solicitudes ${item.comprometidaWms.toLocaleString('es-PE')}` : ''}</p></div>
                       <p className="tabular text-right" data-testid="declarado-oc"><span className="block font-heading text-xl font-semibold text-gray-900">{declarado.toLocaleString('es-PE')} de {item.saldo.toLocaleString('es-PE')}</span><span className="block text-xs text-gray-600">por recibir en esta solicitud</span></p>
                     </div>
                     {declarado > item.saldo && <Aviso tipo="atencion">Declaras {declarado - item.saldo} unidades más que el saldo de la orden. Se puede continuar: Dirección Técnica lo verá y lo conversa con Compras.</Aviso>}
-                    {filas.length === 0 ? (
+                    {quitada ? (
+                      <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-3" data-testid="item-quitado">
+                        <p className="text-sm text-amber-950">No va en esta solicitud. La orden de compra no cambia: su saldo queda para una nueva solicitud.</p>
+                        <CamposQuitar idBase={`quitar-item-${quitada.clave}`} valor={quitada.quitar!} onChange={(v) => setLineas((x) => x.map((y) => (y.clave === quitada.clave ? { ...y, quitar: v } : y)))} />
+                        {err(`quitar-${quitada.clave}`) && <p role="alert" className="text-xs text-red-700">{err(`quitar-${quitada.clave}`)}</p>}
+                        <button type="button" className="btn-secondary btn-sm" onClick={() => setLineas((x) => x.filter((y) => y.clave !== quitada.clave))} data-testid="volver-a-incluir"><Undo2 className="h-4 w-4" aria-hidden />Volver a incluirlo</button>
+                      </div>
+                    ) : filas.length === 0 ? (
                       <button type="button" className="btn-secondary btn-sm" onClick={() => dividir(item.ocItemId)}><Plus className="h-4 w-4" aria-hidden />Incluir este producto</button>
                     ) : (
                       <>
                         <ul className="space-y-3">{filas.map((l, i) => celdaLote(l, i, false))}</ul>
-                        <button type="button" className="btn-secondary btn-sm" onClick={() => dividir(item.ocItemId)} data-testid="dividir-lote"><SplitSquareHorizontal className="h-4 w-4" aria-hidden />Dividir en otro lote</button>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" className="btn-secondary btn-sm" onClick={() => dividir(item.ocItemId)} data-testid="dividir-lote"><SplitSquareHorizontal className="h-4 w-4" aria-hidden />Dividir en otro lote</button>
+                          <button type="button" className="btn-secondary btn-sm" onClick={() => setLineas((x) => [...x.filter((y) => y.ocItemId !== item.ocItemId), { clave: siguiente(x), ocItemId: item.ocItemId, producto: null, lote: '', vence: '', cantidad: '0', quitar: {} }])} data-testid="quitar-item"><CircleSlash className="h-4 w-4" aria-hidden />Quitar de esta solicitud</button>
+                        </div>
                       </>
                     )}
                   </div>

@@ -57,7 +57,7 @@ describe('Acta de Recepción', () => {
     if (!r.ok) throw new Error(r.mensaje)
     await repo.iniciarRecepcion(r.id, CHARLIE)
     const s = (await repo.obtenerSolicitud(r.id))!
-    for (const l of s.lineas) await repo.verificarLinea(r.id, l.id, { coincide: true, posicionId: 'pos:A-6' }, CHARLIE)
+    for (const l of s.lineas) await repo.verificarLinea(r.id, l.id, { coincide: true, posicionId: 'pos:A-1' }, CHARLIE)
     await repo.editarRecepcion(r.id, { temperaturaC: 20, bultos: 3, paletas: 1, placa: 'ABC-123', tipoConteo: 'TOTAL' }, CHARLIE)
     const g = await repo.generarActa(r.id, CHARLIE)
     if (!g.ok) throw new Error(g.mensaje)
@@ -106,9 +106,9 @@ describe('E-4 · acta de una solicitud sin recepción iniciada', () => {
   it('pedir el acta (o confirmar el ingreso) explica que falta iniciar la recepción, no «Solicitud inexistente»', async () => {
     const x = (await repo.listarSolicitudes()).find((s) => s.paso === 'POR_LLEGAR')!
     const g = await repo.generarActa(x.id, CHARLIE)
-    expect(g).toMatchObject({ ok: false, mensaje: expect.stringMatching(/Iniciar recepción/) })
+    expect(g).toMatchObject({ ok: false, mensaje: expect.stringMatching(/Registra la llegada/) })
     expect(g).not.toMatchObject({ mensaje: expect.stringMatching(/inexistente/i) })
-    expect(await repo.confirmarIngreso(x.id, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/Iniciar recepción/) })
+    expect(await repo.confirmarIngreso(x.id, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/Registra la llegada/) })
     expect(await repo.iniciarRecepcion(x.id, CHARLIE)).toMatchObject({ ok: true })   // el botón hace esto, y después sí hay recepción
   })
 })

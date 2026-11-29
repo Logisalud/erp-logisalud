@@ -2,7 +2,7 @@
 // adaptadores (demo y Supabase); no tienen lógica.
 
 import type {
-  CambioEntrada, Checklist, DatosOrganoleptica, DestinatarioAlerta, Decision, EstadoActa, EstadoLineaSolicitud, EstadoRegistroCompras,
+  CambioEntrada, Checklist, DatosOrganoleptica, DestinatarioAlerta, Decision, DestinoSugerido, EstadoActa, EstadoLineaSolicitud, EstadoRegistroCompras,
   EstadoSolicitud, PasoSolicitud, RolFirma, TipoAlerta, TipoDocumentoExpediente, TipoIngreso, VerificacionLinea,
 } from './entradas'
 import type { Estado } from './tipos'
@@ -20,7 +20,8 @@ export interface OcPendiente {
   /** Fecha de emisión de la OC en Compras (AAAA-MM-DD); ayuda a encontrar la OC que se quiere recepcionar. */
   fechaEmision?: string
   fechaEntrega?: string
-  items: { ocItemId: string; productoId: string; codigo: string; descripcion: string; pedida: number; recibida: number; saldo: number; facturada: number }[]
+  /** `saldo` = saldo pendiente (0070): pedido − recibido (Compras o WMS, lo mayor) − comprometido en solicitudes abiertas del WMS. */
+  items: { ocItemId: string; productoId: string; codigo: string; descripcion: string; pedida: number; recibida: number; saldo: number; facturada: number; recibidaWms?: number; comprometidaWms?: number }[]
 }
 
 export interface LineaSolicitudVista {
@@ -54,6 +55,10 @@ export interface LineaSolicitudVista {
   posicionCodigo?: string
   /** Lo físico confirmado (solo con el ingreso confirmado). */
   fisica?: number
+  /** 0070: la línea se quitó de esta solicitud (motivo estructurado; la OC no cambia y su saldo queda para otra solicitud). */
+  retiro?: import('./recepcion').QuitarLinea
+  /** 0070: unidades de esta línea que esperan en Recepción (estado Cuarentena) y desde cuándo. */
+  enRecepcion?: { posicionCodigo: string; cantidad: number; desde?: string }
 }
 
 export interface CambioVista {
@@ -100,6 +105,9 @@ export interface RecepcionVista {
   horaFin?: string
   verificaciones: Record<string, boolean>
   observaciones?: string
+  /** 0070: posición de Cuarentena prevista (adonde pasa el stock de Recepción al emitirse el acta). */
+  posicionCuarentenaId?: string
+  posicionCuarentenaCodigo?: string
 }
 
 export interface FirmaVista {
@@ -230,6 +238,18 @@ export interface OrganolepticaVista {
   regimenMuestreo?: RegimenMuestreo
   tablaMuestreo?: string
   referencia?: string
+  /** 0071: la OC de la solicitud (va en su propio campo del acta, no en «N.° de guía/DAM»). */
+  ocCodigo?: string
+  /** 0071: la guía del proveedor que trae la solicitud (o el ingreso). */
+  guiaProveedor?: string
+  /** 0071: N.° de guía/DAM escrito en el acta (si la solicitud no lo traía; p. ej. la DAM de una importación). */
+  guiaDam?: string
+  /** 0071: el proveedor de la OC (o la contraparte de la solicitud: quien devuelve, en una devolución). */
+  proveedor?: string
+  /** 0071: el destino que decidió Dirección Técnica al firmar (Sandra propone `datos.destinoSugerido`). */
+  destinoFinal?: DestinoSugerido
+  /** 0071: datos de la ficha que faltan y bloquean aprobar (según el parámetro `ficha_campos_obligatorios`). */
+  faltanFicha?: string[]
   /** El producto es de un cliente de almacenamiento: lo libera el DT del cliente (LS-POE.04.05), no Dirección Técnica de Logissa. */
   esDeCliente?: boolean
   /** Unidades de este lote que siguen esperando decisión. */
@@ -348,6 +368,8 @@ export interface SolicitudResumen {
   lotes?: { productoId: string; lote: string }[]
   /** OS-5: la devolución viene de una Orden de Salida (retorno). */
   retorno?: RetornoDeSalida
+  /** 0073: el acta vigente que todavía espera firmas (para «Faltan tus firmas» de Inicio). */
+  actaEnFirmas?: { id: string; numero: string; generadaEn: string; firmas: RolFirma[] }
 }
 
 /** De qué Orden de Salida vuelve una devolución, con qué guía y por qué. */
@@ -410,6 +432,8 @@ export interface PosicionDestino {
   codigo: string
   area: string
   ocupadas: number
+  /** 0070: otra recepción en curso ya la tiene como Cuarentena prevista. */
+  prevista?: boolean
 }
 
 export interface ColaDT {
@@ -457,6 +481,8 @@ export interface DatosOrganolepticaGuardar {
   observacion?: string
   destinoSugerido?: 'APROBADO' | 'DEVOLUCION' | 'BAJA' | null
   conclusion?: 'CONFORME' | 'NO_CONFORME' | null
+  /** 0071: N.° de guía/DAM escrito en el acta cuando la solicitud no lo trae (vacío = quitarlo). */
+  guiaDam?: string
 }
 
 export interface FirmaEntrada {

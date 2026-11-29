@@ -28,6 +28,9 @@ export interface SiguientePaso {
 export interface Avance { pasos: Paso[]; siguiente: SiguientePaso }
 
 const R = {
+  // 0070: recepcionan (confirman lo físico: qué llegó y cuánto) el auxiliar, el Jefe de Almacén, el Jefe de Transporte y la asistente de DT.
+  recepcion: { roles: ['auxiliar', 'jefe_almacen', 'jefe_transporte', 'asistente_dt'], etiqueta: 'auxiliar, Jefe de Almacén, Jefe de Transporte o asistente de DT' },
+  recepcionYFirmas: { roles: ['auxiliar', 'jefe_almacen', 'jefe_transporte', 'asistente_dt', 'direccion_tecnica'], etiqueta: 'quien recibe (verifica) y quienes firman el acta (transportista, conteo, Jefe de Almacén y DT)' },
   jefeTransporte: { roles: ['jefe_transporte'], etiqueta: 'Jefe de Transporte' },
   picker: { roles: ['auxiliar', 'jefe_almacen', 'jefe_transporte'], etiqueta: 'quien hace el picking (auxiliar)' },
   conformidad: { roles: ['conformidad_despacho', 'asistente_dt'], etiqueta: 'Conformidad de Despacho (otra persona, no quien pickeó)' },
@@ -179,8 +182,9 @@ export function avanceDeIngreso(estado: EstadoSolicitud, id: string): Avance {
   const base: Record<EstadoSolicitud, SiguientePaso> = {
     BORRADOR: { texto: 'Terminar la solicitud y enviarla a autorizar', responsable: { roles: ['asistente_dt', 'jefe_almacen', 'direccion_tecnica'], etiqueta: 'asistente de DT o Jefe de Almacén' }, href: `/entradas/${id}`, boton: 'Abrir la solicitud' },
     ENVIADA: { texto: 'Autorizar la solicitud para que se pueda recibir', responsable: R.dt, href: `/entradas/${id}`, boton: 'Revisar y autorizar' },
-    PROGRAMADA: { texto: 'Recibir la mercadería cuando llegue y contarla', responsable: { roles: ['auxiliar', 'jefe_almacen'], etiqueta: 'auxiliar o Jefe de Almacén' }, href: `/entradas/${id}`, boton: 'Registrar la recepción' },
-    EN_RECEPCION: { texto: 'Completar la verificación y firmar el acta de recepción', responsable: R.dt, href: `/entradas/${id}`, boton: 'Ir al acta' },
+    // 0070: al registrar la llegada se indica la Cuarentena prevista; lo verificado queda en Recepción y la cuarta firma del acta lo pasa solo a Cuarentena.
+    PROGRAMADA: { texto: 'Registrar la llegada (con la Cuarentena prevista) y verificar lo que llegó', responsable: R.recepcion, href: `/entradas/${id}`, boton: 'Registrar la llegada' },
+    EN_RECEPCION: { texto: 'Verificar cada línea (queda en Recepción) y firmar el acta: con la cuarta firma pasa sola a Cuarentena', responsable: R.recepcionYFirmas, href: `/entradas/${id}#acta`, boton: 'Ir al acta' },
     CERRADA: { texto: 'Terminado: el ingreso está cerrado y el acta firmada', responsable: R.nadie, fin: true },
     ANULADA: { texto: 'Anulada: no se hace nada más con esta solicitud', responsable: R.nadie, fin: true },
   }
@@ -198,7 +202,7 @@ export const ESTADOS_INGRESO: readonly EstadoSolicitud[] = Object.keys(HECHOS_IN
 
 export interface TareaPendiente {
   clave: string
-  tipo: 'SALIDA' | 'INGRESO'
+  tipo: 'SALIDA' | 'INGRESO' | 'TRASLADO'
   /** Qué es: «OS-2026-00012 · Botica Salud» o «IN-2026-00005 · compra local». */
   titulo: string
   /** Dónde va (la etapa o el estado, en palabras). */
@@ -212,8 +216,18 @@ export function misTareas(
   salidas: readonly { id: string; numero: string; cliente?: string; faltaGuiaVigente?: boolean; etapa: EtapaSalida; requiereEmbalaje?: boolean; guiaEnEspera?: boolean; tipo?: TipoSalida; motivo?: string; devolucion?: 'POR_EJECUTAR' | 'POR_VERIFICAR'; devolucionHref?: string; sinPedido?: boolean; origen?: 'PEDIDO' | 'MANUAL'; rutaNumero?: string }[],
   ingresos: readonly { id: string; numero: string; estado: EstadoSolicitud; etiquetaTipo: string; etiquetaEstado: string }[],
   etiquetaEtapa: Record<EtapaSalida, string>,
+  traslados: readonly { id: string; producto: string; lote: string; cantidad: number; origen: string; vencida?: boolean; enMovimiento?: boolean; enConteo?: string }[] = [],
 ): TareaPendiente[] {
   const tareas: (TareaPendiente & { orden: number })[] = []
+  // 0073: «Mover a su ubicación definitiva» — lo hace cualquier auxiliar o jefe y lo verifica otra persona. Van primero (mientras tanto no se puede picar), la más antigua antes.
+  traslados.forEach((t, k) => {
+    const siguiente: SiguientePaso = t.enConteo
+      ? { texto: 'Esperar que se cierre el conteo de su ubicación', responsable: R.devuelve, href: '/conteos', boton: 'Ver conteos' }
+      : t.enMovimiento
+      ? { texto: 'Verificar el movimiento (otra persona, no quien lo movió)', responsable: R.devuelve, href: '/movimientos', boton: 'Ver movimientos' }
+      : { texto: 'Mover a su ubicación definitiva', responsable: R.devuelve, href: `/movimientos/nuevo?traslado=${encodeURIComponent(t.id)}`, boton: 'Mover' }
+    if (esMiTarea(roles, siguiente)) tareas.push({ clave: `t-${t.id}`, tipo: 'TRASLADO', titulo: `${t.producto} · lote ${t.lote}`, donde: `Aprobado · por trasladar (${t.cantidad.toLocaleString('es-PE')} u en ${t.origen})${t.enMovimiento ? ' · en movimiento, falta verificar' : ''}${t.enConteo ? ' · su ubicación está en conteo' : ''}${t.vencida ? ' · más de 24 h' : ''}`, siguiente, orden: -1000 + k })
+  })
   for (const s of salidas) {
     const a = avanceDeSalida(s.etapa, s.id, { sinEmbalaje: s.requiereEmbalaje === false, guiaEnEspera: s.guiaEnEspera, tipo: s.tipo, destruccion: s.motivo === 'DESTRUCCION', devolucion: s.devolucion, devolucionHref: s.devolucionHref, faltaGuiaVigente: s.faltaGuiaVigente, sinPedido: s.sinPedido, sinRuta: s.tipo === 'CLIENTE' ? undefined : !s.rutaNumero, porRuta: s.origen === 'MANUAL' && s.tipo !== 'CLIENTE' })
     if (esMiTarea(roles, a.siguiente)) tareas.push({ clave: `s-${s.id}`, tipo: 'SALIDA', titulo: `${s.numero}${s.cliente ? ` · ${s.cliente}` : ''}`, donde: etiquetaEtapa[s.etapa], siguiente: a.siguiente, orden: -HECHOS[s.etapa] })

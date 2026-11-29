@@ -20,6 +20,7 @@ import type { RepositorioLiberacion } from './repositorio-liberacion'
 import type { RepositorioSalidaManual } from './repositorio-salida-manual'
 import type { RepositorioPiloto } from './repositorio-piloto'
 import type { RepositorioInventario } from './repositorio-inventario'
+import type { RepositorioTransportistas } from './repositorio-transportistas'
 import type { DatosRegulatorios, EntradaProducto } from '@/domain/productos'
 import type { CambioEntrada, Decision, EntradaSolicitud, TipoIngreso } from '@/domain/entradas'
 import type {
@@ -45,7 +46,7 @@ export type ResultadoAccion<T = unknown> =
  */
 export interface ConteoAlertas { direccion_tecnica: number; jefe_almacen: number; asistente_dt: number; jefe_transporte: number }
 
-export interface Repositorio extends RepositorioInventario, RepositorioOperacion, RepositorioPedidos, RepositorioRutas, RepositorioPicking, RepositorioReservas, RepositorioDocumentos, RepositorioDocumentacion, RepositorioEmbalaje, RepositorioCarga, RepositorioBajas, RepositorioCierreRuta, RepositorioLiberacion, RepositorioSalidaManual, RepositorioCambioPedido, RepositorioPiloto, RepositorioMisRutas, RepositorioSeguimiento, RepositorioInspecciones, RepositorioStockCliente {
+export interface Repositorio extends RepositorioInventario, RepositorioOperacion, RepositorioPedidos, RepositorioRutas, RepositorioPicking, RepositorioReservas, RepositorioDocumentos, RepositorioDocumentacion, RepositorioEmbalaje, RepositorioCarga, RepositorioBajas, RepositorioCierreRuta, RepositorioLiberacion, RepositorioSalidaManual, RepositorioCambioPedido, RepositorioPiloto, RepositorioMisRutas, RepositorioSeguimiento, RepositorioInspecciones, RepositorioStockCliente, RepositorioTransportistas {
   panorama(): Promise<Panorama>
   auditoria(limite?: number): Promise<EventoAuditoria[]>
   crearProducto(entrada: EntradaProducto, actor: Actor): Promise<ResultadoAccion<{ id: string }>>
@@ -55,6 +56,12 @@ export interface Repositorio extends RepositorioInventario, RepositorioOperacion
   validarProducto(id: string, actor: Actor): Promise<ResultadoAccion>
   /** Historial de cambios regulatorios de un producto, del más reciente al más antiguo. */
   historialRegulatorio(id: string): Promise<CambioRegulatorio[]>
+  /** 0071 (excepción PIL-8 aprobada por Gerencia): Katia o Sandra cambian SOLO el nombre del producto en el catálogo de Compras; motivo obligatorio e historial. */
+  renombrarProducto(id: string, nombre: string, motivo: string, actor: Actor): Promise<ResultadoAccion<{ cambio: boolean }>>
+  /** Historial de nombres de un producto, del más reciente al más antiguo. */
+  historialNombre(id: string): Promise<import('@/domain/productos').CambioNombreProducto[]>
+  /** 0071: Dirección Técnica o el Administrador eligen qué datos de la ficha bloquean aprobar un lote (el registro y su vencimiento siempre). */
+  cambiarCamposFichaObligatorios(campos: import('@/domain/regulatorio').CampoFicha[], actor: Actor): Promise<ResultadoAccion>
 
   // ── Entradas: la solicitud es la entidad primaria (su id es el de /entradas/[id]) ───────────────
   /** Órdenes de compra de Compras (solo lectura) con saldo por recibir, para preparar una solicitud. */
@@ -68,7 +75,12 @@ export interface Repositorio extends RepositorioInventario, RepositorioOperacion
   /** Corrige la solicitud en el MISMO correlativo (sin límite de vueltas); después de autorizada exige motivo. */
   ajustarSolicitud(id: string, cambios: CambioEntrada[], motivo: string | undefined, actor: Actor): Promise<ResultadoAccion<{ version: number }>>
   anularSolicitud(id: string, motivo: string, actor: Actor): Promise<ResultadoAccion>
-  iniciarRecepcion(id: string, actor: Actor): Promise<ResultadoAccion>
+  /** Registra la llegada con la posición de Cuarentena prevista (por defecto, la primera libre). */
+  iniciarRecepcion(id: string, actor: Actor, cuarentenaId?: string): Promise<ResultadoAccion>
+  /** Posiciones de Cuarentena para la prevista (A-6 a A-9), con su ocupación. */
+  posicionesCuarentena(): Promise<PosicionDestino[]>
+  /** Cambia la Cuarentena prevista mientras el acta no se emite. */
+  elegirCuarentenaPrevista(solicitudId: string, posicionId: string, actor: Actor): Promise<ResultadoAccion>
   /** "Esto es lo que esperamos": coincide, o hay una diferencia que actualiza la solicitud con su motivo. */
   verificarLinea(solicitudId: string, lineaId: string, datos: DatosVerificacion, actor: Actor): Promise<ResultadoAccion<{ verificadas: number; total: number }>>
   editarRecepcion(solicitudId: string, datos: DatosEdicionRecepcion, actor: Actor): Promise<ResultadoAccion>
@@ -82,7 +94,17 @@ export interface Repositorio extends RepositorioInventario, RepositorioOperacion
   obtenerOrganoleptica(id: string): Promise<OrganolepticaVista | null>
   guardarOrganoleptica(id: string, datos: DatosOrganolepticaGuardar, enviar: boolean, actor: Actor): Promise<ResultadoAccion>
   decidirOrganoleptica(id: string, decision: Decision, observacion: string | undefined, actor: Actor): Promise<ResultadoAccion>
+  /** 0071: Katia firma eligiendo el destino (puede cambiar el que propuso Sandra): Aprobado → Aprobado; Devolución o Baja → Bajas/Rechazados. */
+  firmarOrganoleptica(id: string, destino: import('@/domain/entradas').DestinoSugerido, observacion: string | undefined, actor: Actor): Promise<ResultadoAccion>
   colaDireccionTecnica(): Promise<ColaDT>
+
+  // ── 0073: traslado a Aprobados y firma guardada ─────────────────────────
+  /** Las tareas «Mover a su ubicación definitiva» abiertas (lo que falta mover se calcula con `tareasDeTraslado`). */
+  tareasTraslado(): Promise<import('@/domain/traslado').RegistroTareaTraslado[]>
+  /** La firma guardada de la persona con la sesión (nunca la de otra). */
+  miFirma(actor: Actor): Promise<import('@/domain/firmas-pendientes').FirmaGuardada | null>
+  /** Guarda o reemplaza la firma dibujada (PNG en data URL) de la persona con la sesión. */
+  guardarMiFirma(imagen: string, actor: Actor): Promise<ResultadoAccion>
 
   // ── Alertas ─────────────────────────────────────────────────────────────
   /** Revisa la conciliación con Compras, los traslados vencidos y los vencimientos, y devuelve las alertas. */

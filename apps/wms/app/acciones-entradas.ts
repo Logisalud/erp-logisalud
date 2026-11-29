@@ -6,10 +6,14 @@ import { modoDemoActivo } from '@/lib/demo'
 import { COOKIE_ROL_DEMO, personaDemoDesdeCookie } from '@/lib/sesion-demo'
 import { repositorio } from '@/services/repositorio-actual'
 import { buscar } from '@/domain/panorama'
-import type { CambioEntrada, Decision, EntradaSolicitud } from '@/domain/entradas'
+import type { CambioEntrada, Decision, DestinoSugerido, EntradaSolicitud } from '@/domain/entradas'
+import type { DatosRegulatorios } from '@/domain/productos'
+import type { CampoFicha } from '@/domain/regulatorio'
 import type { DatosEdicionRecepcion, DatosOrganolepticaGuardar, DatosVerificacion, FirmaEntrada } from '@/domain/entradas-vistas'
 import type { FormatoControlado } from '@/domain/formatos'
 import type { Actor, ResultadoAccion } from '@/services/repositorio'
+
+const SIN_FIRMA_GUARDADA = 'Primero dibuja tu firma y guárdala: queda en tu perfil y después firmas con un clic.'
 
 async function quien(): Promise<Actor> {
   const ctx = await exigirContexto()
@@ -43,8 +47,11 @@ export async function sincronizarOcsAccion(): Promise<ResultadoAccion> {
 
 // ── Recepción física ────────────────────────────────────────────────────────
 
-export async function iniciarRecepcionAccion(id: string): Promise<ResultadoAccion> {
-  return repositorio().iniciarRecepcion(id, await quien())
+export async function iniciarRecepcionAccion(id: string, cuarentenaId?: string): Promise<ResultadoAccion> {
+  return repositorio().iniciarRecepcion(id, await quien(), cuarentenaId)
+}
+export async function elegirCuarentenaPrevistaAccion(solicitudId: string, posicionId: string): Promise<ResultadoAccion> {
+  return repositorio().elegirCuarentenaPrevista(solicitudId, posicionId, await quien())
 }
 export async function verificarLineaAccion(solicitudId: string, lineaId: string, datos: DatosVerificacion): Promise<ResultadoAccion<{ verificadas: number; total: number }>> {
   return repositorio().verificarLinea(solicitudId, lineaId, datos, await quien())
@@ -56,7 +63,10 @@ export async function generarActaAccion(solicitudId: string): Promise<ResultadoA
   return repositorio().generarActa(solicitudId, await quien())
 }
 export async function firmarActaAccion(actaId: string, firma: FirmaEntrada): Promise<ResultadoAccion<{ completa: boolean }>> {
-  return repositorio().firmarActa(actaId, firma, await quien())
+  const actor = await quien()
+  // 0073: responsable de conteo, Jefe de Almacén y Dirección Técnica firman con su firma guardada (la base la toma de su sesión).
+  if (firma.rol !== 'TRANSPORTISTA' && !(await repositorio().miFirma(actor))) return { ok: false, mensaje: SIN_FIRMA_GUARDADA }
+  return repositorio().firmarActa(actaId, firma, actor)
 }
 export async function anularActaAccion(actaId: string, motivo: string): Promise<ResultadoAccion> {
   return repositorio().anularActa(actaId, motivo, await quien())
@@ -75,6 +85,26 @@ export async function guardarOrganolepticaAccion(id: string, datos: DatosOrganol
 }
 export async function decidirOrganolepticaAccion(id: string, decision: Decision, observacion: string | undefined): Promise<ResultadoAccion> {
   return repositorio().decidirOrganoleptica(id, decision, observacion, await quien())
+}
+/** 0071: Katia firma eligiendo el destino (puede cambiar el que propuso Sandra). */
+export async function firmarOrganolepticaAccion(id: string, destino: DestinoSugerido, observacion: string | undefined): Promise<ResultadoAccion> {
+  const actor = await quien()
+  if (!(await repositorio().miFirma(actor))) return { ok: false, mensaje: SIN_FIRMA_GUARDADA }   // 0073: firma guardada de Dirección Técnica
+  return repositorio().firmarOrganoleptica(id, destino, observacion, actor)
+}
+/** 0071: Sandra o Katia completan (o corrigen, con motivo) el registro sanitario, su vencimiento y el fabricante desde el acta. Misma regla que la ficha. */
+export async function editarFichaDesdeActaAccion(productoId: string, datos: Pick<DatosRegulatorios, 'registroSanitario' | 'rsVence' | 'fabricante'>, motivo: string): Promise<ResultadoAccion<{ cambios: number }>> {
+  const limpio: DatosRegulatorios = {}
+  for (const k of ['registroSanitario', 'rsVence', 'fabricante'] as const) if (datos[k] !== undefined) limpio[k] = datos[k]
+  return repositorio().editarRegulatorio(productoId, limpio, motivo, await quien())
+}
+/** 0071 (excepción PIL-8): Katia o Sandra cambian el nombre del producto, con motivo. */
+export async function renombrarProductoAccion(productoId: string, nombre: string, motivo: string): Promise<ResultadoAccion<{ cambio: boolean }>> {
+  return repositorio().renombrarProducto(productoId, nombre, motivo, await quien())
+}
+/** 0071: Dirección Técnica o el Administrador eligen qué datos de la ficha bloquean aprobar un lote. */
+export async function cambiarCamposFichaAccion(campos: CampoFicha[]): Promise<ResultadoAccion> {
+  return repositorio().cambiarCamposFichaObligatorios(campos, await quien())
 }
 
 // ── Alertas y expediente ────────────────────────────────────────────────────

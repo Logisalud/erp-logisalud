@@ -7,6 +7,7 @@
 // Recepción sale prellenada de la solicitud final; al confirmarla recién nace el inventario.
 
 import type { Estado, Propietario, Rol } from './tipos'
+import { validarQuitar, type MotivoQuitar, type QuitarLinea } from './recepcion'
 
 // ── Tipos de ingreso ────────────────────────────────────────────────────────
 
@@ -35,6 +36,28 @@ export const AREA_DESTINO: Record<TipoIngreso, 'CUARENTENA' | 'DEVOLUCIONES'> = 
   COMPRA_LOCAL: 'CUARENTENA',
   INGRESO_CLIENTE: 'CUARENTENA',
   DEVOLUCION: 'DEVOLUCIONES',
+}
+
+/**
+ * Dónde se deja lo que llega al verificarlo (0070): compra e ingreso de cliente, en Recepción (A-1..A-5, A-M1) con estado Cuarentena;
+ * al emitirse el acta pasan solos a la Cuarentena prevista. La devolución va directo a su Área de Devoluciones.
+ */
+export const AREA_AL_RECIBIR: Record<TipoIngreso, 'RECEPCION' | 'DEVOLUCIONES'> = {
+  COMPRA_LOCAL: 'RECEPCION',
+  INGRESO_CLIENTE: 'RECEPCION',
+  DEVOLUCION: 'DEVOLUCIONES',
+}
+
+export const MENSAJE_POSICION_RECEPCION = 'Al recibir, el stock queda en Recepción: elige una posición de Recepción (A-1 a A-5 o A-M1). La de Cuarentena se indica al registrar la llegada'
+export const MENSAJE_POSICION_DEVOLUCION = 'Una devolución se deja en el Área de Devoluciones: nunca pasa por Cuarentena'
+
+// ── Lotes de relleno ────────────────────────────────────────────────────────
+
+export const MENSAJE_LOTE_RELLENO = 'Escribe el lote que figura en el producto; «N/A» o «-» no son lotes'
+
+/** «0», «-», «N/A», «S/L», «SL», «NA» o vacío (sin importar mayúsculas ni espacios) no son lotes. La base de datos aplica la misma regla. */
+export function loteDeRelleno(lote: string | undefined | null): boolean {
+  return ['', '0', '-', 'N/A', 'S/L', 'SL', 'NA'].includes((lote ?? '').replace(/\s/g, '').toUpperCase())
 }
 
 // ── Quién prepara solicitudes (D-32) ────────────────────────────────────────
@@ -69,6 +92,8 @@ export interface EntradaLineaSolicitud {
   /** Texto tal como lo escribe la persona (ver parsearVencimiento). */
   vence: string
   cantidad: number | string
+  /** 0070: la línea se quita de esta solicitud (no facturada, pendiente de llegada u otro motivo). Puede quedar sin lote ni vencimiento. */
+  quitar?: QuitarLinea
 }
 
 export type ErroresLineaSolicitud = Partial<Record<'producto' | 'lote' | 'cantidad' | 'vence', string>>
@@ -80,7 +105,14 @@ export function validarLineaSolicitud(
 ): { ok: true; cantidad: number; vence: string; venceTexto: string } | { ok: false; errores: ErroresLineaSolicitud } {
   const errores: ErroresLineaSolicitud = {}
   if (tipo === 'COMPRA_LOCAL' ? !e.ocItemId : !e.productoId) errores.producto = 'Elige el producto.'
+  if (e.quitar) {
+    const m = validarQuitar(e.quitar)
+    if (m) errores.cantidad = m
+    const f = e.vence?.trim() ? parsear(e.vence) : null
+    return Object.keys(errores).length ? { ok: false, errores } : { ok: true, cantidad: 0, vence: f?.fecha ?? '', venceTexto: f?.textoOriginal ?? '' }
+  }
   if (!e.lote?.trim()) errores.lote = 'Escribe el lote tal como está impreso.'
+  else if (loteDeRelleno(e.lote)) errores.lote = `${MENSAJE_LOTE_RELLENO}.`
   const n = typeof e.cantidad === 'number' ? e.cantidad : Number(String(e.cantidad).replace(/\s/g, ''))
   if (!Number.isInteger(n) || n <= 0) errores.cantidad = 'La cantidad es un número entero mayor que cero.'
   const f = e.vence?.trim() ? parsear(e.vence) : null
@@ -141,7 +173,7 @@ export function validarEntradaSolicitud(
     if (!e.guiaNumero?.trim()) errores.guiaNumero = 'Escribe el número de la guía del cliente.'
     if (propietario?.esDuenoAlmacen) errores.propietarioId = 'Un ingreso de cliente queda a nombre del cliente, no de Logissa.'
   }
-  if (e.lineas.length === 0) errores.lineas = 'Agrega al menos un producto con su lote, su vencimiento y su cantidad.'
+  if (e.lineas.filter((l) => !l.quitar).length === 0) errores.lineas = 'Agrega al menos un producto con su lote, su vencimiento y su cantidad.'
   return Object.keys(errores).length ? { ok: false, errores } : { ok: true }
 }
 
@@ -152,6 +184,7 @@ export const rucValido = (r: string) => /^\d{11}$/.test(r.trim())
 
 export type CambioEntrada =
   | { op: 'LINEA'; lineaId: string; campo: 'cantidad' | 'lote' | 'vence'; valor: string; venceTexto?: string }
+  | { op: 'QUITAR'; lineaId: string; motivo: MotivoQuitar; detalle?: string; fechaEstimada?: string }
   | { op: 'AGREGAR_LINEA'; ocItemId?: string; productoId?: string; lote: string; vence: string; venceTexto?: string; cantidad: number }
   | { op: 'ENCABEZADO'; campo: 'guia_numero' | 'contraparte_nombre' | 'contraparte_ruc' | 'motivo' | 'observaciones' | 'fecha_prevista' | 'doc_original_tipo' | 'doc_original_numero'; valor: string }
 
@@ -159,6 +192,7 @@ export const ETIQUETA_CAMPO_CAMBIO: Record<string, string> = {
   cantidad: 'cantidad', lote: 'lote', vence: 'vencimiento', guia_numero: 'guía', contraparte_nombre: 'proveedor o cliente',
   contraparte_ruc: 'RUC', motivo: 'motivo', observaciones: 'observaciones', fecha_prevista: 'fecha prevista',
   doc_original_tipo: 'tipo de documento original', doc_original_numero: 'documento original', 'línea agregada': 'línea agregada',
+  'línea quitada': 'quitada de la solicitud',
 }
 
 /** "Esperábamos 50 y encontramos 45": el texto que ve quien verifica antes de confirmar el ajuste. */
@@ -404,7 +438,7 @@ export function pasoDeSolicitud(s: {
 }
 
 /** Mensaje cuando se pide el acta (generarla, confirmar el ingreso) de una solicitud cuya recepción todavía no empezó. Lo usan la demo, la base y la pantalla. */
-export const MENSAJE_SIN_RECEPCION = 'Todavía no se inició la recepción de esta solicitud, y el acta sale de lo que verificas al recibir. Usa «Iniciar recepción» para empezar.'
+export const MENSAJE_SIN_RECEPCION = 'Todavía no se inició la recepción de esta solicitud, y el acta sale de lo que verificas al recibir. Registra la llegada para empezar.'
 
 export interface ExplicacionSinActa { texto: string; puedeIniciar: boolean }
 
@@ -417,7 +451,7 @@ export function explicarSinActa(estado: EstadoSolicitud, puedeRecibir: boolean):
     case 'EN_RECEPCION': case 'CERRADA': return null
     case 'ANULADA': return { texto: 'Esta solicitud está anulada: no habrá recepción ni acta.', puedeIniciar: false }
     case 'PROGRAMADA':
-      return { texto: `Todavía no hay acta porque la recepción no se inició. El acta se arma con lo que verificas al recibir el camión. ${puedeRecibir ? 'Cuando llegue, inicia la recepción.' : 'La recepción la inicia el personal de almacén.'}`, puedeIniciar: puedeRecibir }
+      return { texto: `Todavía no hay acta porque la recepción no se inició. El acta se arma con lo que verificas al recibir el camión. ${puedeRecibir ? 'Cuando llegue, registra la llegada desde «Dónde va este ingreso y qué sigue».' : 'La recepción la inicia el personal de almacén.'}`, puedeIniciar: puedeRecibir }
     default: return { texto: 'Todavía no hay acta: la solicitud aún no está autorizada, así que no se puede recibir. Primero se autoriza; después se inicia la recepción y recién ahí sale el acta.', puedeIniciar: false }
   }
 }
@@ -452,6 +486,7 @@ export type TipoAlerta =
   | 'PEDIDO_CANCELADO' | 'DEVOLUCION_PICKING'
   | 'OC_CAMBIADA' | 'RETORNO_POR_ORIGINAR'
   | 'VENCIMIENTO_VERIFICAR' | 'VIDA_UTIL_CORTA'
+  | 'STOCK_EN_RECEPCION' | 'TRASLADO_POR_HACER'
 
 export type DestinatarioAlerta = 'direccion_tecnica' | 'jefe_almacen' | 'asistente_dt' | 'jefe_transporte'
 
@@ -487,6 +522,8 @@ export const ETIQUETA_ALERTA: Record<TipoAlerta, string> = {
   RETORNO_POR_ORIGINAR: 'Una entrega no se hizo: falta registrar el retorno',
   VENCIMIENTO_VERIFICAR: 'Verifica la fecha de vencimiento (solo trae mes y año)',
   VIDA_UTIL_CORTA: 'Vida útil corta al recibir',
+  STOCK_EN_RECEPCION: 'Más de 24 horas en Recepción',
+  TRASLADO_POR_HACER: 'Aprobado: mover a su ubicación definitiva',
 }
 
 /** Quién recibe cada tipo. Los avisos de la solicitud y de Compras se envían a más de una persona (una alerta por destinatario). */
@@ -535,6 +572,10 @@ export const DESTINATARIO_ALERTA: Record<TipoAlerta, DestinatarioAlerta> = {
   // Piloto (0040, F): el proveedor solo imprime mes y año → quien recibe verifica la fecha en el envase; vida útil menor al mínimo → Dirección Técnica decide.
   VENCIMIENTO_VERIFICAR: 'jefe_almacen',
   VIDA_UTIL_CORTA: 'direccion_tecnica',
+  // 0070: un saldo que pasa más de 24 horas en Recepción (falta firmar el acta) avisa a Dirección Técnica y al Jefe de Almacén (una alerta para cada uno).
+  STOCK_EN_RECEPCION: 'direccion_tecnica',
+  // 0073: al aprobarse un lote, aviso inmediato al Jefe de Almacén (la tarea la ve también el auxiliar en «Mis tareas»).
+  TRASLADO_POR_HACER: 'jefe_almacen',
 }
 
 export function puedeAtenderAlerta(roles: readonly Rol[], destinatario: DestinatarioAlerta): boolean {

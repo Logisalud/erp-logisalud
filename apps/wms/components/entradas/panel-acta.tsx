@@ -1,9 +1,9 @@
 'use client'
 
 import { useCallback, useState } from 'react'
-import { Ban, CheckCircle2, ClipboardCheck, Download, FilePlus2, Fingerprint, PenLine, RotateCcw } from 'lucide-react'
+import { Ban, CheckCircle2, Download, FilePlus2, Fingerprint, PenLine, RotateCcw } from 'lucide-react'
 import {
-  anularActaAccion, confirmarIngresoAccion, firmarActaAccion, generarActaAccion, reemitirActaAccion,
+  anularActaAccion, firmarActaAccion, generarActaAccion, reemitirActaAccion,
 } from '@/app/acciones-entradas'
 import { ESTADO_INICIAL, ETIQUETA_ROL_FIRMA, ROLES_FIRMA, puedeFirmarComo, siguienteEnFirmar, type RolFirma } from '@/domain/entradas'
 import type { ActaRecepcionVista, SolicitudDetalle } from '@/domain/entradas-vistas'
@@ -14,17 +14,24 @@ import { useAccion } from '../usar-accion'
 import { Aviso } from './aviso'
 import { ChipActa } from './chips-entradas'
 import { CuadroFirma } from '../firma/cuadro-firma'
+import { FirmarConMiFirma } from '../firma/firmar-con-mi-firma'
+import { firmarActaTransportistaAccion } from '@/app/acciones-transportistas'
+import type { EleccionTransportista } from '@/domain/transportistas'
+import { SelectorTransportista } from './selector-transportista'
 
-function PanelTransportista({ actaId, placaInicial, alFirmar }: { actaId: string; placaInicial?: string; alFirmar: () => void }) {
+function PanelTransportista({ actaId, placaInicial, proveedor, alFirmar }: { actaId: string; placaInicial?: string; proveedor: { ruc?: string; nombre?: string }; alFirmar: () => void }) {
   const { pendiente, mensaje, ejecutar, limpiar } = useAccion()
   const [nombre, setNombre] = useState('')
   const [dni, setDni] = useState('')
   const [placa, setPlaca] = useState(placaInicial ?? '')
   const [imagen, setImagen] = useState<string | null>(null)
+  const [eleccion, setEleccion] = useState<EleccionTransportista>({})
   const e = mensaje?.errores ?? {}
   const alCambiarFirma = useCallback((img: string | null) => { setImagen(img); if (img) limpiar() }, [limpiar])
   return (
     <div className="mt-3 space-y-4 rounded-lg border border-gray-200 bg-gray-50 p-4" data-testid="panel-transportista">
+      <SelectorTransportista actaId={actaId} proveedor={proveedor} dni={dni} placa={placa} alCambiarEleccion={setEleccion}
+        alElegir={(d) => { if (d.nombre !== undefined) setNombre(d.nombre); if (d.dni !== undefined) setDni(d.dni); if (d.placa !== undefined) setPlaca(d.placa) }} />
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="sm:col-span-1"><label htmlFor="t-nombre" className="etiqueta">Nombre completo</label><input id="t-nombre" className={`campo ${e.nombre ? '!border-red-500' : ''}`} value={nombre} onChange={(ev) => setNombre(ev.target.value)} autoComplete="off" />{e.nombre && <p role="alert" className="mt-1 text-xs text-red-700">{e.nombre}</p>}</div>
         <div><label htmlFor="t-dni" className="etiqueta">DNI</label><input id="t-dni" className={`campo tabular ${e.dni ? '!border-red-500' : ''}`} inputMode="numeric" maxLength={8} value={dni} onChange={(ev) => setDni(ev.target.value.replace(/\D/g, ''))} autoComplete="off" />{e.dni && <p role="alert" className="mt-1 text-xs text-red-700">{e.dni}</p>}</div>
@@ -38,15 +45,16 @@ function PanelTransportista({ actaId, placaInicial, alFirmar }: { actaId: string
       </div>
       {mensaje?.tipo === 'error' && !Object.keys(e).length && <Aviso tipo="error">{mensaje.texto}</Aviso>}
       <button type="button" className="btn-primary btn-sm" disabled={pendiente || !imagen} data-testid="firmar-transportista"
-        onClick={() => ejecutar(() => firmarActaAccion(actaId, { rol: 'TRANSPORTISTA', nombre, dni, placa, imagen: imagen ?? '' }), { alExito: alFirmar })}>
+        onClick={() => ejecutar(() => firmarActaTransportistaAccion(actaId, { nombre, dni, placa, imagen: imagen ?? '' }, eleccion), { alExito: alFirmar })}>
         <PenLine className="h-4 w-4" aria-hidden />{pendiente ? 'Registrando…' : 'Registrar la firma del transportista'}
       </button>
     </div>
   )
 }
 
-function FilaFirma({ acta, rol, roles, placa, base, toca, solicitudId }: { acta: ActaRecepcionVista; rol: RolFirma; roles: Rol[]; placa?: string; base: string; toca: RolFirma | null; solicitudId: string }) {
-  const { pendiente, mensaje, ejecutar } = useAccion()
+export interface MiFirmaPanel { nombre: string; tiene: boolean; huella?: string; prefijo: string }
+
+function FilaFirma({ acta, rol, roles, placa, base, toca, miFirma }: { acta: ActaRecepcionVista; rol: RolFirma; roles: Rol[]; placa?: string; base: string; toca: RolFirma | null; miFirma?: MiFirmaPanel }) {
   const [abierto, setAbierto] = useState(false)
   const f = acta.firmas.find((x) => x.rol === rol)
   const esMiTurno = toca === rol
@@ -63,18 +71,19 @@ function FilaFirma({ acta, rol, roles, placa, base, toca, solicitudId }: { acta:
         {f ? <span className="inline-flex items-center gap-1.5 text-sm font-medium text-green-800"><CheckCircle2 className="h-4 w-4" aria-hidden />Firmó</span>
           : puede ? (rol === 'TRANSPORTISTA'
               ? <button type="button" className="btn-secondary btn-sm" aria-expanded={abierto} onClick={() => setAbierto((x) => !x)} data-testid="abrir-transportista"><PenLine className="h-4 w-4" aria-hidden />{abierto ? 'Cerrar' : 'Firma del transportista'}</button>
-              : <button type="button" className="btn-primary btn-sm" disabled={pendiente} onClick={() => ejecutar(() => firmarActaAccion(acta.id, { rol }))} data-testid={`firmar-${rol}`}><PenLine className="h-4 w-4" aria-hidden />{pendiente ? 'Firmando…' : 'Firmar'}</button>)
+              : <button type="button" className="btn-primary btn-sm" aria-expanded={abierto} onClick={() => setAbierto((x) => !x)} data-testid={`firmar-${rol}`}><PenLine className="h-4 w-4" aria-hidden />{abierto ? 'Cerrar' : 'Firmar'}</button>)
           : acta.estado === 'BORRADOR' ? <span className="text-sm text-gray-700" data-testid={`turno-${rol}`}>{esMiTurno ? `Le toca a ${ETIQUETA_ROL_FIRMA[rol]}` : toca ? `Espera su turno: antes firma ${ETIQUETA_ROL_FIRMA[toca]}` : 'Falta su firma'}</span> : null}
       </div>
-      {(f?.imagen || f?.imagenRef) && <img src={f.imagen ?? `${base}/entradas/${solicitudId}/acta/${acta.id}/firma`} alt={`Firma de ${f.nombre}`} className="mt-2 h-16 rounded border border-gray-200 bg-white p-1" />}
+      {(f?.imagen || f?.imagenRef) && <img src={f.imagen ?? `${base}/acta/${acta.id}/firma?rol=${rol}`} alt={`Firma de ${f.nombre}`} className="mt-2 h-16 rounded border border-gray-200 bg-white p-1" />}
       {f?.imagenHash && <p className="mt-1 text-xs text-gray-600">Huella de la firma <code className="tabular">{f.imagenHash.slice(0, 12)}…</code></p>}
-      {abierto && puede && rol === 'TRANSPORTISTA' && <PanelTransportista actaId={acta.id} placaInicial={placa} alFirmar={() => setAbierto(false)} />}
-      {mensaje?.tipo === 'error' && rol !== 'TRANSPORTISTA' && <div className="mt-2"><Aviso tipo="error">{mensaje.texto}</Aviso></div>}
+      {/* 0073: responsable de conteo, Jefe de Almacén y DT firman con su firma guardada (la primera vez la dibujan aquí) */}
+      {abierto && puede && rol !== 'TRANSPORTISTA' && miFirma && <FirmarConMiFirma nombre={miFirma.nombre} tieneFirma={miFirma.tiene} huella={miFirma.huella} prefijo={miFirma.prefijo} etiqueta={`Firmar el acta ${acta.numero}`} firmar={() => firmarActaAccion(acta.id, { rol })} alFirmar={() => setAbierto(false)} />}
+      {abierto && puede && rol === 'TRANSPORTISTA' && <PanelTransportista actaId={acta.id} placaInicial={placa} proveedor={{ ruc: acta.contenido?.ingreso?.contraparteRuc, nombre: acta.contenido?.ingreso?.contraparteNombre }} alFirmar={() => setAbierto(false)} />}
     </li>
   )
 }
 
-export function PanelActa({ solicitud, roles, motivoSinActa, base }: { solicitud: SolicitudDetalle; roles: Rol[]; motivoSinActa: string | null; base: string }) {
+export function PanelActa({ solicitud, roles, motivoSinActa, base, miFirma }: { solicitud: SolicitudDetalle; roles: Rol[]; motivoSinActa: string | null; base: string; miFirma?: MiFirmaPanel }) {
   const ingreso = { ...solicitud, confirmado: !!solicitud.recepcion?.confirmado, confirmadoEn: solicitud.recepcion?.confirmadoEn, placa: solicitud.recepcion?.placa }
   const destino = ESTADO_INICIAL[solicitud.tipo] === 'DEVOLUCIONES' ? 'Devoluciones' : 'Cuarentena'
   const { pendiente, mensaje, ejecutar } = useAccion()
@@ -116,13 +125,12 @@ export function PanelActa({ solicitud, roles, motivoSinActa, base }: { solicitud
           {vigente.estado === 'BORRADOR' && ingreso.bloqueadoPorFirmas && <Aviso tipo="info">Ya hay firmas: el contenido del acta quedó fijo. Si hay un error, anúlala con motivo y emite otra.</Aviso>}
           <p className="text-sm text-gray-700" data-testid="orden-firmas">Se firma en este orden: transportista, responsable de conteo, Jefe de Almacén y Dirección Técnica. Cada persona firma desde su propio celular o PC, con su propio usuario.{vigente.estado === 'BORRADOR' && siguienteEnFirmar(vigente.firmas.map((x) => x.rol)) && <> <strong data-testid="le-toca">Ahora le toca a {ETIQUETA_ROL_FIRMA[siguienteEnFirmar(vigente.firmas.map((x) => x.rol))!]}.</strong></>}</p>
           <ul className="divide-y divide-gray-100" aria-label="Firmas del acta">
-            {ROLES_FIRMA.map((r) => <FilaFirma key={r} acta={vigente} rol={r} roles={roles} placa={ingreso.placa} base={base} toca={vigente.estado === 'BORRADOR' ? siguienteEnFirmar(vigente.firmas.map((x) => x.rol)) : null} solicitudId={solicitud.id} />)}
+            {ROLES_FIRMA.map((r) => <FilaFirma key={r} acta={vigente} rol={r} roles={roles} placa={ingreso.placa} base={base} toca={vigente.estado === 'BORRADOR' ? siguienteEnFirmar(vigente.firmas.map((x) => x.rol)) : null} miFirma={miFirma} />)}
           </ul>
 
           {vigente.estado === 'FIRMADA' && !ingreso.confirmado && (
             <div className="space-y-3 rounded-lg border border-teal-200 bg-teal-50 p-4">
               <p className="text-sm text-teal-950"><strong>Acta firmada por las cuatro partes.</strong> Al confirmar, las unidades nacen en {destino} en las posiciones elegidas y quedan esperando su evaluación organoléptica.</p>
-              {puedeEjecutar && <button type="button" className="btn-primary" disabled={pendiente} onClick={() => ejecutar(() => confirmarIngresoAccion(ingreso.id), { exito: `Ingreso confirmado. Las unidades están en ${destino}.` })} data-testid="confirmar-ingreso"><ClipboardCheck className="h-5 w-5" aria-hidden />{pendiente ? 'Confirmando…' : 'Confirmar el ingreso'}</button>}
             </div>
           )}
           {ingreso.confirmado && <Aviso tipo="ok" testid="ingreso-confirmado">Ingreso confirmado el {formatoFechaHora(ingreso.confirmadoEn)}. Las unidades están en {destino}.</Aviso>}
@@ -131,7 +139,7 @@ export function PanelActa({ solicitud, roles, motivoSinActa, base }: { solicitud
             <div>
               {!anulando ? <button type="button" className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 text-sm text-gray-700 hover:bg-gray-100" onClick={() => setAnulando(true)} data-testid="abrir-anular"><Ban className="h-4 w-4" aria-hidden />Anular esta acta…</button> : (
                 <div className="space-y-3 rounded-lg border border-gray-200 p-4">
-                  <p className="text-sm text-gray-700">Un acta firmada no se edita. Si hay un error, se anula con motivo y se emite otra vinculada; ambas quedan guardadas. <strong>El stock ya ingresado no cambia.</strong></p>
+                  <p className="text-sm text-gray-700">Un acta firmada no se edita. Si hay un error, se anula con motivo y se emite otra vinculada; ambas quedan guardadas. <strong>Al anularla, el stock vuelve a Recepción</strong> (no se puede si Dirección Técnica ya decidió algún lote).</p>
                   <div><label htmlFor="motivo-anulacion" className="etiqueta">Motivo</label><input id="motivo-anulacion" className="campo" value={motivo} onChange={(e) => setMotivo(e.target.value)} autoComplete="off" /></div>
                   <div className="flex gap-2"><button type="button" className="btn-primary btn-sm" disabled={pendiente} onClick={() => ejecutar(() => anularActaAccion(vigente.id, motivo), { exito: 'Acta anulada.', alExito: () => setAnulando(false) })} data-testid="confirmar-anular">Anular el acta</button><button type="button" className="btn-secondary btn-sm" onClick={() => setAnulando(false)}>No anular</button></div>
                 </div>

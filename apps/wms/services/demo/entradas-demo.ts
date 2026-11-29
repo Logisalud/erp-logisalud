@@ -9,9 +9,9 @@ import { esProductoNuevo, esProveedorNuevo, type LineaOcCompras } from '@/domain
 import { createHash, randomUUID } from 'node:crypto'
 import { hashDe } from '@/lib/hash'
 import {
-  AREA_DESTINO, CHECKLIST_ORGANOLEPTICO, ESTADO_INICIAL, ETIQUETA_DECISION, ETIQUETA_ROL_FIRMA, ETIQUETA_TIPO_INGRESO, MENSAJE_SIN_RECEPCION,
+  AREA_AL_RECIBIR, CHECKLIST_ORGANOLEPTICO, MENSAJE_POSICION_DEVOLUCION, MENSAJE_POSICION_RECEPCION, ESTADO_INICIAL, ETIQUETA_DECISION, ETIQUETA_ROL_FIRMA, ETIQUETA_TIPO_INGRESO, MENSAJE_SIN_RECEPCION,
   diasParaVencer, estadoRegistroCompras, faltantesParaEnviar, mensajeTemperatura, numeroDeActa,
-  pasoDeSolicitud, porTrasladarVencido, puedeAtenderAlerta, puedeFirmarComo, puedeGenerarActa, puedePrepararSolicitud, ROLES_FIRMA, verificarOrdenDeFirma,
+  loteDeRelleno, MENSAJE_LOTE_RELLENO, pasoDeSolicitud, porTrasladarVencido, puedeAtenderAlerta, puedeFirmarComo, puedeGenerarActa, puedePrepararSolicitud, ROLES_FIRMA, verificarOrdenDeFirma,
   situacionLote, temperaturaFueraDeRango, validarDecision, validarEntradaSolicitud, validarLineaSolicitud, validarTransportista,
   type CambioEntrada, type Checklist, type Decision, type DestinatarioAlerta, type EntradaSolicitud, type EstadoRegistroCompras, type TipoAlerta,
 } from '@/domain/entradas'
@@ -24,7 +24,9 @@ import type {
 import { hoyEnLima, parsearVencimiento } from '@/domain/fechas'
 import { avisosDeVencimiento, validarCorreccionVencimiento, VIDA_UTIL_MINIMA_MESES, ROLES_CORRIGEN_VENCIMIENTO, type AvisoVencimiento, type CambioVencimientoLote } from '@/domain/vencimiento'
 import { ocultaMaterialEnvase, versionVigente, type FormatoControlado, type VersionFormatoVista } from '@/domain/formatos'
-import { productoCompleto } from '@/domain/regulatorio'
+import { datosFaltantes, productoCompleto } from '@/domain/regulatorio'
+import type { DestinoSugerido } from '@/domain/entradas'
+import { ficha } from './ficha-estado'
 import { archivosEnMemoria } from '../archivos-memoria'
 import { FIRMA_PNG_EJEMPLO, procesarFirmaPng } from '../firma-imagen'
 import { antecedenteVigente, planDeMuestreo, tablaVigente, TABLA_LS_TB_02_02 } from '@/domain/muestreo'
@@ -32,10 +34,12 @@ import { observacionVigente } from '@/domain/liberacion'
 import { buscarEnTexto } from '@/domain/busqueda'
 import type { ResultadoBusqueda } from '@/domain/panorama'
 import { puede } from '@/domain/permisos'
-import type { Lote, TipoArea } from '@/domain/tipos'
+import type { Lote, Saldo, TipoArea } from '@/domain/tipos'
+import { cuarentenaPorDefecto, enRecepcionVencido, PLAZO_EN_RECEPCION_HORAS_DEFECTO, saldoPendienteOc, textoQuitar, validarQuitar } from '@/domain/recepcion'
 import { estado, registrar, type ActaDemo, type EstadoDemo, type LineaSolicitudDemo, type LoteRecepcionDemo, type SolicitudDemo } from './estado'
 import { sumarDias } from './datos'
 import { anotar } from './libro'
+import { crearTareaTraslado, firmaParaActa } from './traslado-firmas-demo'
 import type { Actor, ResultadoAccion } from '../repositorio'
 
 const SOLO_MES_ANIO = /^\d{1,2}\/\d{4}$|^\d{4}-\d{2}$/
@@ -131,7 +135,15 @@ function lineaVista(e: EstadoDemo, s: SolicitudDemo, l: LineaSolicitudDemo): Lin
     estadoLinea: l.estadoLinea, verificacion: lote?.verificacion ?? null, posicionId: lote?.posicionId, posicionCodigo: posicion(e, lote?.posicionId)?.codigo,
     fisica: s.recepcion?.confirmado && lote ? l.cantidad : undefined,
     avisosVencimiento: s.recepcion && l.cantidad > 0 ? avisosDeLinea(e, s, l) : undefined,
+    retiro: l.retiro,
+    enRecepcion: lote ? enRecepcionDe(e, lote) : undefined,
   }
+}
+
+/** Unidades de una fila de la recepción que esperan en Recepción (estado Cuarentena), con su antigüedad. */
+function enRecepcionDe(e: EstadoDemo, x: LoteRecepcionDemo): LineaSolicitudVista['enRecepcion'] {
+  const s = e.panorama.saldos.find((y) => y.procedenciaId === x.id && y.cantidad > 0 && posicion(e, y.posicionId)?.tipoArea === 'RECEPCION')
+  return s ? { posicionCodigo: posicion(e, s.posicionId)?.codigo ?? '', cantidad: s.cantidad, desde: s.desde } : undefined
 }
 
 /** Piloto F: proveedor «solo mes y año» y vida útil corta de una línea que se está recibiendo (las mismas reglas de `wms._avisos_vencimiento`). */
@@ -183,6 +195,7 @@ function detalle(e: EstadoDemo, s: SolicitudDemo): SolicitudDetalle {
       id: r.id, confirmado: r.confirmado, confirmadoEn: r.confirmadoEn, facturaNumero: r.facturaNumero, temperaturaC: r.temperaturaC,
       alertaTemperatura: temperaturaFueraDeRango(r.temperaturaC), bultos: r.bultos, paletas: r.paletas, placa: r.placa, marcaVehiculo: r.marcaVehiculo,
       tipoConteo: r.tipoConteo, horaInicio: r.horaInicio, horaFin: r.horaFin, verificaciones: r.verificaciones, observaciones: r.observaciones,
+      posicionCuarentenaId: r.posicionCuarentenaId, posicionCuarentenaCodigo: posicion(e, r.posicionCuarentenaId)?.codigo,
     } : undefined,
     cambios: [...s.cambios].reverse(), versiones: [...s.versiones].reverse(),
     actas: e.actas.filter((a) => a.solicitudId === s.id).map((a) => actaVista(e, a)).reverse(),
@@ -215,6 +228,7 @@ function resumen(e: EstadoDemo, s: SolicitudDemo): SolicitudResumen {
     cerradaEn: d.cerradaEn, aprobadaEn: aprobadaEnDe(d),
     registroCompras: peorRegistro(d.cantidadFisica.map((b) => b.estado)),
     lotes: s.lineas.filter((l) => l.cantidad > 0).map((l) => ({ productoId: l.productoId, lote: l.lote })),
+    actaEnFirmas: ((a) => (a?.estado === 'BORRADOR' ? { id: a.id, numero: a.numero, generadaEn: a.generadaEn, firmas: a.firmas.map((f) => f.rol) } : undefined))(actaVigente(e, s.id)),
   }
 }
 
@@ -235,20 +249,146 @@ function asegurarLote(e: EstadoDemo, productoId: string, codigo: string, vence: 
 
 function foto(l: LineaSolicitudDemo) { return { cantidad: l.cantidad, lote: l.lote, vence: l.vence } }
 
-/** Las filas de la recepción siguen a las líneas de la solicitud; un cambio las devuelve a "por verificar". */
-function sincronizarRecepcion(s: SolicitudDemo) {
+/** Las filas de la recepción siguen a las líneas de la solicitud; un cambio las devuelve a "por verificar" y revierte su saldo de Recepción (0070). */
+function sincronizarRecepcion(e: EstadoDemo, s: SolicitudDemo, actor: Actor) {
   const r = s.recepcion
   if (!r || r.confirmado) return
+  for (const x of r.lotes.filter((y) => !s.lineas.some((l) => l.id === y.lineaId && l.cantidad > 0))) revertirStockLinea(e, x, 'La línea ya no llega', actor)
   r.lotes = r.lotes.filter((x) => s.lineas.some((l) => l.id === x.lineaId && l.cantidad > 0))
   for (const l of s.lineas) {
     if (l.cantidad === 0) continue
     const x = r.lotes.find((y) => y.lineaId === l.id)
     if (!x) { r.lotes.push({ id: nuevoId(), lineaId: l.id, verificacion: 'PENDIENTE', foto: foto(l) }); continue }
     const f = foto(l)
-    if (f.cantidad !== x.foto.cantidad || f.lote !== x.foto.lote || f.vence !== x.foto.vence) x.verificacion = 'PENDIENTE'
+    if (f.cantidad !== x.foto.cantidad || f.lote !== x.foto.lote || f.vence !== x.foto.vence) {
+      x.verificacion = 'PENDIENTE'
+      revertirStockLinea(e, x, 'La solicitud cambió: se vuelve a verificar', actor)
+    }
     x.foto = f
   }
 }
+
+// ── Stock en Recepción (0070) ──────────────────────────────────────────────
+
+type ClaveSaldo = Omit<Saldo, 'cantidad' | 'desde'>
+/** Suma (o resta) unidades a una celda del saldo; una entrada fija desde cuándo están ahí. */
+function sumarSaldo(e: EstadoDemo, k: ClaveSaldo, delta: number, ts = ahora()) {
+  const x = e.panorama.saldos.find((y) => y.posicionId === k.posicionId && y.productoId === k.productoId && y.loteId === k.loteId && y.propietarioId === k.propietarioId && y.estado === k.estado && y.procedenciaId === k.procedenciaId)
+  if (x) {
+    if (delta > 0) x.desde = ts
+    x.cantidad += delta
+    if (x.cantidad === 0) e.panorama.saldos.splice(e.panorama.saldos.indexOf(x), 1)   // una celda vacía no se muestra
+  } else e.panorama.saldos.push({ posicionId: k.posicionId, productoId: k.productoId, loteId: k.loteId, propietarioId: k.propietarioId, estado: k.estado, procedenciaId: k.procedenciaId, cantidad: delta, desde: ts })
+}
+
+/** Reversa vinculada del saldo de Recepción de una fila (antes de corregirla, quitarla o anular la solicitud). */
+function revertirStockLinea(e: EstadoDemo, x: LoteRecepcionDemo, motivo: string, actor: Actor) {
+  if (!x.movimientoId) return
+  const partidas = e.inv.ledger.filter((p) => p.movimientoId === x.movimientoId)
+  const ts = ahora()
+  for (const p of partidas) sumarSaldo(e, p, -p.delta, ts)
+  anotar(e.inv, `rev-${x.movimientoId}`, 'REVERSA', ts, { motivo, ejecutorId: actor.id, reversaDe: x.movimientoId, tipoOriginal: 'INGRESO', referenciaTipo: 'ingreso', referenciaId: partidas[0]?.referenciaId },
+    partidas.map(({ posicionId, productoId, loteId, propietarioId, estado, origen, procedenciaId, delta }) => ({ posicionId, productoId, loteId, propietarioId, estado, origen, procedenciaId, delta: -delta })))
+  x.movimientoId = undefined
+  x.enRecepcion = undefined
+}
+
+/** El saldo de Recepción de una fila verificada (estado Cuarentena): es la entrada del Kardex, con la fecha de la recepción física. */
+function stockRecepcionLinea(e: EstadoDemo, s: SolicitudDemo, x: LoteRecepcionDemo, actor: Actor): string | null {
+  if (s.tipo === 'DEVOLUCION' || !x.posicionId || x.verificacion === 'PENDIENTE' || posicion(e, x.posicionId)?.tipoArea !== 'RECEPCION') return null
+  const l = s.lineas.find((y) => y.id === x.lineaId)!
+  const lote = asegurarLote(e, l.productoId, l.lote, l.vence, s.propietarioId, l.venceTexto)
+  if ('error' in lote) return lote.error
+  if (x.movimientoId) {
+    if (x.enRecepcion?.posicionId === x.posicionId && x.enRecepcion.cantidad === l.cantidad && x.enRecepcion.loteId === lote.id) return null
+    revertirStockLinea(e, x, 'Cambió la posición de Recepción', actor)
+  }
+  const ts = ahora()
+  const k: ClaveSaldo = { posicionId: x.posicionId, productoId: l.productoId, loteId: lote.id, propietarioId: s.propietarioId, estado: 'CUARENTENA', procedenciaId: x.id }
+  sumarSaldo(e, k, l.cantidad, ts)
+  const movId = `mov-recepcion-${nuevoId()}`
+  anotar(e.inv, movId, 'INGRESO', ts, {
+    motivo: `Recepción ${s.numero}`, ejecutorId: actor.id, referenciaTipo: 'ingreso', referenciaId: s.numero,
+    doc: { tipoIngreso: s.tipo, contraparte: s.contraparteNombre, ruc: s.contraparteRuc, tipoDoc: s.guiaNumero ? 'GUÍA DE REMISIÓN' : s.docOriginalTipo, numeroDoc: s.guiaNumero ?? s.docOriginalNumero },
+  }, [{ ...k, origen: s.tipo, delta: l.cantidad }])
+  x.movimientoId = movId
+  x.enRecepcion = { posicionId: x.posicionId, loteId: lote.id, cantidad: l.cantidad }
+  return null
+}
+
+/** Saldo pendiente de una línea de OC (0070): pedido − máx(recibido en Compras, cerrado en el WMS) − comprometido en solicitudes abiertas (sin contar `excepto`). */
+function saldoDeItem(e: EstadoDemo, it: { ocItemId: string; pedida: number; recibida: number }, excepto?: string): number {
+  const lineas = e.solicitudes.filter((x) => x.id !== excepto).flatMap((x) => x.lineas.filter((l) => l.ocItemId === it.ocItemId).map((l) => ({ estado: x.estado, cantidad: l.cantidad })))
+  const recibidaWms = lineas.filter((l) => l.estado === 'CERRADA').reduce((n, l) => n + l.cantidad, 0)
+  const comprometidaWms = lineas.filter((l) => l.estado !== 'CERRADA' && l.estado !== 'ANULADA').reduce((n, l) => n + l.cantidad, 0)
+  return saldoPendienteOc({ pedida: it.pedida, recibidaCompras: it.recibida, recibidaWms, comprometidaWms })
+}
+
+const posicionesDeArea = (e: EstadoDemo, area: TipoArea) => e.panorama.posiciones.filter((p) => p.tipoArea === area && p.activa)
+const ocupadasEn = (e: EstadoDemo, posicionId: string) => e.panorama.saldos.filter((x) => x.posicionId === posicionId).reduce((n, x) => n + x.cantidad, 0)
+const esPrevista = (e: EstadoDemo, posicionId: string, excepto?: string) =>
+  e.solicitudes.some((x) => x.id !== excepto && x.estado === 'EN_RECEPCION' && x.recepcion?.posicionCuarentenaId === posicionId)
+
+/** La primera Cuarentena libre (sin stock ni otra recepción en curso que la tenga prevista). */
+function cuarentenaDefecto(e: EstadoDemo, excepto?: string): string | undefined {
+  return cuarentenaPorDefecto(posicionesDeArea(e, 'CUARENTENA').map((p) => ({ id: p.id, codigo: p.codigo, ocupadas: ocupadasEn(e, p.id), prevista: esPrevista(e, p.id, excepto) })))
+}
+
+/** Al emitirse el acta, lo que espera en Recepción pasa solo a la Cuarentena prevista (movimiento interno: no es una entrada del Kardex). */
+function moverRecepcionACuarentena(e: EstadoDemo, s: SolicitudDemo, acta: ActaDemo, actor: Actor) {
+  const r = s.recepcion!
+  const destino = r.posicionCuarentenaId ?? cuarentenaDefecto(e, s.id)
+  if (!destino) return
+  r.posicionCuarentenaId = destino
+  const ids = new Set(r.lotes.map((x) => x.id))
+  const enRec = e.panorama.saldos.filter((x) => ids.has(x.procedenciaId) && x.cantidad > 0 && x.estado === 'CUARENTENA' && posicion(e, x.posicionId)?.tipoArea === 'RECEPCION')
+  if (!enRec.length) return
+  const ts = ahora()
+  const partidas = enRec.flatMap((x) => [
+    { posicionId: x.posicionId, productoId: x.productoId, loteId: x.loteId, propietarioId: x.propietarioId, estado: x.estado, origen: s.tipo, procedenciaId: x.procedenciaId, delta: -x.cantidad },
+    { posicionId: destino, productoId: x.productoId, loteId: x.loteId, propietarioId: x.propietarioId, estado: x.estado, origen: s.tipo, procedenciaId: x.procedenciaId, delta: x.cantidad },
+  ])
+  for (const p of partidas) sumarSaldo(e, p, p.delta, ts)
+  anotar(e.inv, `mov-acta-${acta.numero}-${nuevoId()}`, 'MOVIMIENTO', ts, { motivo: `Acta de recepción ${acta.numero} emitida: de Recepción a Cuarentena`, ejecutorId: actor.id, referenciaTipo: 'acta_recepcion', referenciaId: acta.numero }, partidas)
+  for (const x of r.lotes) x.enRecepcion = undefined
+  // La entrada del Kardex lleva el acta (en la base se lee por la procedencia del saldo).
+  for (const p of e.inv.ledger) if (p.tipo === 'INGRESO' && ids.has(p.procedenciaId) && p.doc && !p.doc.actaNumero) p.doc = { ...p.doc, actaNumero: acta.numero, actaFecha: acta.firmadaEn ?? acta.generadaEn }
+}
+
+/** Anular el acta: lo que sigue en Cuarentena (estado Cuarentena) vuelve a Recepción. Si DT ya decidió un lote, no se anula. */
+function devolverARecepcion(e: EstadoDemo, s: SolicitudDemo, acta: ActaDemo, actor: Actor): string | null {
+  if (s.tipo === 'DEVOLUCION' || !e.inv.ledger.some((p) => p.referenciaTipo === 'acta_recepcion' && p.referenciaId === acta.numero)) return null
+  if (e.organolepticas.some((o) => o.solicitudId === s.id && o.decision)) {
+    return 'Dirección Técnica ya decidió un lote de este ingreso (Aprobado o Bajas/Rechazados): el acta de recepción ya no se puede anular'
+  }
+  const r = s.recepcion!
+  const ts = ahora()
+  const partidas = r.lotes.flatMap((x) => e.panorama.saldos
+    .filter((y) => y.procedenciaId === x.id && y.cantidad > 0 && y.estado === 'CUARENTENA' && posicion(e, y.posicionId)?.tipoArea === 'CUARENTENA' && !!x.posicionId)
+    .flatMap((y) => [
+      { posicionId: y.posicionId, productoId: y.productoId, loteId: y.loteId, propietarioId: y.propietarioId, estado: y.estado, origen: s.tipo, procedenciaId: y.procedenciaId, delta: -y.cantidad },
+      { posicionId: x.posicionId!, productoId: y.productoId, loteId: y.loteId, propietarioId: y.propietarioId, estado: y.estado, origen: s.tipo, procedenciaId: y.procedenciaId, delta: y.cantidad },
+    ]))
+  if (!partidas.length) return null
+  for (const p of partidas) sumarSaldo(e, p, p.delta, ts)
+  anotar(e.inv, `mov-acta-anulada-${acta.numero}`, 'MOVIMIENTO', ts, { motivo: `Acta de recepción ${acta.numero} anulada: el stock vuelve a Recepción`, ejecutorId: actor.id, referenciaTipo: 'acta_recepcion_anulada', referenciaId: acta.numero }, partidas)
+  return null
+}
+
+/** Más de N horas en Recepción (falta el acta): avisa a Dirección Técnica y al Jefe de Almacén. */
+function revisarStockEnRecepcion(e: EstadoDemo) {
+  const plazo = e.plazoEnRecepcionHoras ?? PLAZO_EN_RECEPCION_HORAS_DEFECTO
+  const ahoraIso = ahora()
+  for (const x of e.panorama.saldos) {
+    const pos = posicion(e, x.posicionId)
+    if (x.cantidad <= 0 || pos?.tipoArea !== 'RECEPCION' || !enRecepcionVencido(x.desde, ahoraIso, plazo)) continue
+    const sol = e.solicitudes.find((s) => s.recepcion?.lotes.some((y) => y.id === x.procedenciaId))
+    const lote = e.panorama.lotes.find((l) => l.id === x.loteId)
+    const m = `${producto(e, x.productoId)?.descripcion} (lote ${lote?.codigo}, ${x.cantidad} unidades) lleva más de ${plazo} horas en Recepción (${pos.codigo}). Falta firmar el acta de recepción para pasarlo a Cuarentena.`
+    for (const d of ['direccion_tecnica', 'jefe_almacen'] as const) alertar(e, 'STOCK_EN_RECEPCION', d, m, `recepcion:${x.posicionId}:${x.loteId}:${x.procedenciaId}:${d}`, sol?.id, x.productoId, lote?.codigo)
+  }
+}
+
 
 function snapshot(e: EstadoDemo, s: SolicitudDemo): Record<string, unknown> {
   return {
@@ -307,11 +447,13 @@ function aplicarCambios(e: EstadoDemo, s: SolicitudDemo, ops: CambioEntrada[], m
           registrarCambio(l, 'cantidad', String(l.cantidad), String(nueva))
           l.cantidad = nueva
           if (post) l.estadoLinea = nueva === 0 ? 'RETIRADA' : 'AJUSTADA'
+          if (nueva > 0) l.retiro = undefined
           hubo = true
         }
       } else if (op.campo === 'lote') {
         const nuevo = op.valor.trim()
         if (!nuevo) return falla('El lote no puede quedar vacío')
+        if (l.cantidad > 0 && loteDeRelleno(nuevo)) return falla(MENSAJE_LOTE_RELLENO)
         if (nuevo !== l.lote) { registrarCambio(l, 'lote', l.lote, nuevo); l.lote = nuevo; if (post) l.estadoLinea = 'AJUSTADA'; hubo = true }
       } else if (op.campo === 'vence') {
         const f = parsearVencimiento(op.valor)
@@ -324,10 +466,24 @@ function aplicarCambios(e: EstadoDemo, s: SolicitudDemo, ops: CambioEntrada[], m
           hubo = true
         }
       } else return falla('Campo de la línea no editable')
+    } else if (op.op === 'QUITAR') {
+      const l = s.lineas.find((x) => x.id === op.lineaId)
+      if (!l) return falla('La línea no pertenece a esta solicitud')
+      const q = { motivo: op.motivo, detalle: op.detalle?.trim() || undefined, fechaEstimada: op.fechaEstimada || undefined }
+      const m = validarQuitar(q)
+      if (m) return falla(m.replace(/\.$/, ''))
+      if (l.cantidad === 0 && l.retiro) return falla('Esa línea ya está quitada de la solicitud')
+      registrarCambio(l, 'cantidad', String(l.cantidad), '0')
+      registrarCambio(l, 'línea quitada', undefined, textoQuitar(q))
+      l.cantidad = 0
+      l.estadoLinea = 'RETIRADA'
+      l.retiro = q
+      hubo = true
     } else if (op.op === 'AGREGAR_LINEA') {
       const f = parsearVencimiento(op.vence)
       if (!f) return falla('No entiendo esa fecha de vencimiento')
       if (!op.lote?.trim()) return falla('Cada línea necesita su lote')
+      if (loteDeRelleno(op.lote)) return falla(MENSAJE_LOTE_RELLENO)
       let prodId = op.productoId
       let oc: { ocPedida?: number; ocSaldo?: number; antes?: number } = {}
       if (s.tipo === 'COMPRA_LOCAL') {
@@ -335,7 +491,7 @@ function aplicarCambios(e: EstadoDemo, s: SolicitudDemo, ops: CambioEntrada[], m
         const it = co?.items.find((x) => x.ocItemId === op.ocItemId)
         if (!it) return falla('Una línea no pertenece a esa orden de compra')
         prodId = it.productoId
-        oc = { ocPedida: it.pedida, ocSaldo: it.pedida - it.recibida, antes: it.recibida }
+        oc = { ocPedida: it.pedida, ocSaldo: saldoDeItem(e, it, s.id), antes: it.recibida }
       }
       if (!prodId) return falla('Cada línea necesita su producto')
       const nueva: LineaSolicitudDemo = {
@@ -496,12 +652,68 @@ export function vistaOrganoleptica(e: EstadoDemo, o: OrganolepticaVista): Organo
   const desde = ESTADO_INICIAL[o.ingresoTipo]
   const pendiente = e.panorama.saldos.filter((x) => x.procedenciaId === o.ingresoLoteId && x.estado === desde && x.cantidad > 0).reduce((t, x) => t + x.cantidad, 0)
   const sinMaterialEnvase = !!producto(e, o.productoId)?.reg?.sinMaterialEnvase
-  const completo = productoCompleto(producto(e, o.productoId)?.reg)
+  const prod = producto(e, o.productoId)
+  const campos = ficha(e).camposObligatorios
+  const completo = productoCompleto(prod?.reg, campos)
   const formatoVersion = o.formatoVersion ?? 1
-  return structuredClone({ ...o, formatoVersion, sinMaterialEnvase, productoCompleto: completo, materialEnvaseOculto: ocultaMaterialEnvase(formatoVersion, sinMaterialEnvase), esDeCliente: !!s && s.propietarioId !== dueno, pendienteDecision: o.estado === 'FIRMADA' ? 0 : pendiente, observaciones: o.observaciones ?? [], dictamenes: o.dictamenes ?? [] })
+  // 0071: mientras no esté firmada, el acta muestra la ficha y el nombre vigentes (se completan o corrigen desde el acta); firmada, conserva lo que se firmó.
+  const vigente = o.estado === 'FIRMADA' || !prod ? {} : {
+    producto: prod.descripcion, registroSanitario: prod.reg?.registroSanitario, rsVence: prod.reg?.rsVence, fabricante: prod.reg?.fabricante,
+    formaPresentacion: prod.reg?.formaPresentacion ?? prod.presentacion,
+  }
+  const doc = s ? { ocCodigo: s.ocCodigo, guiaProveedor: s.guiaNumero, proveedor: s.contraparteNombre } : {}
+  return structuredClone({ ...o, ...vigente, ...doc, faltanFicha: datosFaltantes(prod?.reg, campos), formatoVersion, sinMaterialEnvase, productoCompleto: completo, materialEnvaseOculto: ocultaMaterialEnvase(formatoVersion, sinMaterialEnvase), esDeCliente: !!s && s.propietarioId !== dueno, pendienteDecision: o.estado === 'FIRMADA' ? 0 : pendiente, observaciones: o.observaciones ?? [], dictamenes: o.dictamenes ?? [] })
 }
 
 export const esActaObservada = (o: OrganolepticaVista) => (o.observaciones ?? []).some(observacionVigente)
+
+/** Todo lo que hacía «Confirmar el ingreso»: lo dispara la cuarta firma del acta (0070). */
+function confirmarInterno(e: EstadoDemo, s: SolicitudDemo, acta: ActaDemo, actor: Actor): ResultadoAccion {
+  const r = s.recepcion!
+
+  // El lote se asegura recién ahora, con lo verificado en la recepción física.
+  const lotes: { lote: Lote; linea: LineaSolicitudDemo; x: LoteRecepcionDemo }[] = []
+  for (const x of r.lotes) {
+    const l = s.lineas.find((y) => y.id === x.lineaId)!
+    const lote = asegurarLote(e, l.productoId, l.lote, l.vence, s.propietarioId, l.venceTexto)
+    if ('error' in lote) return falla(lote.error)
+    lotes.push({ lote, linea: l, x })
+  }
+  const estadoInicial = ESTADO_INICIAL[s.tipo]
+  // Devolución (y filas sin saldo en Recepción): el stock nace ahora, en la posición elegida al verificar.
+  const directos = lotes.filter(({ x }) => !x.movimientoId)
+  for (const { lote, linea, x } of directos) sumarSaldo(e, { posicionId: x.posicionId!, productoId: linea.productoId, loteId: lote.id, propietarioId: s.propietarioId, estado: estadoInicial, procedenciaId: x.id }, linea.cantidad)
+  const movIngreso = `mov-ingreso-${acta.numero}`
+  if (directos.length) anotar(e.inv, movIngreso, 'INGRESO', ahora(), {
+    motivo: `Ingreso ${s.numero}`, ejecutorId: actor.id, referenciaTipo: 'acta_recepcion', referenciaId: acta.numero,
+    doc: {
+      tipoIngreso: s.tipo, contraparte: s.contraparteNombre, ruc: s.contraparteRuc,
+      tipoDoc: s.guiaNumero ? 'GUÍA DE REMISIÓN' : s.docOriginalTipo, numeroDoc: s.guiaNumero ?? s.docOriginalNumero,
+      actaNumero: acta.numero, actaFecha: acta.firmadaEn ?? acta.generadaEn,
+    },
+  }, directos.map(({ lote, linea, x }) => ({
+    posicionId: x.posicionId!, productoId: linea.productoId, loteId: lote.id, propietarioId: s.propietarioId, estado: estadoInicial,
+    origen: s.tipo, procedenciaId: x.id, delta: linea.cantidad,
+  })))
+  // Compra e ingreso de cliente: lo que esperaba en Recepción pasa solo a la Cuarentena prevista.
+  moverRecepcionACuarentena(e, s, acta, actor)
+  r.confirmado = true
+  r.confirmadoEn = ahora()
+  s.estado = 'CERRADA'
+  s.cerradaEn = ahora()
+  generarExpedienteDemo(e, s, acta)
+  const exp = e.expedientes.find((x) => x.id === s.expedienteId)!
+  for (const { linea, x } of lotes) {
+    const numero = siguienteCorrelativo(e, 'O')
+    const o = organolepticaDe(e, s, linea, x, numero, new Set(lotes.map((y) => y.lote.id)))
+    o.actaRecepcion = acta.numero
+    e.organolepticas.push(o)
+    exp.faltantes.push({ id: nuevoId(), tipo: 'ACTA_ORGANOLEPTICA', documento: `Acta organoléptica ${numero} · ${o.producto} · lote ${o.lote}`, responsable: 'Dirección Técnica', estado: 'ABIERTO' })
+  }
+  revisarRS(e, s)
+  registrar(e, actor, 'ingreso_confirmado', 'ingresos', acta.numero, estadoInicial === 'DEVOLUCIONES' ? 'El inventario nació en Devoluciones' : `Acta emitida: el stock pasó de Recepción a Cuarentena (${posicion(e, r.posicionCuarentenaId)?.codigo ?? ''})`)
+  return { ok: true }
+}
 
 // ── Clase pública ───────────────────────────────────────────────────────────
 
@@ -510,21 +722,47 @@ export class MotorEntradas {
     const e = estadoE()
     return e.compras.map((c) => ({
       ocId: c.ocId, codigo: c.codigo, proveedorNombre: c.proveedorNombre, proveedorRuc: c.proveedorRuc, estado: c.estado, fechaEmision: c.fechaEmision, fechaEntrega: c.fechaEntrega,
-      items: c.items.map((i) => ({
-        ocItemId: i.ocItemId, productoId: i.productoId, codigo: producto(e, i.productoId)?.codigo ?? '', descripcion: producto(e, i.productoId)?.descripcion ?? '',
-        pedida: i.pedida, recibida: i.recibida, saldo: i.pedida - i.recibida, facturada: i.facturada,
-      })),
+      items: c.items.map((i) => {
+        const lineas = e.solicitudes.flatMap((x) => x.lineas.filter((l) => l.ocItemId === i.ocItemId).map((l) => ({ estado: x.estado, cantidad: l.cantidad })))
+        const recibidaWms = lineas.filter((l) => l.estado === 'CERRADA').reduce((n, l) => n + l.cantidad, 0)
+        const comprometidaWms = lineas.filter((l) => l.estado !== 'CERRADA' && l.estado !== 'ANULADA').reduce((n, l) => n + l.cantidad, 0)
+        return {
+          ocItemId: i.ocItemId, productoId: i.productoId, codigo: producto(e, i.productoId)?.codigo ?? '', descripcion: producto(e, i.productoId)?.descripcion ?? '',
+          pedida: i.pedida, recibida: i.recibida, facturada: i.facturada, recibidaWms, comprometidaWms,
+          saldo: saldoPendienteOc({ pedida: i.pedida, recibidaCompras: i.recibida, recibidaWms, comprometidaWms }),
+        }
+      }),
     })).filter((c) => c.items.some((i) => i.saldo > 0))
   }
 
+  /** Dónde se deja lo que llega al verificarlo: Recepción (compra e ingreso de cliente) o el Área de Devoluciones. */
   posicionesDestino(tipo: import('@/domain/entradas').TipoIngreso): PosicionDestino[] {
     const e = estadoE()
-    const area: TipoArea = AREA_DESTINO[tipo]
-    return e.panorama.posiciones.filter((p) => p.tipoArea === area).sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }))
-      .map((p) => ({
-        id: p.id, codigo: p.codigo, area: area === 'DEVOLUCIONES' ? 'Devoluciones' : 'Cuarentena',
-        ocupadas: e.panorama.saldos.filter((s) => s.posicionId === p.id).reduce((n, s) => n + s.cantidad, 0),
-      }))
+    const area: TipoArea = AREA_AL_RECIBIR[tipo]
+    return posicionesDeArea(e, area).sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }))
+      .map((p) => ({ id: p.id, codigo: p.codigo, area: area === 'DEVOLUCIONES' ? 'Devoluciones' : 'Recepción', ocupadas: ocupadasEn(e, p.id) }))
+  }
+
+  /** Las posiciones de Cuarentena para la prevista (A-6 a A-9). */
+  posicionesCuarentena(): PosicionDestino[] {
+    const e = estadoE()
+    return posicionesDeArea(e, 'CUARENTENA').sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }))
+      .map((p) => ({ id: p.id, codigo: p.codigo, area: 'Cuarentena', ocupadas: ocupadasEn(e, p.id), prevista: esPrevista(e, p.id) }))
+  }
+
+  elegirCuarentenaPrevista(solicitudId: string, posicionId: string, actor: Actor): ResultadoAccion {
+    const e = estadoE()
+    const perm = sinPermiso(actor)
+    if (perm) return falla(perm)
+    const s = e.solicitudes.find((x) => x.id === solicitudId)
+    if (!s?.recepcion) return falla('Todavía no empezó la recepción de esta solicitud')
+    if (s.tipo === 'DEVOLUCION') return falla('Una devolución no pasa por Cuarentena: se deja en el Área de Devoluciones')
+    if (s.estado !== 'EN_RECEPCION' || e.actas.some((a) => a.solicitudId === s.id && a.estado === 'FIRMADA')) return falla('El acta ya se emitió: la posición de Cuarentena ya no se cambia aquí (se mueve con un movimiento interno)')
+    const p = posicion(e, posicionId)
+    if (p?.tipoArea !== 'CUARENTENA') return falla('Elige una posición de Cuarentena (A-6 a A-9)')
+    s.recepcion.posicionCuarentenaId = p.id
+    registrar(e, actor, 'cuarentena_prevista_cambiada', 'ingresos', s.numero, `Cuarentena prevista: ${p.codigo}`)
+    return { ok: true }
   }
 
   listarSolicitudes(): SolicitudResumen[] {
@@ -557,12 +795,13 @@ export class MotorEntradas {
       if (entrada.tipo === 'COMPRA_LOCAL' && !it) return falla('Una línea no pertenece a esa orden de compra')
       const productoId = it?.productoId ?? x.productoId!
       const clave = `${productoId}|${x.lote.trim()}`
-      if (vistos.has(clave)) return falla(`El lote ${x.lote.trim()} está repetido en este producto: junta sus cantidades.`)
-      vistos.add(clave)
+      if (!x.quitar && vistos.has(clave)) return falla(`El lote ${x.lote.trim()} está repetido en este producto: junta sus cantidades.`)
+      if (!x.quitar) vistos.add(clave)
       lineas.push({
         id: nuevoId(), ocItemId: it?.ocItemId, productoId, lote: x.lote.trim(), vence: r.vence,
-        venceTexto: SOLO_MES_ANIO.test(r.venceTexto) ? r.venceTexto : undefined, cantidad: r.cantidad, estadoLinea: 'ESPERADA',
-        ocPedida: it?.pedida, ocSaldo: it ? it.pedida - it.recibida : undefined, comprasRecibidaAntes: it?.recibida,
+        venceTexto: SOLO_MES_ANIO.test(r.venceTexto) ? r.venceTexto : undefined, cantidad: r.cantidad, estadoLinea: x.quitar ? 'RETIRADA' : 'ESPERADA',
+        ocPedida: it?.pedida, ocSaldo: it ? saldoDeItem(e, it) : undefined, comprasRecibidaAntes: it?.recibida,
+        retiro: x.quitar ? { motivo: x.quitar.motivo, detalle: x.quitar.detalle?.trim() || undefined, fechaEstimada: x.quitar.fechaEstimada || undefined } : undefined,
       })
     }
     const s: SolicitudDemo = {
@@ -613,7 +852,7 @@ export class MotorEntradas {
       if (!motivo?.trim()) return falla('Todo cambio de una solicitud autorizada necesita su motivo')
     }
     const r = aplicarCambios(e, s, cambios, motivo, actor)
-    if (r.ok) sincronizarRecepcion(s)
+    if (r.ok) sincronizarRecepcion(e, s, actor)
     return r
   }
 
@@ -626,24 +865,31 @@ export class MotorEntradas {
     if (!s) return falla('Solicitud inexistente')
     if (s.estado === 'CERRADA' || s.estado === 'ANULADA') return falla(`La solicitud ${s.numero} ya está ${s.estado === 'CERRADA' ? 'cerrada' : 'anulada'}`)
     if (e.actas.some((a) => a.solicitudId === id && a.estado === 'FIRMADA')) return falla('Hay un acta firmada: anúlala primero')
+    // 0070: lo que esperaba en Recepción se revierte (reversa vinculada).
+    if (!s.recepcion?.confirmado) for (const x of s.recepcion?.lotes ?? []) revertirStockLinea(e, x, `Solicitud anulada: ${motivo.trim()}`, actor)
     s.estado = 'ANULADA'
     nuevaVersion(e, s, `Anulada: ${motivo.trim()}`, actor)
     registrar(e, actor, 'solicitud_anulada', 'solicitudes_ingreso', s.numero, 'Solicitud anulada', motivo)
     return { ok: true }
   }
 
-  iniciarRecepcion(id: string, actor: Actor): ResultadoAccion {
+  iniciarRecepcion(id: string, actor: Actor, cuarentenaId?: string): ResultadoAccion {
     const e = estadoE()
     const perm = sinPermiso(actor)
     if (perm) return falla(perm)
     const s = e.solicitudes.find((x) => x.id === id)
     if (!s) return falla('Solicitud inexistente')
-    if (s.estado === 'EN_RECEPCION') return { ok: true }
+    if (s.estado === 'EN_RECEPCION') return cuarentenaId ? this.elegirCuarentenaPrevista(id, cuarentenaId, actor) : { ok: true }
     if (s.estado !== 'PROGRAMADA') return falla(`La solicitud ${s.numero} está ${s.estado === 'CERRADA' ? 'cerrada' : s.estado.toLowerCase()}: solo una solicitud programada ("por llegar") se empieza a recibir`)
-    s.recepcion = { id: nuevoId(), confirmado: false, horaInicio: ahora(), verificaciones: {}, lotes: [], ...(s.tipo === 'DEVOLUCION' ? { tipoConteo: 'TOTAL' as const } : {}) }
+    let prevista: string | undefined
+    if (s.tipo !== 'DEVOLUCION') {
+      prevista = cuarentenaId ?? cuarentenaDefecto(e)
+      if (posicion(e, prevista)?.tipoArea !== 'CUARENTENA') return falla('La posición prevista tiene que ser de Cuarentena (A-6 a A-9)')
+    }
+    s.recepcion = { id: nuevoId(), confirmado: false, horaInicio: ahora(), verificaciones: {}, lotes: [], posicionCuarentenaId: prevista, ...(s.tipo === 'DEVOLUCION' ? { tipoConteo: 'TOTAL' as const } : {}) }
     s.estado = 'EN_RECEPCION'
-    sincronizarRecepcion(s)
-    registrar(e, actor, 'recepcion_iniciada', 'ingresos', s.numero, 'Recepción física iniciada')
+    sincronizarRecepcion(e, s, actor)
+    registrar(e, actor, 'recepcion_iniciada', 'ingresos', s.numero, prevista ? `Llegada registrada · Cuarentena prevista ${posicion(e, prevista)?.codigo}` : 'Recepción física iniciada')
     return { ok: true }
   }
 
@@ -656,6 +902,9 @@ export class MotorEntradas {
     if (!s || !l) return falla('Línea inexistente')
     if (s.estado !== 'EN_RECEPCION' || !s.recepcion) return falla(`La solicitud ${s.numero} no está en recepción: empieza la recepción primero`)
     if (actaVigente(e, solicitudId)?.firmas.length) return falla('El acta ya tiene firmas: para corregir algo, anúlala con motivo y emite otra')
+    if (d.posicionId && posicion(e, d.posicionId)?.tipoArea !== AREA_AL_RECIBIR[s.tipo]) {
+      return falla(s.tipo === 'DEVOLUCION' ? MENSAJE_POSICION_DEVOLUCION : MENSAJE_POSICION_RECEPCION)
+    }
 
     if (!d.coincide) {
       if (!d.motivo?.trim()) return falla('Cuenta qué encontraste: el cambio de la solicitud necesita su motivo')
@@ -670,19 +919,20 @@ export class MotorEntradas {
       if (ops.length === 0) return falla('Indica qué encontraste distinto (cantidad, lote o vencimiento)')
       const r = aplicarCambios(e, s, ops, d.motivo, actor)
       if (!r.ok) return r
-      sincronizarRecepcion(s)
+      sincronizarRecepcion(e, s, actor)
     }
     const x = lotePorLinea(s, lineaId)
     if (x) {
-      x.verificacion = d.coincide ? 'COINCIDE' : 'AJUSTADA'
-      if (d.posicionId) {
-        const area = AREA_DESTINO[s.tipo]
-        if (posicion(e, d.posicionId)?.tipoArea !== area) {
-          return falla(s.tipo === 'DEVOLUCION' ? 'Una devolución se deja en el Área de Devoluciones: nunca pasa por Cuarentena'
-            : 'El inventario nuevo nace en Cuarentena: elige una posición de Cuarentena (A-6 a A-9)')
-        }
-        x.posicionId = d.posicionId
+      // El lote se asegura antes de dejar el saldo en Recepción: un vencimiento que no cuadra se avisa aquí mismo.
+      const linea = s.lineas.find((y) => y.id === x.lineaId)!
+      if (s.tipo !== 'DEVOLUCION') {
+        const ya = e.panorama.lotes.find((q) => q.productoId === linea.productoId && q.codigo === linea.lote && q.propietarioId === s.propietarioId)
+        if (ya && ya.vence !== linea.vence) return falla(`El lote ${linea.lote} ya existe con otro vencimiento (${ya.vence ?? 'sin fecha'}) y aquí se declaró ${linea.vence}. Ajusta el dato de la solicitud con su motivo; si el vencimiento registrado antes era el equivocado, Dirección Técnica lo corrige.`)
       }
+      x.verificacion = d.coincide ? 'COINCIDE' : 'AJUSTADA'
+      if (d.posicionId) x.posicionId = d.posicionId
+      const err = stockRecepcionLinea(e, s, x, actor)
+      if (err) return falla(err)
     }
     const borrador = e.actas.find((a) => a.solicitudId === solicitudId && a.estado === 'BORRADOR')
     if (borrador && !borrador.firmas.length) { borrador.contenido = contenidoActa(e, s, borrador.numero); borrador.hash = hashDe(borrador.contenido) }
@@ -765,11 +1015,20 @@ export class MotorEntradas {
       archivosEnMemoria.set(png.ref, png.bytes)
       a.firmas.push({ rol: 'TRANSPORTISTA', nombre: firma.nombre!.trim(), dni: firma.dni!.trim(), placa: firma.placa!.trim(), imagenRef: png.ref, imagenHash: png.hash, capturadoPor: actor.nombre, firmadoEn: ahora(), hash: a.hash })
     } else {
-      a.firmas.push({ rol: firma.rol, nombre: actor.nombre, capturadoPor: actor.nombre, firmadoEn: ahora(), hash: a.hash })
+      // 0073: queda la firma guardada de QUIEN TIENE LA SESIÓN (su referencia y su huella), con su usuario, la hora y la huella del acta
+      a.firmas.push({ rol: firma.rol, nombre: actor.nombre, capturadoPor: actor.nombre, firmadoEn: ahora(), hash: a.hash, ...firmaParaActa(e, actor) })
     }
     const completa = ROLES_FIRMA.every((r) => a.firmas.some((f) => f.rol === r))
-    if (completa) { a.estado = 'FIRMADA'; a.firmadaEn = ahora() }
     registrar(e, actor, 'acta_recepcion_firmada', 'actas_recepcion', a.numero, `Firma: ${ETIQUETA_ROL_FIRMA[firma.rol]}${completa ? ' (acta completa)' : ''}`)
+    if (completa) {
+      // Con la cuarta firma el acta se emite: el ingreso se confirma solo y el stock pasa de Recepción a la Cuarentena prevista (0070).
+      a.estado = 'FIRMADA'; a.firmadaEn = ahora()
+      const s = e.solicitudes.find((x) => x.id === a.solicitudId)!
+      if (!s.recepcion?.confirmado) {
+        const r = confirmarInterno(e, s, a, actor)
+        if (!r.ok) { a.estado = 'BORRADOR'; a.firmadaEn = undefined; a.firmas.pop(); return r }
+      } else moverRecepcionACuarentena(e, s, a, actor)
+    }
     return { ok: true, completa }
   }
 
@@ -783,6 +1042,9 @@ export class MotorEntradas {
     if (!a) return falla('Acta inexistente')
     if (a.estado === 'ANULADA') return falla('El acta ya está anulada')
     if (a.estado === 'BORRADOR') return falla('Un borrador no se anula: se corrige o se vuelve a generar')
+    const s = e.solicitudes.find((x) => x.id === a.solicitudId)!
+    const err = devolverARecepcion(e, s, a, actor)
+    if (err) return falla(err)
     a.estado = 'ANULADA'
     a.anuladaEn = ahora()
     a.motivoAnulacion = motivo.trim()
@@ -808,6 +1070,7 @@ export class MotorEntradas {
     return { ok: true, actaId: nueva.id }
   }
 
+  /** Queda por compatibilidad (actas firmadas antes de la 0070): hoy el ingreso se confirma solo con la cuarta firma del acta. */
   confirmarIngreso(solicitudId: string, actor: Actor): ResultadoAccion {
     const e = estadoE()
     const perm = sinPermiso(actor)
@@ -819,51 +1082,7 @@ export class MotorEntradas {
     if (problema) return falla(problema)
     const acta = e.actas.find((a) => a.solicitudId === solicitudId && a.estado === 'FIRMADA')
     if (!acta) return falla('Para confirmar el ingreso, el acta de recepción tiene que estar firmada por las cuatro partes')
-    const r = s.recepcion!
-
-    // El lote se asegura recién ahora, con lo verificado en la recepción física.
-    const lotes: { lote: Lote; linea: LineaSolicitudDemo; x: LoteRecepcionDemo }[] = []
-    for (const x of r.lotes) {
-      const l = s.lineas.find((y) => y.id === x.lineaId)!
-      const lote = asegurarLote(e, l.productoId, l.lote, l.vence, s.propietarioId, l.venceTexto)
-      if ('error' in lote) return falla(lote.error)
-      lotes.push({ lote, linea: l, x })
-    }
-    const estadoInicial = ESTADO_INICIAL[s.tipo]
-    for (const { lote, linea, x } of lotes) {
-      e.panorama.saldos.push({
-        posicionId: x.posicionId!, productoId: linea.productoId, loteId: lote.id, propietarioId: s.propietarioId,
-        estado: estadoInicial, procedenciaId: x.id, cantidad: linea.cantidad,
-      })
-    }
-    const movIngreso = `mov-ingreso-${acta.numero}`
-    anotar(e.inv, movIngreso, 'INGRESO', ahora(), {
-      motivo: `Ingreso ${s.numero}`, ejecutorId: actor.id, referenciaTipo: 'acta_recepcion', referenciaId: acta.numero,
-      doc: {
-        tipoIngreso: s.tipo, contraparte: s.contraparteNombre, ruc: s.contraparteRuc,
-        tipoDoc: s.guiaNumero ? 'GUÍA DE REMISIÓN' : s.docOriginalTipo, numeroDoc: s.guiaNumero ?? s.docOriginalNumero,
-        actaNumero: acta.numero, actaFecha: acta.firmadaEn ?? acta.generadaEn,
-      },
-    }, lotes.map(({ lote, linea, x }) => ({
-      posicionId: x.posicionId!, productoId: linea.productoId, loteId: lote.id, propietarioId: s.propietarioId, estado: estadoInicial,
-      origen: s.tipo, procedenciaId: x.id, delta: linea.cantidad,
-    })))
-    r.confirmado = true
-    r.confirmadoEn = ahora()
-    s.estado = 'CERRADA'
-    s.cerradaEn = ahora()
-    generarExpedienteDemo(e, s, acta)
-    const exp = e.expedientes.find((x) => x.id === s.expedienteId)!
-    for (const { linea, x } of lotes) {
-      const numero = siguienteCorrelativo(e, 'O')
-      const o = organolepticaDe(e, s, linea, x, numero, new Set(lotes.map((y) => y.lote.id)))
-      o.actaRecepcion = acta.numero
-      e.organolepticas.push(o)
-      exp.faltantes.push({ id: nuevoId(), tipo: 'ACTA_ORGANOLEPTICA', documento: `Acta organoléptica ${numero} · ${o.producto} · lote ${o.lote}`, responsable: 'Dirección Técnica', estado: 'ABIERTO' })
-    }
-    revisarRS(e, s)
-    registrar(e, actor, 'ingreso_confirmado', 'ingresos', acta.numero, `El inventario nació en ${estadoInicial === 'DEVOLUCIONES' ? 'Devoluciones' : 'Cuarentena'}`)
-    return { ok: true }
+    return confirmarInterno(e, s, acta, actor)
   }
 
   // ── Piloto F: proveedor «solo mes y año», corrección auditada de la fecha de un lote y versiones de formatos ──────────────
@@ -942,12 +1161,13 @@ export class MotorEntradas {
     if (d.observacion !== undefined) o.datos.observacion = d.observacion.trim() || undefined
     if (d.destinoSugerido !== undefined) o.datos.destinoSugerido = d.destinoSugerido
     if (d.conclusion !== undefined) o.datos.conclusion = d.conclusion
+    if (d.guiaDam !== undefined) o.guiaDam = d.guiaDam.trim() || undefined
     if (enviar) {
       const f = faltantesParaEnviar(o.datos)
-      if (f.length) return falla(`Para enviarla a Dirección Técnica: ${f[0]}`)
+      if (f.length) return falla(`Para dejarla lista para la firma de DT: ${f[0]}`)
       o.estado = 'PENDIENTE_DT'
     }
-    registrar(e, actor, 'acta_organoleptica_guardada', 'actas_organolepticas', o.numero, enviar ? 'Enviada a Dirección Técnica' : 'Borrador guardado')
+    registrar(e, actor, 'acta_organoleptica_guardada', 'actas_organolepticas', o.numero, enviar ? 'Lista para firma de DT' : 'Borrador guardado')
     return { ok: true }
   }
 
@@ -960,7 +1180,7 @@ export class MotorEntradas {
     if (o.estado !== 'PENDIENTE_DT') return falla('El acta todavía no está completa: falta que la envíen a Dirección Técnica')
     if (vistaOrganoleptica(e, o).esDeCliente) return falla('Este producto es de un cliente de almacenamiento: lo libera el DT del cliente, no Dirección Técnica de Logissa. Registra su dictamen y confirma el cambio de estado.')
     const p = producto(e, o.productoId)
-    const v = validarDecision(decision, o.datos.conclusion, p?.reg?.rsVence, e.panorama.hoy, p?.reg?.estadoValidacion !== 'PENDIENTE' && p?.reg?.estadoValidacion !== 'OBSERVADO', productoCompleto(p?.reg))
+    const v = validarDecision(decision, o.datos.conclusion, p?.reg?.rsVence, e.panorama.hoy, p?.reg?.estadoValidacion !== 'PENDIENTE' && p?.reg?.estadoValidacion !== 'OBSERVADO', productoCompleto(p?.reg, ficha(e).camposObligatorios))
     if (!v.ok) return falla(v.mensaje)
     // Solo las unidades de ESTA entrega que siguen esperando su decisión (la aprobación no se hereda).
     const desde = ESTADO_INICIAL[o.ingresoTipo]
@@ -974,13 +1194,16 @@ export class MotorEntradas {
       ]))
     for (const s of saldos) s.estado = decision
     for (const ob of o.observaciones ?? []) if (observacionVigente(ob)) { ob.cerradaEn = ahora(); ob.cerradaPor = actor.nombre; ob.nota = `Disposición final: ${decision === 'APROBADO' ? 'Aprobado' : 'Bajas/Rechazados'}` }
+    // 0071: se congela el nombre y la ficha vigentes al firmar (pudieron completarse o corregirse desde el acta)
+    if (p) Object.assign(o, { producto: p.descripcion, registroSanitario: p.reg?.registroSanitario, rsVence: p.reg?.rsVence, fabricante: p.reg?.fabricante, formaPresentacion: p.reg?.formaPresentacion ?? p.presentacion })
     o.estado = 'FIRMADA'
     o.decision = decision
     o.decididoPor = actor.nombre
     o.decididoEn = ahora()
     o.observacionDt = observacion?.trim() || undefined
     o.hash = hashDe({ ...o, hash: undefined })
-    if (decision === 'APROBADO') e.aprobadoEn[o.ingresoLoteId] = ahora()
+    if (decision === 'APROBADO') { e.aprobadoEn[o.ingresoLoteId] = ahora(); crearTareaTraslado(e, o, actor) }   // 0073: «Mover a su ubicación definitiva»
+    Object.assign(o, { firmaDt: firmaParaActa(e, actor) })
     const s = e.solicitudes.find((x) => x.id === o.solicitudId)
     const exp = e.expedientes.find((x) => x.id === s?.expedienteId)
     if (exp) {
@@ -988,6 +1211,23 @@ export class MotorEntradas {
       for (const f of exp.faltantes) if (f.estado === 'ABIERTO' && f.tipo === 'ACTA_ORGANOLEPTICA' && f.documento.startsWith(`Acta organoléptica ${o.numero}`)) { f.estado = 'RESUELTO'; f.resueltoEn = ahora(); f.nota = 'Acta firmada' }
     }
     registrar(e, actor, 'acta_organoleptica_firmada', 'actas_organolepticas', o.numero, `Decisión: ${ETIQUETA_DECISION[decision]}`, observacion)
+    return { ok: true }
+  }
+
+  /** 0071: Katia firma eligiendo el destino (puede cambiar el que propuso Sandra). La decisión la aplica `decidirOrganoleptica`. */
+  firmarOrganoleptica(id: string, destino: DestinoSugerido, observacion: string | undefined, actor: Actor): ResultadoAccion {
+    const e = estadoE()
+    if (!actor.roles.includes('direccion_tecnica')) return falla('Solo Dirección Técnica firma el acta organoléptica')
+    if (!['APROBADO', 'DEVOLUCION', 'BAJA'].includes(destino)) return falla('Elige el destino: Aprobado, Devolución o Baja')
+    const o = e.organolepticas.find((x) => x.id === id)
+    if (!o) return falla('Acta inexistente')
+    if (o.estado === 'FIRMADA') return falla('El acta ya está firmada')
+    if (o.estado !== 'PENDIENTE_DT') return falla('El acta todavía no está lista para la firma de DT')
+    const r = this.decidirOrganoleptica(id, destino === 'APROBADO' ? 'APROBADO' : 'BAJAS_RECHAZADOS', observacion, actor)
+    if (!r.ok) return r
+    o.destinoFinal = destino
+    o.hash = hashDe({ ...o, hash: undefined })
+    if (o.datos.destinoSugerido !== destino) registrar(e, actor, 'acta_organoleptica_destino_cambiado', 'actas_organolepticas', o.numero, `Destino: ${o.datos.destinoSugerido ?? '—'} → ${destino}`, observacion)
     return { ok: true }
   }
 
@@ -1008,6 +1248,7 @@ export class MotorEntradas {
     const e = estadoE()
     revisarRegistroCompras(e)
     revisarPorTrasladar(e)
+    revisarStockEnRecepcion(e)
     revisarVencimientos(e)
     revisarMovimientosSinVerificar(e)
     return structuredClone(e.alertas).map(limpiarClave)
@@ -1255,9 +1496,9 @@ function sembrar(e: EstadoDemo) {
     })
   }
   oc(1, 'OC-DEMO-0001', 'Distribuidora Andina S.A.C.', '20100000001', [[7, 120]])
-  oc(2, 'OC-DEMO-0002', 'Droguería Pacífico S.A.C.', '20100000002', [[2, 6]])
+  oc(2, 'OC-DEMO-0002', 'Droguería Pacífico S.A.C.', '20100000002', [[2, 12]])   // 0070: 6 ya comprometidas en la solicitud por llegar; quedan 6 de saldo
   oc(3, 'OC-DEMO-0003', 'Laboratorios del Sur S.A.', '20100000003', [[15, 50]])
-  oc(4, 'OC-DEMO-0004', 'Distribuidora Andina S.A.C.', '20100000001', [[3, 300]])
+  oc(4, 'OC-DEMO-0004', 'Distribuidora Andina S.A.C.', '20100000001', [[3, 590]])  // 0070: 290 comprometidas en la recepción en curso; quedan 300 de saldo
   oc(5, 'OC-DEMO-0005', 'Droguería Pacífico S.A.C.', '20100000002', [[6, 84], [5, 60]])
   oc(6, 'OC-DEMO-0006', 'Laboratorios del Sur S.A.', '20100000003', [[8, 200]])
   oc(7, 'OC-DEMO-0007', 'Distribuidora Andina S.A.C.', '20100000001', [[9, 48]])
@@ -1281,14 +1522,13 @@ function sembrar(e: EstadoDemo) {
     eng.firmarActa(actaId, { rol: 'JEFE_ALMACEN' }, CHARLIE)
     eng.firmarActa(actaId, { rol: 'DIRECCION_TECNICA' }, KATIA)
   }
-  /** Recepción completa de lo que se espera: todas las líneas coinciden, acta firmada, ingreso confirmado. */
-  const recibirTodo = (id: string, posiciones: string[]) => {
-    eng.iniciarRecepcion(id, CHARLIE)
-    sol(id).lineas.forEach((l, k) => eng.verificarLinea(id, l.id, { coincide: true, posicionId: pos(posiciones[k % posiciones.length]) }, CHARLIE))
+  /** Recepción completa: se registra la llegada con su Cuarentena prevista, las líneas coinciden y quedan en Recepción (A-1…), y con la cuarta firma del acta pasan solas a Cuarentena. */
+  const recibirTodo = (id: string, cuarentenas: string[]) => {
+    eng.iniciarRecepcion(id, CHARLIE, pos(cuarentenas[0]))
+    sol(id).lineas.filter((l) => l.cantidad > 0).forEach((l, k) => eng.verificarLinea(id, l.id, { coincide: true, posicionId: pos(`A-${(k % 5) + 1}`) }, CHARLIE))
     eng.editarRecepcion(id, { ...datos, verificaciones: { cantidadCorresponde: true, cajasSelladas: true, embalajeLimpio: true } }, CHARLIE)
     const g = eng.generarActa(id, CHARLIE)
     if (g.ok) firmarTodo(g.actaId)
-    eng.confirmarIngreso(id, CHARLIE)
   }
   const llenarOrg = (id: string, k = 0) => {
     const o = e.organolepticas.filter((x) => x.solicitudId === id)[k]
@@ -1309,8 +1549,8 @@ function sembrar(e: EstadoDemo) {
   // 4) Compra en recepción: anunciaron 300 y llegaron 290 — la solicitud se ajustó con su motivo; temperatura fuera de rango.
   const d = compra(4, [{ item: 1, lote: 'N3301', vence: '20/09/2028', cantidad: 300 }])
   if (d.ok) {
-    eng.iniciarRecepcion(d.id, CHARLIE)
-    eng.verificarLinea(d.id, sol(d.id).lineas[0].id, { coincide: false, cantidad: 290, motivo: 'La guía dice 300 pero en el conteo hay 290', posicionId: pos('A-8') }, CHARLIE)
+    eng.iniciarRecepcion(d.id, CHARLIE, pos('A-8'))
+    eng.verificarLinea(d.id, sol(d.id).lineas[0].id, { coincide: false, cantidad: 290, motivo: 'La guía dice 300 pero en el conteo hay 290', posicionId: pos('A-3') }, CHARLIE)
     eng.editarRecepcion(d.id, { temperaturaC: 31.5, bultos: 12, paletas: 2, placa: 'XYZ-987', marcaVehiculo: 'Toyota', tipoConteo: 'TOTAL' }, CHARLIE)
   }
   // 5) Solicitud preparada por Sandra, esperando la autorización de Katia.
@@ -1339,8 +1579,8 @@ function sembrar(e: EstadoDemo) {
   // 8) Compra con exceso: llegan más unidades de las que quedaban por recibir (EXCEDE_OC).
   const g8 = compra(7, [{ item: 1, lote: 'S6602', vence: '30/05/2028', cantidad: 48 }])
   if (g8.ok) {
-    eng.iniciarRecepcion(g8.id, CHARLIE)
-    eng.verificarLinea(g8.id, sol(g8.id).lineas[0].id, { coincide: false, cantidad: 53, motivo: 'Llegaron 5 unidades de más', posicionId: pos('A-9') }, CHARLIE)
+    eng.iniciarRecepcion(g8.id, CHARLIE, pos('A-9'))
+    eng.verificarLinea(g8.id, sol(g8.id).lineas[0].id, { coincide: false, cantidad: 53, motivo: 'Llegaron 5 unidades de más', posicionId: pos('A-4') }, CHARLIE)
   }
   // 9) Historial de recepciones ya confirmadas en los últimos ~2 meses, con y sin diferencias de distintos tipos (D-35), para que los indicadores
   //    de Inicio y de Indicadores tengan valores reales en la demo. Cada una se cuenta por la fecha en que se confirmó la recepción física.
@@ -1373,7 +1613,7 @@ function sembrar(e: EstadoDemo) {
     const lote = `H${String(24000 + n)}`
     const r = compra(n, [{ item: 1, lote, vence: '30/11/2029', cantidad: 40 }])
     if (!r.ok) return
-    eng.iniciarRecepcion(r.id, CHARLIE)
+    eng.iniciarRecepcion(r.id, CHARLIE, pos('A-6'))
     const l0 = sol(r.id).lineas[0]
     // Las diferencias nacen DESPUÉS de autorizar: son ajustes explícitos, con motivo y historial (D-35)
     if (h.dif === 'LOTE') eng.ajustarSolicitud(r.id, [{ op: 'LINEA', lineaId: l0.id, campo: 'lote', valor: `${lote}B` }], 'El lote impreso en la caja no es el de la guía', CHARLIE)
@@ -1392,7 +1632,9 @@ function sembrar(e: EstadoDemo) {
     // Las alertas de aquel momento (por ejemplo «solicitud ajustada») ya se atendieron
     for (const al of e.alertas.filter((q) => q.solicitudId === r.id)) { al.estado = 'ATENDIDA'; al.atendidaPor = KATIA.nombre; al.atendidaEn = iso(dia, 18) }
     const acta = e.actas.find((a) => a.solicitudId === r.id && a.estado === 'FIRMADA')
-    for (const p of e.inv.ledger) if (acta && p.movimientoId === `mov-ingreso-${acta.numero}`) p.ts = iso(dia)
+    const ids = new Set(x.recepcion?.lotes.map((y) => y.id) ?? [])
+    for (const p of e.inv.ledger) if ((p.referenciaTipo === 'ingreso' && p.referenciaId === x.numero) || (acta && p.referenciaTipo === 'acta_recepcion' && p.referenciaId === acta.numero)) p.ts = iso(dia)
+    for (const q of e.panorama.saldos) if (ids.has(q.procedenciaId)) q.desde = iso(dia)
     for (const o of e.organolepticas.filter((q) => q.solicitudId === r.id)) {
       o.creadaEn = iso(dia)
       if (!h.aprobar) continue
@@ -1402,6 +1644,9 @@ function sembrar(e: EstadoDemo) {
       o.decididoEn = decidida
       for (const p of e.inv.ledger) if (p.referenciaTipo === 'acta_organoleptica' && p.referenciaId === o.numero) p.ts = decidida
       delete e.aprobadoEn[o.ingresoLoteId] // ya se trasladó hace tiempo: no es un «por trasladar» vencido
+      const viejas = new Set((e.tareasTraslado ?? []).filter((t) => t.procedenciaId === o.ingresoLoteId).map((t) => `traslado-tarea:${t.id}`))
+      e.tareasTraslado = (e.tareasTraslado ?? []).filter((t) => t.procedenciaId !== o.ingresoLoteId)
+      e.alertas = e.alertas.filter((a) => !viejas.has((a as ConClave).clave ?? ''))
     }
   })
   e.auditoria.splice(0, e.auditoria.length, ...auditoriaAntes)
@@ -1409,6 +1654,12 @@ function sembrar(e: EstadoDemo) {
   const traslado = e.panorama.lotes.find((l) => l.codigo === 'L-TRASLADO')
   const s = e.panorama.saldos.find((x) => x.loteId === traslado?.id)
   if (s) e.aprobadoEn[s.procedenciaId] = horasAtras(30)
+  // 0073: su tarea «Mover a su ubicación definitiva» lleva más de 24 h (ya hubo recordatorio al Jefe)
+  if (s) {
+    const id = crearTareaTraslado(e, { numero: 'Batch 1', ingresoLoteId: s.procedenciaId }, KATIA, horasAtras(30))
+    // Su aviso inmediato fue hace 30 h (ya se vio); lo que queda abierto es el recordatorio de las 24 h (D-28b)
+    e.alertas = e.alertas.filter((a) => (a as ConClave).clave !== `traslado-tarea:${id}`)
+  }
 }
 
 // ── Fachada asíncrona (la interfaz del repositorio) ─────────────────────────
@@ -1424,7 +1675,9 @@ export class EntradasDemo {
   async autorizarSolicitud(id: string, actor: Actor) { return motor().autorizarSolicitud(id, actor) }
   async ajustarSolicitud(id: string, cambios: CambioEntrada[], motivo: string | undefined, actor: Actor) { return motor().ajustarSolicitud(id, cambios, motivo, actor) }
   async anularSolicitud(id: string, motivo: string, actor: Actor) { return motor().anularSolicitud(id, motivo, actor) }
-  async iniciarRecepcion(id: string, actor: Actor) { return motor().iniciarRecepcion(id, actor) }
+  async iniciarRecepcion(id: string, actor: Actor, cuarentenaId?: string) { return motor().iniciarRecepcion(id, actor, cuarentenaId) }
+  async posicionesCuarentena() { return motor().posicionesCuarentena() }
+  async elegirCuarentenaPrevista(solicitudId: string, posicionId: string, actor: Actor) { return motor().elegirCuarentenaPrevista(solicitudId, posicionId, actor) }
   async verificarLinea(solicitudId: string, lineaId: string, d: DatosVerificacion, actor: Actor) { return motor().verificarLinea(solicitudId, lineaId, d, actor) }
   async editarRecepcion(solicitudId: string, d: DatosEdicionRecepcion, actor: Actor) { return motor().editarRecepcion(solicitudId, d, actor) }
   async generarActa(solicitudId: string, actor: Actor) { return motor().generarActa(solicitudId, actor) }
@@ -1435,6 +1688,7 @@ export class EntradasDemo {
   async obtenerOrganoleptica(id: string) { return motor().obtenerOrganoleptica(id) }
   async guardarOrganoleptica(id: string, d: DatosOrganolepticaGuardar, enviar: boolean, actor: Actor) { return motor().guardarOrganoleptica(id, d, enviar, actor) }
   async decidirOrganoleptica(id: string, decision: Decision, observacion: string | undefined, actor: Actor) { return motor().decidirOrganoleptica(id, decision, observacion, actor) }
+  async firmarOrganoleptica(id: string, destino: DestinoSugerido, observacion: string | undefined, actor: Actor) { return motor().firmarOrganoleptica(id, destino, observacion, actor) }
   async colaDireccionTecnica() { return motor().colaDireccionTecnica() }
   async listarAlertas() { return motor().listarAlertas() }
   async contarAlertasAbiertas() { return motor().contarAlertasAbiertas() }

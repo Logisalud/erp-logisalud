@@ -6,7 +6,7 @@ import { diasHasta } from './regulatorio'
 import type { Panorama } from './panorama'
 import { normalizar, puntaje } from './busqueda'
 import { estadoDeArchivo } from './carga-inicial'
-import { AREAS_COMPARTIDAS, AREAS_DE_SALIDA, areaAdmite, ETIQUETA_AREA, mensajeZonaNoAdmite, posicionAcepta, propietarioVigente } from './zonas'
+import { AREAS_COMPARTIDAS, AREAS_DE_SALIDA, AREAS_SOLO_DEL_ACTA, MENSAJE_RECEPCION_SOLO_ACTA, areaAdmite, ETIQUETA_AREA, mensajeZonaNoAdmite, posicionAcepta, propietarioVigente } from './zonas'
 import { razonDestinoPorMotivo, razonOrigenPorMotivo } from './regla-motivo'
 
 // ── Libro mayor (lo que el Kardex y la historia leen) ───────────────────────
@@ -721,6 +721,7 @@ export function validarDestino(p: Panorama, destinoId: string, lineas: LineaPara
     const porDestino = razonDestinoPorMotivo(l.motivo, d.tipoArea)
     if (porDestino) return { clave: l.clave, ok: false, mensaje: `${porDestino}.` }
     if (AREAS_DE_SALIDA.has(d.tipoArea)) return { clave: l.clave, ok: false, mensaje: `${ETIQUETA_AREA[d.tipoArea]} se usa solo en las salidas.` }
+    if (AREAS_SOLO_DEL_ACTA.has(d.tipoArea) || (origen && AREAS_SOLO_DEL_ACTA.has(origen.tipoArea))) return { clave: l.clave, ok: false, mensaje: MENSAJE_RECEPCION_SOLO_ACTA }
     if (!areaAdmite(d.tipoArea, l.estado, origenAproximado(l.estado))) return { clave: l.clave, ok: false, mensaje: mensajeZonaNoAdmite(d.tipoArea, l.estado) }
     if (!posicionAcepta(d, l.propietarioId, p.asignaciones, p.hoy)) {
       return { clave: l.clave, ok: false, mensaje: nombreDuenio ? `${d.codigo} es de ${nombreDuenio}: no recibe stock de ${l.propietario}.` : `${d.codigo} no tiene una asignación vigente para ${l.propietario}.` }
