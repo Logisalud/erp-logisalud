@@ -36,6 +36,14 @@ export type StockLoteRow = {
   id: string;
   codigo: string;
   descripcion: string;
+  /**
+   * Sale del maestro de productos. Puede venir vacío: al 2026-11-30 son 37
+   * de 221 productos con stock los que no lo tienen, y no están en el
+   * catálogo de compras para copiarlos — hay que pedírselos al proveedor.
+   * Se muestra un guion antes que una celda en blanco, para que se note que
+   * falta el dato y no que el producto no tiene principio activo.
+   */
+  principioActivo: string | null;
   lote: string;
   fechaVencimiento: string | null;
   cantidad: number;
@@ -78,6 +86,7 @@ type ProductoConStock = {
   id: string;
   codigo_interno: string;
   descripcion: string;
+  principio_activo: string | null;
   supplier: { nombre: string } | null;
 };
 
@@ -126,7 +135,7 @@ async function resolverProductosConStock(
 
   let queryProductos = supabase
     .from("products")
-    .select("id, codigo_interno, descripcion, supplier:suppliers(nombre)")
+    .select("id, codigo_interno, descripcion, principio_activo, supplier:suppliers(nombre)")
     .order("descripcion", { ascending: true })
     .limit(TOPE_POSTGREST);
 
@@ -236,6 +245,7 @@ async function lotesDe(
         id: l.id,
         codigo: p.codigo_interno,
         descripcion: p.descripcion,
+        principioActivo: p.principio_activo?.trim() || null,
         lote: l.lote,
         fechaVencimiento: l.fecha_vencimiento,
         cantidad: Number(l.cantidad_disponible),

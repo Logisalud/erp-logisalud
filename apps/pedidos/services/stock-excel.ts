@@ -53,7 +53,7 @@ export async function buildStockExcel(
 
   const titulo = ws.addRow([`Stock disponible — última carga: ${cargado}`]);
   titulo.font = { bold: true, size: 12 };
-  ws.mergeCells(titulo.number, 1, titulo.number, 7);
+  ws.mergeCells(titulo.number, 1, titulo.number, 8);
 
   const subtitulo = ws.addRow([
     filtro
@@ -61,13 +61,14 @@ export async function buildStockExcel(
       : `Todo el almacén · ${filas.length} lote${filas.length === 1 ? "" : "s"}`,
   ]);
   subtitulo.font = { size: 10, color: { argb: "FF666666" } };
-  ws.mergeCells(subtitulo.number, 1, subtitulo.number, 7);
+  ws.mergeCells(subtitulo.number, 1, subtitulo.number, 8);
 
   ws.addRow([]);
 
   const encabezado = ws.addRow([
     "Código",
     "Producto",
+    "Principio activo",
     "Lote",
     "Vence",
     "Cantidad",
@@ -84,6 +85,10 @@ export async function buildStockExcel(
     const fila = ws.addRow([
       f.codigo,
       displayNombreProducto(f.descripcion, f.codigo),
+      // Vacío y no un guion: en una celda de Excel el guion se filtra y se
+      // ordena como si fuera un valor. Quien quiera los que faltan los
+      // encuentra filtrando por vacías.
+      f.principioActivo ?? "",
       f.lote,
       // Texto y no Date: la fecha ya viene como `YYYY-MM-DD` y convertirla
       // la correría un día al pasar por UTC, que es el mismo tropiezo que
@@ -93,12 +98,13 @@ export async function buildStockExcel(
       f.fuente,
       f.proveedor ?? "",
     ]);
-    fila.getCell(5).numFmt = "#,##0";
+    fila.getCell(6).numFmt = "#,##0";
   }
 
   ws.columns = [
     { width: 14 },
     { width: 46 },
+    { width: 40 },
     { width: 16 },
     { width: 12 },
     { width: 11 },
@@ -111,7 +117,7 @@ export async function buildStockExcel(
   if (filas.length > 0) {
     ws.autoFilter = {
       from: { row: encabezado.number, column: 1 },
-      to: { row: encabezado.number + filas.length, column: 7 },
+      to: { row: encabezado.number + filas.length, column: 8 },
     };
   }
   ws.views = [{ state: "frozen", ySplit: encabezado.number }];

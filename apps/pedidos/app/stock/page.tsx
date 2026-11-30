@@ -207,6 +207,7 @@ export default async function StockPage({
                 <tr className="border-b border-slate-200 text-slate-600">
                   <th className="py-2 pr-3 font-medium">Código</th>
                   <th className="py-2 pr-3 font-medium">Producto</th>
+                  <th className="py-2 pr-3 font-medium">Principio activo</th>
                   <th className="py-2 pr-3 font-medium">Lote</th>
                   <th className="py-2 pr-3 font-medium">Vence</th>
                   <th className="py-2 pr-3 text-right font-medium">Cantidad</th>
@@ -219,6 +220,9 @@ export default async function StockPage({
                   <tr key={f.id} className="border-b border-slate-100 last:border-0">
                     <td className="cifra py-2 pr-3">{f.codigo}</td>
                     <td className="py-2 pr-3">{displayNombreProducto(f.descripcion, f.codigo)}</td>
+                    {/* Un guion y no una celda vacía: así se ve que falta el
+                        dato y no que el producto no tenga principio activo. */}
+                    <td className="py-2 pr-3 text-gray-600">{f.principioActivo ?? "—"}</td>
                     <td className="cifra py-2 pr-3">{f.lote}</td>
                     <td className="cifra py-2 pr-3">{f.fechaVencimiento ?? "—"}</td>
                     <td className="cifra py-2 pr-3 text-right font-medium text-slate-900">
