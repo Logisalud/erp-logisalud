@@ -2,6 +2,19 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 
 /**
+ * El cliente con el que se lee el stock.
+ *
+ * Casi siempre es el de la sesión (`createClient()`), y es el que
+ * corresponde: la RLS de `stock_lotes` deja leer a todo autenticado y
+ * nadie debería ver stock sin estar adentro. La excepción es el correo
+ * diario, que lo manda un cron: ahí no hay sesión y hay que pasarle el
+ * cliente admin a mano. Por eso es un parámetro explícito y no un
+ * `if (hayCron)` adentro — quien lee el stock sin sesión tiene que
+ * escribirlo en la llamada.
+ */
+export type ClienteStock = ReturnType<typeof createClient>;
+
+/**
  * Consulta de stock por lote, de sólo lectura, para CUALQUIER rol.
  *
  * Existe porque el vendedor necesitaba saber cuánto hay de un producto
@@ -37,9 +50,9 @@ export type StockLoteRow = {
   codigo: string;
   descripcion: string;
   /**
-   * Sale del maestro de productos. Puede venir vacío: al 2026-11-30 son 37
-   * de 221 productos con stock los que no lo tienen, y no están en el
-   * catálogo de compras para copiarlos — hay que pedírselos al proveedor.
+   * Sale del maestro de productos. Puede venir vacío: al 2026-11-30 son 17
+   * de 221 productos con stock los que no lo tienen —Generion entero son 11
+   * de esos— y hay que pedírselos al proveedor.
    * Se muestra un guion antes que una celda en blanco, para que se note que
    * falta el dato y no que el producto no tiene principio activo.
    */
@@ -301,8 +314,9 @@ export async function listStockLotes(
  */
 export async function listStockLotesCompleto(
   opciones: { busqueda?: string; orden?: StockOrden } = {},
+  cliente?: ClienteStock,
 ): Promise<StockLoteRow[]> {
-  const supabase = createClient();
+  const supabase = cliente ?? createClient();
   const { ordenados } = await resolverProductosConStock(supabase, opciones);
   return lotesDe(supabase, ordenados);
 }
@@ -315,8 +329,8 @@ export type StockResumen = {
   ultimaActualizacion: string | null;
 };
 
-export async function getStockResumen(): Promise<StockResumen> {
-  const supabase = createClient();
+export async function getStockResumen(cliente?: ClienteStock): Promise<StockResumen> {
+  const supabase = cliente ?? createClient();
   const { data, error } = await supabase
     .from("stock_levels")
     .select("product_id, cantidad_disponible, fecha_actualizacion, lotes")
