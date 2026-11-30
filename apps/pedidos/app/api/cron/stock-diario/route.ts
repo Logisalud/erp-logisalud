@@ -81,7 +81,18 @@ async function ejecutar(req: NextRequest) {
       soloA,
       origen: soloA ? "prueba" : "cron",
     });
-    if (!resultado.enviado) console.warn(`[stock-diario] No se envió: ${resultado.motivo}`);
+    // Se registra TAMBIÉN el envío que sale bien, y no sólo el que falla.
+    // Sin esta línea, un correo que salió no deja ninguna huella: el
+    // 2026-11-30 llegaron cuatro correos en una tarde y no hubo forma de
+    // reconstruir desde acá quién los disparó ni a cuántos fueron. Un
+    // envío a veinte personas tiene que ser auditable.
+    if (resultado.enviado) {
+      console.log(
+        `[stock-diario] Enviado por ${soloA ? "prueba" : "cron"} a ${resultado.destinatarios} destinatario(s): ${resultado.correos.join(", ")}`,
+      );
+    } else {
+      console.warn(`[stock-diario] No se envió: ${resultado.motivo}`);
+    }
     return NextResponse.json(resultado, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);

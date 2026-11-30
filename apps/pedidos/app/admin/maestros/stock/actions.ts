@@ -71,9 +71,18 @@ export async function publishImport(formData: FormData): Promise<PublishImportRe
   let correo: ResultadoCorreoStock;
   try {
     const envio = await enviarStockDiario(new Date(), { origen: "carga" });
-    correo = envio.enviado
-      ? { estado: "enviado", destinatarios: envio.destinatarios }
-      : { estado: "omitido", motivo: envio.motivo };
+    if (envio.enviado) {
+      // Igual que en la ruta del cron: un envío a veinte personas tiene
+      // que quedar registrado aunque salga bien, para poder reconstruir
+      // después quién recibió qué.
+      console.log(
+        `[stock] Carga de stock: correo enviado a ${envio.destinatarios} destinatario(s): ${envio.correos.join(", ")}`,
+      );
+      correo = { estado: "enviado", destinatarios: envio.destinatarios };
+    } else {
+      console.warn(`[stock] Carga de stock: no se mandó correo — ${envio.motivo}`);
+      correo = { estado: "omitido", motivo: envio.motivo };
+    }
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     console.error(`[stock] La carga anduvo pero el correo a la FFVV falló: ${error}`);
