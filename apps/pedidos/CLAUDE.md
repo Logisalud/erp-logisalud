@@ -72,6 +72,15 @@ tiene `fecha_vigencia_proveedor = 1899-12-30`. El helper además formatea a
 partir del texto y no vía `new Date`, porque un ISO de solo fecha se
 interpreta en UTC y al mostrarlo en hora de Perú retrocede un día.
 
+Si agregás algo que genere PDF con `@react-pdf/renderer`, mirá primero
+`outputFileTracingIncludes` en `next.config.mjs`. Las fuentes estándar de
+`pdfkit` se cargan por el campo `exports` del paquete y el rastreo de
+archivos de Next no sigue ese salto: el PDF anda en local y en el lambda
+tira `Cannot find module .../standard-fonts/Helvetica.cjs`. Ya lo pisamos
+tres veces en este monorepo (compras, wms y acá). El build no avisa — se
+comprueba contando los archivos rastreados en
+`.next/server/app/<ruta>/route.js.nft.json`.
+
 Los tests de componentes van en `tests/components/`, con
 `// @vitest-environment jsdom` en la primera línea — el resto de la suite
 corre en Node.
