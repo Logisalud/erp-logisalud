@@ -1,0 +1,63 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth/session";
+import { cleanEnv } from "@/lib/env";
+import { enviarStockDiario } from "@/services/stock-correo";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * El stock del almacén a la FFVV, todas las mañanas.
+ *
+ * Ruta aparte de `/api/cron/diario` y no una cuarta tarea adentro, aunque
+ * aquella junte tres: las tres de allá son el puente con cobranzas y
+ * tienen que correr antes de que el vendedor abra el primer pedido (4 de
+ * la mañana en Lima). Este correo es para que una persona lo LEA, y a esa
+ * hora nadie lo lee: sale a las 7, cuando la FFVV arranca el día.
+ *
+ * Armar los adjuntos lleva más que una request normal —el PDF se renderiza
+ * entero— así que la función pide más tiempo del que Vercel da por defecto.
+ *
+ * Tres puertas, las mismas que `/api/cron/diario`: el cron de Vercel
+ * (`Authorization: Bearer <CRON_SECRET>`), un programador externo
+ * (`x-cron-secret`) o un administrador con sesión, para dispararlo a mano
+ * sin esperar a la hora. Sin `CRON_SECRET` configurado las dos puertas del
+ * cron quedan cerradas: comparar contra una cadena vacía dejaría pasar a
+ * cualquiera que mandara la cabecera vacía.
+ */
+export const maxDuration = 60;
+
+async function ejecutar(req: NextRequest) {
+  const secreto = cleanEnv(process.env.CRON_SECRET ?? "");
+  const bearer = req.headers.get("authorization") ?? "";
+  const cabecera = req.headers.get("x-cron-secret") ?? "";
+  const esCron = secreto !== "" && (bearer === `Bearer ${secreto}` || cabecera === secreto);
+
+  if (!esCron) {
+    const user = await getCurrentUser();
+    if (!user || !user.roles.includes("administrador")) {
+      return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+    }
+  }
+
+  try {
+    const resultado = await enviarStockDiario();
+    if (!resultado.enviado) console.warn(`[stock-diario] No se envió: ${resultado.motivo}`);
+    return NextResponse.json(resultado, { headers: { "Cache-Control": "no-store" } });
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    console.error(`[stock-diario] Falló el envío: ${error}`);
+    // 502 y no 200: el log del cron tiene que mostrar en rojo la mañana
+    // que la FFVV se quedó sin su correo.
+    return NextResponse.json({ enviado: false, error }, { status: 502 });
+  }
+}
+
+/** El cron de Vercel dispara con GET. */
+export async function GET(req: NextRequest) {
+  return ejecutar(req);
+}
+
+/** Un programador externo o el disparo a mano usan POST. */
+export async function POST(req: NextRequest) {
+  return ejecutar(req);
+}

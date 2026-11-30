@@ -47,6 +47,14 @@ export type SendEmailInput = {
    * libres en el campo `headers` del payload.
    */
   headers?: Record<string, string>;
+  /**
+   * Cuánto esperar a Resend. Por defecto 10 s, que es lo que aguanta
+   * alguien mirando la pantalla de "enviar pedido". Un envío sin nadie
+   * esperando —el correo diario de stock, con dos adjuntos— puede pedir
+   * más: cortar a los 10 s ahí no protege a ningún usuario, solo pierde
+   * el envío.
+   */
+  timeoutMs?: number;
 };
 
 export type SendEmailResult =
@@ -144,7 +152,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
       }),
       // Un proveedor colgado no debe dejar al vendedor esperando en la
       // pantalla de "enviar pedido". El pedido ya está guardado.
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(input.timeoutMs ?? 10_000),
     });
 
     if (!response.ok) {
