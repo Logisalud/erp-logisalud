@@ -89,3 +89,12 @@ describe("el cuerpo del correo", () => {
     expect(html).toContain("PDF");
   });
 });
+
+describe("el asunto no deja dudas de qué día es", () => {
+  it("un correo de prueba y uno real tienen el mismo asunto", () => {
+    // A propósito: la prueba tiene que ser idéntica a lo que va a salir.
+    // Un "[PRUEBA]" en el asunto haría que lo que se revisa no sea lo que
+    // después llega.
+    expect(asuntoStock(MANANA_DEL_30)).toBe("Stock disponible — 30/11/2026");
+  });
+});

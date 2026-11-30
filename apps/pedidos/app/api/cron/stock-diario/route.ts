@@ -17,6 +17,13 @@ export const dynamic = "force-dynamic";
  * Armar los adjuntos lleva más que una request normal —el PDF se renderiza
  * entero— así que la función pide más tiempo del que Vercel da por defecto.
  *
+ * El disparo a MANO no le manda a la FFVV: le manda solo a quien lo
+ * dispara. Es la única forma honesta de probar un correo que sale a
+ * veinte personas —hay que verlo llegar a una bandeja de verdad, con los
+ * adjuntos de verdad— sin usar a los veinte de conejillo de Indias. Para
+ * mandárselo igual a todos desde el navegador hay que pedirlo:
+ * `?todos=1`. El cron sí le manda siempre a la FFVV entera.
+ *
  * Tres puertas, las mismas que `/api/cron/diario`: el cron de Vercel
  * (`Authorization: Bearer <CRON_SECRET>`), un programador externo
  * (`x-cron-secret`) o un administrador con sesión, para dispararlo a mano
@@ -32,15 +39,26 @@ async function ejecutar(req: NextRequest) {
   const cabecera = req.headers.get("x-cron-secret") ?? "";
   const esCron = secreto !== "" && (bearer === `Bearer ${secreto}` || cabecera === secreto);
 
+  let soloA: string[] | undefined;
   if (!esCron) {
     const user = await getCurrentUser();
     if (!user || !user.roles.includes("administrador")) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
+    const aTodos = new URL(req.url).searchParams.get("todos") === "1";
+    if (!aTodos) {
+      if (!user.email) {
+        return NextResponse.json(
+          { error: "Tu cuenta no tiene correo, así que no hay dónde mandarte la prueba." },
+          { status: 400 },
+        );
+      }
+      soloA = [user.email];
+    }
   }
 
   try {
-    const resultado = await enviarStockDiario();
+    const resultado = await enviarStockDiario(new Date(), { soloA });
     if (!resultado.enviado) console.warn(`[stock-diario] No se envió: ${resultado.motivo}`);
     return NextResponse.json(resultado, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {

@@ -96,8 +96,29 @@ export async function destinatariosFFVV(cliente?: ClienteStock): Promise<Destina
 }
 
 export type ResultadoStockDiario =
-  | { enviado: true; destinatarios: number; lotes: number; productos: number; aviso: string | null }
+  | {
+      enviado: true;
+      destinatarios: number;
+      /** A quiénes se les mandó. Va en la respuesta del disparo a mano:
+       *  quien prueba tiene que poder ver que no le llegó a los veinte. */
+      correos: string[];
+      lotes: number;
+      productos: number;
+      aviso: string | null;
+    }
   | { enviado: false; motivo: string; lotes: number; destinatarios: number };
+
+export type OpcionesStockDiario = {
+  /**
+   * Mandárselo SOLO a estas direcciones, en vez de a la FFVV entera.
+   *
+   * Es para la prueba: antes de que un correo nuevo salga a veinte
+   * personas, alguien tiene que poder verlo llegar a su bandeja, con los
+   * adjuntos de verdad y el stock de verdad. Sin esto, la única forma de
+   * probarlo es mandárselo a los veinte y pedir perdón.
+   */
+  soloA?: string[];
+};
 
 /**
  * Arma los dos adjuntos y manda el correo.
@@ -108,13 +129,22 @@ export type ResultadoStockDiario =
  * suele querer decir que la carga del almacén falló, que es un problema
  * distinto y que se ve en el log del cron.
  */
-export async function enviarStockDiario(ahora: Date = new Date()): Promise<ResultadoStockDiario> {
+export async function enviarStockDiario(
+  ahora: Date = new Date(),
+  opciones: OpcionesStockDiario = {},
+): Promise<ResultadoStockDiario> {
   const admin = createAdminClient() as unknown as ClienteStock;
+  const prueba = (opciones.soloA ?? []).map((c) => c.trim()).filter(Boolean);
 
+  // Con `soloA` ni se consulta quiénes son los vendedores: no hace falta,
+  // y así no hay forma de que una prueba termine saliendo a la lista
+  // entera por un error de a quién se le pasa la lista.
   const [filas, resumen, destinatarios] = await Promise.all([
     listStockLotesCompleto({ orden: "producto" }, admin),
     getStockResumen(admin),
-    destinatariosFFVV(admin),
+    prueba.length > 0
+      ? Promise.resolve(prueba.map((email) => ({ email, nombre: email })))
+      : destinatariosFFVV(admin),
   ]);
 
   if (filas.length === 0) {
@@ -128,6 +158,8 @@ export async function enviarStockDiario(ahora: Date = new Date()): Promise<Resul
       destinatarios: 0,
     };
   }
+
+  const correos = destinatarios.map((d) => d.email);
 
   const aviso = avisoDeStockViejo(resumen.ultimaActualizacion, ahora);
   const resumenCorreo = {
@@ -143,7 +175,7 @@ export async function enviarStockDiario(ahora: Date = new Date()): Promise<Resul
   ]);
 
   const envio = await sendEmail({
-    to: destinatarios.map((d) => d.email),
+    to: correos,
     subject: asuntoStock(ahora),
     html: cuerpoStockHtml(resumenCorreo, aviso),
     text: cuerpoStockTexto(resumenCorreo, aviso),
@@ -160,7 +192,8 @@ export async function enviarStockDiario(ahora: Date = new Date()): Promise<Resul
 
   return {
     enviado: true,
-    destinatarios: destinatarios.length,
+    destinatarios: correos.length,
+    correos,
     lotes: filas.length,
     productos: resumen.productos,
     aviso,
