@@ -7,6 +7,7 @@ import {
   cuerpoStockTexto,
   diaLima,
 } from "@/domain/stock-email";
+import { normalizarCorreo } from "@/domain/correo";
 import { sendEmail } from "./email";
 import { buildStockExcel, buildStockExcelFilename } from "./stock-excel";
 import { buildStockPdf, buildStockPdfFilename } from "./stock-pdf";
@@ -53,6 +54,11 @@ type FilaVendedor = { nombre_completo: string; user_id: string | null };
  *
  * Un vendedor activo SIN cuenta en el sistema queda afuera y no es un
  * error: no tenemos su correo. Al 2026-11-30 son 3 de 23.
+ *
+ * Además de los vendedores van los correos de `stock_correo_extra`: gente
+ * que necesita el stock y no es vendedora. Se suman al final y sin
+ * repetir, así que agregar a mano a alguien que ya es vendedor no le
+ * manda dos copias.
  */
 export async function destinatariosFFVV(): Promise<DestinatarioFFVV[]> {
   const admin = createAdminClient();
@@ -100,7 +106,80 @@ export async function destinatariosFFVV(): Promise<DestinatarioFFVV[]> {
     if (lote.length < 1000) break;
   }
 
+  const extra = await listarCorreosExtra();
+  for (const e of extra) {
+    // Un correo de más que ADEMÁS es vendedor no recibe dos copias. Pasa
+    // de verdad: se agrega a alguien a mano sin saber que ya estaba en la
+    // lista por ser vendedor activo.
+    if (vistos.has(e.correo)) continue;
+    vistos.add(e.correo);
+    correos.push({ email: e.correo, nombre: e.nota?.trim() || e.correo });
+  }
+
   return correos.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
+
+// ---------------------------------------------------------------------
+// Los correos de más
+// ---------------------------------------------------------------------
+
+export type CorreoExtra = { correo: string; nota: string | null; agregadoEn: string };
+
+/**
+ * Gente que necesita el stock y NO es vendedora: gerencia, almacén, un
+ * distribuidor.
+ *
+ * Van en una tabla aparte y no como vendedores de mentira: meterlos en
+ * `sellers` para que les llegue el correo los haría aparecer en zonas, en
+ * reportes y en el ranking, que es un precio absurdo por estar en una
+ * lista de correo.
+ *
+ * Nunca lanza: si esta lista no se puede leer, el correo tiene que salir
+ * igual a los vendedores. Quedarse sin mandarle a veinte personas porque
+ * falló una tabla accesoria sería el peor intercambio posible.
+ */
+export async function listarCorreosExtra(): Promise<CorreoExtra[]> {
+  try {
+    const { data, error } = await createAdminClient()
+      .from("stock_correo_extra")
+      .select("correo, nota, agregado_en")
+      .order("correo");
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as Array<{ correo: string; nota: string | null; agregado_en: string }>).map(
+      (f) => ({ correo: f.correo, nota: f.nota, agregadoEn: f.agregado_en }),
+    );
+  } catch (err) {
+    console.error(
+      `[stock-correo] No se pudo leer la lista de correos extra: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+    return [];
+  }
+}
+
+/** Agrega (o actualiza la nota de) un correo. Devuelve el error si falla. */
+export async function agregarCorreoExtra(
+  correo: string,
+  nota: string | null,
+  agregadoPor: string,
+): Promise<string | null> {
+  const normal = normalizarCorreo(correo);
+  const { error } = await createAdminClient()
+    .from("stock_correo_extra")
+    .upsert(
+      { correo: normal, nota: nota?.trim() || null, agregado_por: agregadoPor },
+      { onConflict: "correo" },
+    );
+  return error ? error.message : null;
+}
+
+export async function quitarCorreoExtra(correo: string): Promise<string | null> {
+  const { error } = await createAdminClient()
+    .from("stock_correo_extra")
+    .delete()
+    .eq("correo", normalizarCorreo(correo));
+  return error ? error.message : null;
 }
 
 // ---------------------------------------------------------------------

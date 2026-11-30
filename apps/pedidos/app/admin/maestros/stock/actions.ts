@@ -9,7 +9,14 @@ import {
   type StockImportPreview,
   type StockImportResult,
 } from "@/services/stock-import";
-import { enviarStockDiario } from "@/services/stock-correo";
+import {
+  agregarCorreoExtra,
+  enviarStockDiario,
+  listarCorreosExtra,
+  quitarCorreoExtra,
+  type CorreoExtra,
+} from "@/services/stock-correo";
+import { separarCorreos } from "@/domain/correo";
 
 function extraerArchivo(formData: FormData): File {
   const file = formData.get("archivo");
@@ -86,4 +93,76 @@ export async function enviarStockPorCorreo(soloAMi: boolean): Promise<ResultadoE
     console.error(`[stock] Falló el envío del correo: ${error}`);
     return { estado: "fallo", error };
   }
+}
+
+// ---------------------------------------------------------------------
+// La lista de correos de más
+// ---------------------------------------------------------------------
+
+/**
+ * Gente que recibe el stock sin ser vendedora: gerencia, almacén, un
+ * distribuidor.
+ *
+ * Se edita desde la pantalla, sin despliegue: el pedido típico es "sumá a
+ * fulano", y si eso necesita un cambio de código, en la práctica no se
+ * hace y alguien termina reenviando el correo a mano todos los días.
+ *
+ * Exige administrador, igual que mandar: quien puede sumar una dirección
+ * a la lista está decidiendo quién ve el stock de la empresa.
+ */
+export type ResultadoListaCorreos =
+  | { ok: true; correos: CorreoExtra[]; aviso?: string }
+  | { ok: false; error: string };
+
+async function exigirAdministrador(): Promise<string | null> {
+  const user = await getCurrentUser();
+  if (!user || !user.roles.includes("administrador")) return null;
+  return user.userId;
+}
+
+export async function agregarCorreosExtra(texto: string): Promise<ResultadoListaCorreos> {
+  const userId = await exigirAdministrador();
+  if (!userId) return { ok: false, error: "No tenés permiso para editar esta lista." };
+
+  // Se aceptan varios de una: pegar una lista es lo que la gente hace de
+  // verdad, y cargarlas de a una es la clase de fricción que termina en
+  // que no se cargan.
+  const { validos, invalidos } = separarCorreos(texto);
+  if (validos.length === 0) {
+    return {
+      ok: false,
+      error:
+        invalidos.length > 0
+          ? `No parece un correo válido: ${invalidos.join(", ")}`
+          : "Escribí al menos un correo.",
+    };
+  }
+
+  for (const correo of validos) {
+    const error = await agregarCorreoExtra(correo, null, userId);
+    if (error) return { ok: false, error };
+  }
+
+  revalidatePath("/admin/maestros/stock");
+  return {
+    ok: true,
+    correos: await listarCorreosExtra(),
+    // Los inválidos se avisan pero no cancelan lo que sí sirve: si pegaste
+    // ocho correos y uno tiene un error de tipeo, los otros siete entran.
+    aviso:
+      invalidos.length > 0
+        ? `Se agregaron ${validos.length}. No se pudo con: ${invalidos.join(", ")}`
+        : undefined,
+  };
+}
+
+export async function quitarCorreosExtra(correo: string): Promise<ResultadoListaCorreos> {
+  const userId = await exigirAdministrador();
+  if (!userId) return { ok: false, error: "No tenés permiso para editar esta lista." };
+
+  const error = await quitarCorreoExtra(correo);
+  if (error) return { ok: false, error };
+
+  revalidatePath("/admin/maestros/stock");
+  return { ok: true, correos: await listarCorreosExtra() };
 }

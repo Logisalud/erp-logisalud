@@ -1,8 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { enviarStockPorCorreo, type ResultadoEnvioStock } from "./actions";
-import type { UltimoEnvio } from "@/services/stock-correo";
+import {
+  agregarCorreosExtra,
+  enviarStockPorCorreo,
+  quitarCorreosExtra,
+  type ResultadoEnvioStock,
+} from "./actions";
+import type { CorreoExtra, UltimoEnvio } from "@/services/stock-correo";
 
 /**
  * El botón que manda el stock a la FFVV.
@@ -24,7 +29,16 @@ import type { UltimoEnvio } from "@/services/stock-correo";
  *    Informar es mejor que bloquear: quien aprieta decide con el dato a
  *    la vista, en vez de chocarse con un botón muerto que no explica nada.
  */
-export function EnviarStock({ ultimoEnvio }: { ultimoEnvio: UltimoEnvio | null }) {
+export function EnviarStock({
+  ultimoEnvio,
+  vendedores,
+  correosExtra,
+}: {
+  ultimoEnvio: UltimoEnvio | null;
+  /** Cuántos vendedores activos con cuenta hay hoy, para decirlo antes de mandar. */
+  vendedores: number;
+  correosExtra: CorreoExtra[];
+}) {
   const [pendiente, startTransition] = useTransition();
   const [resultado, setResultado] = useState<ResultadoEnvioStock | null>(null);
   const [queHace, setQueHace] = useState<"ffvv" | "prueba" | null>(null);
@@ -51,6 +65,14 @@ export function EnviarStock({ ultimoEnvio }: { ultimoEnvio: UltimoEnvio | null }
         <p className="mt-1 text-sm text-slate-600">
           Manda el stock como está ahora, con el Excel y el PDF adjuntos. Sale sólo cuando
           apretás este botón: no hay ningún envío automático.
+        </p>
+        {/* El número va antes del botón, no después: quien aprieta tiene
+            que saber a cuánta gente le va a llegar ANTES de apretar. */}
+        <p className="mt-2 text-sm text-slate-600">
+          Le va a llegar a <strong>{vendedores + correosExtra.length}</strong> persona
+          {vendedores + correosExtra.length === 1 ? "" : "s"}: {vendedores} vendedor
+          {vendedores === 1 ? "" : "es"} activo{vendedores === 1 ? "" : "s"}
+          {correosExtra.length > 0 && ` y ${correosExtra.length} correo${correosExtra.length === 1 ? "" : "s"} agregado${correosExtra.length === 1 ? "" : "s"} a mano`}.
         </p>
         <p className="mt-2 text-sm text-slate-500">{textoUltimoEnvio(ultimoEnvio)}</p>
       </div>
@@ -81,7 +103,104 @@ export function EnviarStock({ ultimoEnvio }: { ultimoEnvio: UltimoEnvio | null }
       )}
 
       {resultado && !pendiente && <Aviso resultado={resultado} />}
+
+      <CorreosExtra iniciales={correosExtra} />
     </div>
+  );
+}
+
+/**
+ * Gente que recibe el stock sin ser vendedora.
+ *
+ * Se edita acá y no en el código porque el pedido típico es "sumá a
+ * fulano": si eso necesita un despliegue, en la práctica no se hace y
+ * alguien termina reenviando el correo a mano todos los días.
+ *
+ * Va plegado por defecto. No es parte del trabajo de todos los días
+ * —cargar el archivo y mandar— y desplegada le roba atención al botón,
+ * que es lo que la persona vino a apretar.
+ */
+function CorreosExtra({ iniciales }: { iniciales: CorreoExtra[] }) {
+  const [correos, setCorreos] = useState(iniciales);
+  const [texto, setTexto] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [pendiente, startTransition] = useTransition();
+
+  function aplicar(accion: () => Promise<Awaited<ReturnType<typeof agregarCorreosExtra>>>) {
+    setError(null);
+    setAviso(null);
+    startTransition(async () => {
+      const r = await accion();
+      if (!r.ok) {
+        setError(r.error);
+        return;
+      }
+      setCorreos(r.correos);
+      setTexto("");
+      if (r.aviso) setAviso(r.aviso);
+    });
+  }
+
+  return (
+    <details className="rounded-lg border border-slate-200">
+      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-slate-700">
+        Correos de más ({correos.length})
+      </summary>
+
+      <div className="flex flex-col gap-3 border-t border-slate-200 px-4 py-4">
+        <p className="text-sm text-slate-600">
+          Gente que recibe el stock sin ser vendedora: gerencia, almacén, un distribuidor. Los
+          vendedores activos ya reciben el correo solos y no hace falta agregarlos acá.
+        </p>
+
+        {correos.length > 0 && (
+          <ul className="flex flex-col gap-1">
+            {correos.map((c) => (
+              <li
+                key={c.correo}
+                className="flex items-center justify-between gap-3 rounded bg-slate-50 px-3 py-2 text-sm"
+              >
+                <span className="break-all text-slate-800">{c.correo}</span>
+                <button
+                  type="button"
+                  disabled={pendiente}
+                  onClick={() => aplicar(() => quitarCorreosExtra(c.correo))}
+                  className="shrink-0 text-sm text-red-700 underline disabled:opacity-50"
+                >
+                  Quitar
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="text"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            disabled={pendiente}
+            placeholder="gerencia@logisalud.com"
+            className="min-h-12 flex-1 rounded-lg border border-slate-300 px-3 text-sm"
+          />
+          <button
+            type="button"
+            disabled={pendiente || texto.trim() === ""}
+            onClick={() => aplicar(() => agregarCorreosExtra(texto))}
+            className="btn-secondary disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {pendiente ? "Guardando…" : "Agregar"}
+          </button>
+        </div>
+        <p className="text-xs text-slate-500">
+          Podés pegar varios de una, separados por coma o por espacio.
+        </p>
+
+        {error && <p className="text-sm text-red-700">{error}</p>}
+        {aviso && <p className="text-sm text-amber-800">{aviso}</p>}
+      </div>
+    </details>
   );
 }
 
