@@ -2,8 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { previewImport, publishImport } from "./actions";
-import type { StockImportPreview } from "@/services/stock-import";
-import type { PublishImportResult } from "./actions";
+import type { StockImportPreview, StockImportResult } from "@/services/stock-import";
 
 /**
  * Carga masiva de stock. Vista previa primero, publicar después: el mismo
@@ -18,7 +17,7 @@ export function StockImporter({ fuentes }: { fuentes: string[] }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<StockImportPreview | null>(null);
-  const [result, setResult] = useState<PublishImportResult | null>(null);
+  const [result, setResult] = useState<StockImportResult | null>(null);
 
   function run(accion: "preview" | "publish") {
     const form = formRef.current;
@@ -350,7 +349,7 @@ function PreviewPanel({ preview }: { preview: StockImportPreview }) {
   );
 }
 
-function ResultPanel({ result }: { result: PublishImportResult }) {
+function ResultPanel({ result }: { result: StockImportResult }) {
   return (
     <div className="card-highlight flex flex-col gap-4 p-5">
       <h3 className="font-heading text-lg">Carga completada</h3>
@@ -362,42 +361,14 @@ function ResultPanel({ result }: { result: PublishImportResult }) {
         <Stat label="Filas omitidas" value={result.omitidos} tone="warn" />
         <Stat label="Lotes dados de baja" value={result.dadosDeBaja} />
       </div>
-      <AvisoCorreo correo={result.correo} />
+      {/* El correo a la FFVV NO sale solo al cargar: se manda con el botón
+          de abajo. Esta línea existe para que quien acaba de cargar sepa
+          que todavía falta ese paso, en vez de suponer que ya salió. */}
+      <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">
+        El stock ya está actualizado en el ERP. Para que le llegue por correo a la fuerza de
+        ventas, usá el botón de acá abajo.
+      </p>
     </div>
   );
 }
 
-/**
- * Qué pasó con el correo a la FFVV.
- *
- * Quien carga el archivo es la única persona mirando en ese momento, así
- * que es la única que puede avisar si el correo no salió. Un fallo que
- * sólo queda en el log no se entera nadie hasta que un vendedor pregunta
- * por qué no le llegó el stock.
- */
-function AvisoCorreo({ correo }: { correo: PublishImportResult["correo"] }) {
-  if (correo.estado === "enviado") {
-    return (
-      <p className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-900">
-        📬 El stock salió por correo a{" "}
-        <strong>
-          {correo.destinatarios} vendedor{correo.destinatarios === 1 ? "" : "es"}
-        </strong>
-        , con el Excel y el PDF adjuntos.
-      </p>
-    );
-  }
-  if (correo.estado === "omitido") {
-    return (
-      <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">
-        📭 No se mandó correo: {correo.motivo}
-      </p>
-    );
-  }
-  return (
-    <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
-      ⚠️ <strong>La carga quedó bien, pero el correo a la FFVV no salió.</strong> Avisá a
-      sistemas y volvé a publicar el archivo dentro de un rato. El detalle: {correo.error}
-    </p>
-  );
-}

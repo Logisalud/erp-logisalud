@@ -17,16 +17,24 @@ import {
 } from "./stock";
 
 /**
- * El stock del almacén, a la FFVV, todas las mañanas.
+ * El stock del almacén, a la FFVV, por correo.
  *
- * Lo dispara el cron (`/api/cron/stock-diario`), que no tiene sesión: por
- * eso todo lo de acá lee con el cliente admin y no con el de la sesión.
+ * **El correo sale cuando una persona lo manda. Nunca solo.** Esa es toda
+ * la regla, y vale la pena que sea así de corta.
  *
- * Va un solo correo a todos y no uno por vendedor. Son veinte personas del
- * mismo equipo mirando el mismo archivo —la decisión fue "el stock
- * completo, igual para todos"—, así que veinte envíos serían veinte formas
- * de que uno falle sin que nadie se entere. Con uno solo, o llegó o no
- * llegó.
+ * Llegar a esa regla costó una tarde. El 2026-11-30 esto salía de tres
+ * lugares a la vez —un cron a una hora fija, la carga del archivo, y una
+ * URL que mandaba un correo por cada visita— y el resultado fue que el
+ * stock salió cuatro veces en una tarde sin que nadie lo pidiera. El
+ * problema no era ninguno de los tres por separado: era que había cosas
+ * que mandaban correo solas, y cuando algo sale solo, nadie sabe por qué
+ * salió ni cómo pararlo.
+ *
+ * Así que ahora hay un botón en Maestros → Stock, y nada más. Quien carga
+ * el archivo lo aprieta cuando quiere que la FFVV lo reciba.
+ *
+ * Se lee todo con el cliente admin: la pantalla corre con sesión, pero la
+ * lista de vendedores sale de `auth.users`, que sólo la service role ve.
  */
 
 export type DestinatarioFFVV = { email: string; nombre: string };
@@ -46,10 +54,10 @@ type FilaVendedor = { nombre_completo: string; user_id: string | null };
  * Un vendedor activo SIN cuenta en el sistema queda afuera y no es un
  * error: no tenemos su correo. Al 2026-11-30 son 3 de 23.
  */
-export async function destinatariosFFVV(cliente?: ClienteStock): Promise<DestinatarioFFVV[]> {
-  const supabase = cliente ?? createAdminClient();
+export async function destinatariosFFVV(): Promise<DestinatarioFFVV[]> {
+  const admin = createAdminClient();
 
-  const { data, error } = await supabase
+  const { data, error } = await admin
     .from("sellers")
     .select("nombre_completo, user_id")
     .eq("estado", "activo")
@@ -65,7 +73,6 @@ export async function destinatariosFFVV(cliente?: ClienteStock): Promise<Destina
   // por la API de admin de Supabase. Se trae de a 1.000, que hoy sobra —
   // son unas 40 cuentas— pero el bucle existe igual porque un tope
   // silencioso dejaría a alguien sin su correo sin que nadie lo note.
-  const admin = createAdminClient();
   const correos: DestinatarioFFVV[] = [];
   const vistos = new Set<string>();
   for (let pagina = 1; ; pagina++) {
@@ -96,85 +103,74 @@ export async function destinatariosFFVV(cliente?: ClienteStock): Promise<Destina
   return correos.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }
 
-export type ResultadoStockDiario =
-  | {
-      enviado: true;
-      destinatarios: number;
-      /** A quiénes se les mandó. Va en la respuesta del disparo a mano:
-       *  quien prueba tiene que poder ver que no le llegó a los veinte. */
-      correos: string[];
-      lotes: number;
-      productos: number;
-      aviso: string | null;
-    }
-  | { enviado: false; motivo: string; lotes: number; destinatarios: number };
+// ---------------------------------------------------------------------
+// El registro de envíos
+// ---------------------------------------------------------------------
 
-/** Los frenos que no son un error: ya salió, o salió recién. */
-function yaSalio(motivo: string): ResultadoStockDiario {
-  return { enviado: false, motivo, lotes: 0, destinatarios: 0 };
-}
-
-/**
- * Quién disparó el envío.
- *
- * `carga` es el camino normal desde el 2026-11-30: el correo sale cuando
- * Administración sube el archivo de stock, que es el único momento en que
- * el dato es el más fresco que existe. `cron` es el respaldo de las 10
- * para el día en que nadie carga nada. `prueba` es un disparo a mano, que
- * no se registra ni cuenta como "ya salió hoy".
- */
-export type OrigenEnvio = "carga" | "cron" | "prueba";
-
-/** Minutos que tienen que pasar para que una carga vuelva a mandar correo. */
-const MINUTOS_ENTRE_ENVIOS = 60;
-
-export type OpcionesStockDiario = {
-  /**
-   * Mandárselo SOLO a estas direcciones, en vez de a la FFVV entera.
-   *
-   * Es para la prueba: antes de que un correo nuevo salga a veinte
-   * personas, alguien tiene que poder verlo llegar a su bandeja, con los
-   * adjuntos de verdad y el stock de verdad. Sin esto, la única forma de
-   * probarlo es mandárselo a los veinte y pedir perdón.
-   */
-  soloA?: string[];
-  /** Quién lo disparó. Por defecto, una prueba: el caso que no registra nada. */
-  origen?: OrigenEnvio;
+export type UltimoEnvio = {
+  /** Día de Lima, en ISO. */
+  dia: string;
+  enviadoEn: string;
+  destinatarios: number;
+  /** Cuántas veces salió ese día. */
+  envios: number;
 };
 
-type EnvioDelDia = { dia: string; enviado_en: string; envios: number };
-
 /**
- * Si ya salió hoy, y cuándo.
+ * Cuándo salió por última vez, para mostrarlo al lado del botón.
  *
- * Se consulta por el DÍA DE LIMA y no por "las últimas 24 horas": el
- * correo es el stock de una jornada, y la jornada la define el calendario
- * de Lima, no un reloj corrido.
+ * No frena nada, y eso es a propósito: un botón que se bloquea solo deja
+ * a la persona sin saber por qué; uno que dice "ya salió hoy 10:38 a 20
+ * vendedores" la deja decidir, que es lo que corresponde cuando la acción
+ * es suya.
+ *
+ * Nunca lanza: si no se puede leer el registro, el botón tiene que seguir
+ * funcionando igual.
  */
-async function envioDeHoy(dia: string): Promise<EnvioDelDia | null> {
-  const { data, error } = await createAdminClient()
-    .from("stock_envios")
-    .select("dia, enviado_en, envios")
-    .eq("dia", dia)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return (data as EnvioDelDia | null) ?? null;
+export async function ultimoEnvioDeStock(): Promise<UltimoEnvio | null> {
+  try {
+    const { data, error } = await createAdminClient()
+      .from("stock_envios")
+      .select("dia, enviado_en, destinatarios, envios")
+      .order("dia", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return null;
+    const f = data as {
+      dia: string;
+      enviado_en: string;
+      destinatarios: number;
+      envios: number;
+    };
+    return {
+      dia: f.dia,
+      enviadoEn: f.enviado_en,
+      destinatarios: f.destinatarios,
+      envios: f.envios,
+    };
+  } catch (err) {
+    console.error(
+      `[stock-correo] No se pudo leer el último envío: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+    return null;
+  }
 }
 
 /**
- * Deja registrado que salió, o suma uno si ya había salido hoy.
+ * Deja registrado que salió, o suma uno si ya había salido ese día.
  *
  * Nunca lanza: el correo YA se mandó cuando esto corre, y hacer fallar la
- * carga del almacén porque no se pudo escribir una fila de registro sería
- * cambiar un problema chico por uno grande. Lo peor que pasa si falla es
- * que el cron de las 10 mande un segundo correo.
+ * acción porque no se pudo escribir una fila de registro sería cambiar un
+ * problema chico por uno grande.
  */
 async function registrarEnvio(
   dia: string,
-  origen: "carga" | "cron",
   destinatarios: number,
   lotes: number,
-  previo: EnvioDelDia | null,
+  enviosPrevios: number,
 ): Promise<void> {
   try {
     const { error } = await createAdminClient()
@@ -183,10 +179,10 @@ async function registrarEnvio(
         {
           dia,
           enviado_en: new Date().toISOString(),
-          origen,
+          origen: "manual",
           destinatarios,
           lotes,
-          envios: (previo?.envios ?? 0) + 1,
+          envios: enviosPrevios + 1,
         },
         { onConflict: "dia" },
       );
@@ -200,14 +196,56 @@ async function registrarEnvio(
   }
 }
 
+async function enviosDeHoy(dia: string): Promise<number> {
+  try {
+    const { data, error } = await createAdminClient()
+      .from("stock_envios")
+      .select("envios")
+      .eq("dia", dia)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as { envios: number } | null)?.envios ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+// ---------------------------------------------------------------------
+// El envío
+// ---------------------------------------------------------------------
+
+export type ResultadoStockDiario =
+  | {
+      enviado: true;
+      destinatarios: number;
+      /** A quiénes se les mandó, para mostrarlo y para el log. */
+      correos: string[];
+      lotes: number;
+      productos: number;
+      aviso: string | null;
+    }
+  | { enviado: false; motivo: string; lotes: number; destinatarios: number };
+
+export type OpcionesStockDiario = {
+  /**
+   * Mandárselo SOLO a estas direcciones, en vez de a la FFVV entera.
+   *
+   * Es el botón de prueba: antes de mandarle el stock a veinte personas,
+   * quien carga puede verlo llegar a su propia bandeja. Una prueba no se
+   * registra: no es el correo de la FFVV.
+   */
+  soloA?: string[];
+};
+
 /**
- * Arma los dos adjuntos y manda el correo.
+ * Arma los dos adjuntos y manda el correo. Lo llama el botón, siempre.
  *
  * Dos frenos, y los dos devuelven `enviado: false` en vez de lanzar: sin
- * stock que mandar y sin nadie a quien mandárselo. Un correo con la
- * planilla vacía todas las mañanas no es un aviso, es ruido —y además
- * suele querer decir que la carga del almacén falló, que es un problema
- * distinto y que se ve en el log del cron.
+ * stock que mandar y sin nadie a quien mandárselo. No hay ningún freno por
+ * tiempo ni por "ya salió hoy": si una persona aprieta el botón es porque
+ * quiere mandarlo, y discutirle a una acción explícita es tratarla como si
+ * se hubiera equivocado. Lo que sí hace la pantalla es DECIRLE que ya
+ * salió hoy, antes de que apriete.
  */
 export async function enviarStockDiario(
   ahora: Date = new Date(),
@@ -215,30 +253,8 @@ export async function enviarStockDiario(
 ): Promise<ResultadoStockDiario> {
   const admin = createAdminClient() as unknown as ClienteStock;
   const prueba = (opciones.soloA ?? []).map((c) => c.trim()).filter(Boolean);
-  const origen: OrigenEnvio = opciones.origen ?? "prueba";
+  const esPrueba = prueba.length > 0;
   const dia = diaLima(ahora);
-
-  // Los dos frenos, antes de armar nada: construir un PDF de doce páginas
-  // para después descubrir que no había que mandarlo es trabajo tirado en
-  // la carga del almacén, que es justo donde alguien está esperando.
-  const previo = origen === "prueba" || !dia ? null : await envioDeHoy(dia);
-  if (previo) {
-    if (origen === "cron") {
-      // El cron es el respaldo del día en que nadie carga. Si la carga ya
-      // mandó el correo, el de las 10 sería un duplicado con el MISMO
-      // stock: no agrega nada y entrena a no abrirlo.
-      return yaSalio("Ya salió hoy con la carga del almacén.");
-    }
-    const minutos = (ahora.getTime() - Date.parse(previo.enviado_en)) / 60_000;
-    if (minutos < MINUTOS_ENTRE_ENVIOS) {
-      // Dos cargas seguidas son alguien corrigiendo el archivo en el acto,
-      // no dos stocks distintos. Una corrección de verdad —horas después—
-      // sí vuelve a salir: la FFVV tiene que recibir el bueno.
-      return yaSalio(
-        `Ya salió hace ${Math.round(minutos)} minutos; se reenvía recién pasada una hora.`,
-      );
-    }
-  }
 
   // Con `soloA` ni se consulta quiénes son los vendedores: no hace falta,
   // y así no hay forma de que una prueba termine saliendo a la lista
@@ -246,13 +262,18 @@ export async function enviarStockDiario(
   const [filas, resumen, destinatarios] = await Promise.all([
     listStockLotesCompleto({ orden: "producto" }, admin),
     getStockResumen(admin),
-    prueba.length > 0
+    esPrueba
       ? Promise.resolve(prueba.map((email) => ({ email, nombre: email })))
-      : destinatariosFFVV(admin),
+      : destinatariosFFVV(),
   ]);
 
   if (filas.length === 0) {
-    return { enviado: false, motivo: "No hay stock cargado.", lotes: 0, destinatarios: destinatarios.length };
+    return {
+      enviado: false,
+      motivo: "No hay stock cargado.",
+      lotes: 0,
+      destinatarios: destinatarios.length,
+    };
   }
   if (destinatarios.length === 0) {
     return {
@@ -264,7 +285,6 @@ export async function enviarStockDiario(
   }
 
   const correos = destinatarios.map((d) => d.email);
-
   const aviso = avisoDeStockViejo(resumen.ultimaActualizacion, ahora);
   const resumenCorreo = {
     productos: resumen.productos,
@@ -272,6 +292,8 @@ export async function enviarStockDiario(
     unidades: resumen.unidades,
     ultimaCarga: resumen.ultimaActualizacion,
   };
+
+  const enviosPrevios = esPrueba || !dia ? 0 : await enviosDeHoy(dia);
 
   const [excel, pdf] = await Promise.all([
     buildStockExcel(filas, { orden: "producto", ultimaCarga: resumen.ultimaActualizacion }),
@@ -287,17 +309,16 @@ export async function enviarStockDiario(
       { filename: buildStockExcelFilename(ahora), content: excel },
       { filename: buildStockPdfFilename(ahora), content: pdf },
     ],
-    // Dos adjuntos en base64 son bastante más que el aviso de un pedido, y
-    // acá no hay nadie esperando en una pantalla: el cron puede aguantar.
+    // Dos adjuntos en base64 son bastante más que el aviso de un pedido.
     timeoutMs: 30_000,
   });
 
   if (!envio.ok) throw new Error(envio.error);
 
-  // Sólo lo que de verdad es el correo de la FFVV deja huella. Una prueba
-  // a mano no puede hacer que el envío real del día se saltee.
-  if (dia && (origen === "carga" || origen === "cron")) {
-    await registrarEnvio(dia, origen, correos.length, filas.length, previo);
+  // Sólo el correo de verdad deja huella. Una prueba a mano no es el
+  // envío del día y no tiene por qué figurar como tal.
+  if (dia && !esPrueba) {
+    await registrarEnvio(dia, correos.length, filas.length, enviosPrevios);
   }
 
   return {

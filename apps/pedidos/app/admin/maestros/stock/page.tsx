@@ -2,18 +2,24 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { listInventorySources } from "@/services/inventory";
 import { listStockLevels } from "@/services/stock-import";
 import { StockImporter } from "./stock-importer";
+import { EnviarStock } from "./enviar-stock";
+import { ultimoEnvioDeStock } from "@/services/stock-correo";
 
 /**
- * Más tiempo del que Vercel da por defecto: publicar la carga ahora manda
- * además el correo a la FFVV con el Excel y el PDF adjuntos, y armar un
- * PDF de doce páginas más el envío no entra en el límite normal. Sin
- * esto, la carga se cortaría a la mitad del correo.
+ * Más tiempo del que Vercel da por defecto: el botón que manda el stock a
+ * la FFVV arma un PDF de doce páginas y un Excel antes de enviar, y eso
+ * no entra en el límite normal. Sin esto, el envío se cortaría por la
+ * mitad y quien apretó vería un error sin saber si salió o no.
  */
 export const maxDuration = 60;
 
 
 export default async function CargarStockPage() {
-  const [fuentes, stock] = await Promise.all([listInventorySources(), listStockLevels()]);
+  const [fuentes, stock, ultimoEnvio] = await Promise.all([
+    listInventorySources(),
+    listStockLevels(),
+    ultimoEnvioDeStock(),
+  ]);
   const activas = fuentes.filter((f) => f.estado === "activo");
 
   return (
@@ -37,6 +43,11 @@ export default async function CargarStockPage() {
       ) : (
         <StockImporter fuentes={activas.map((f) => f.nombre)} />
       )}
+
+      {/* Va DESPUÉS del importador y no antes: el orden de la pantalla es
+          el orden del trabajo — primero se carga el archivo, después se
+          avisa a la fuerza de ventas. */}
+      <EnviarStock ultimoEnvio={ultimoEnvio} />
 
       <section>
         <h3 className="font-heading text-lg">Últimos movimientos cargados</h3>
