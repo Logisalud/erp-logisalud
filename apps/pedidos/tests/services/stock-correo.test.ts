@@ -18,7 +18,12 @@ const lotes = [
   },
 ];
 
-const espias = vi.hoisted(() => ({ vendedoresConsultados: 0, enviadoA: [] as string[][], registros: 0 }));
+const espias = vi.hoisted(() => ({
+  vendedoresConsultados: 0,
+  enviadoA: [] as string[][],
+  registros: 0,
+  extra: [] as Array<{ correo: string; nota: string | null; agregado_en: string }>,
+}));
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -31,6 +36,9 @@ vi.mock("@/lib/supabase/admin", () => ({
           }),
           upsert: async () => { espias.registros += 1; return { error: null }; },
         };
+      }
+      if (tabla === "stock_correo_extra") {
+        return { select: () => ({ order: async () => ({ data: espias.extra, error: null }) }) };
       }
       // `sellers`: si esto se toca en una prueba, la prueba podría salir
       // a toda la fuerza de ventas.
@@ -80,6 +88,7 @@ beforeEach(() => {
   espias.vendedoresConsultados = 0;
   espias.enviadoA = [];
   espias.registros = 0;
+  espias.extra = [];
 });
 
 describe("una prueba a uno mismo", () => {
@@ -106,5 +115,28 @@ describe("el envío a la fuerza de ventas", () => {
     expect(r.enviado).toBe(true);
     expect(espias.enviadoA).toEqual([["vendedor@logisaludventas.com"]]);
     expect(espias.registros).toBe(1);
+  });
+});
+
+describe("los correos de más", () => {
+  it("se suman a los vendedores", async () => {
+    espias.extra = [{ correo: "gerencia@logisalud.com", nota: null, agregado_en: "2026-11-30T20:00:00Z" }];
+    await enviarStockDiario(AHORA);
+    expect(espias.enviadoA[0]).toContain("gerencia@logisalud.com");
+    expect(espias.enviadoA[0]).toContain("vendedor@logisaludventas.com");
+  });
+
+  it("uno que YA es vendedor no recibe dos copias", async () => {
+    // Pasa de verdad: se agrega a alguien a mano sin saber que ya estaba
+    // en la lista por ser vendedor activo.
+    espias.extra = [{ correo: "vendedor@logisaludventas.com", nota: null, agregado_en: "2026-11-30T20:00:00Z" }];
+    await enviarStockDiario(AHORA);
+    expect(espias.enviadoA[0]).toEqual(["vendedor@logisaludventas.com"]);
+  });
+
+  it("una prueba a uno mismo no arrastra la lista de extras", async () => {
+    espias.extra = [{ correo: "gerencia@logisalud.com", nota: null, agregado_en: "2026-11-30T20:00:00Z" }];
+    await enviarStockDiario(AHORA, { soloA: ["yo@logisalud.com"] });
+    expect(espias.enviadoA).toEqual([["yo@logisalud.com"]]);
   });
 });

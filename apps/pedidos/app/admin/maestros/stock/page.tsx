@@ -3,7 +3,11 @@ import { listInventorySources } from "@/services/inventory";
 import { listStockLevels } from "@/services/stock-import";
 import { StockImporter } from "./stock-importer";
 import { EnviarStock } from "./enviar-stock";
-import { ultimoEnvioDeStock } from "@/services/stock-correo";
+import {
+  destinatariosFFVV,
+  listarCorreosExtra,
+  ultimoEnvioDeStock,
+} from "@/services/stock-correo";
 
 /**
  * Más tiempo del que Vercel da por defecto: el botón que manda el stock a
@@ -15,10 +19,12 @@ export const maxDuration = 60;
 
 
 export default async function CargarStockPage() {
-  const [fuentes, stock, ultimoEnvio] = await Promise.all([
+  const [fuentes, stock, ultimoEnvio, correosExtra, destinatarios] = await Promise.all([
     listInventorySources(),
     listStockLevels(),
     ultimoEnvioDeStock(),
+    listarCorreosExtra(),
+    destinatariosFFVV(),
   ]);
   const activas = fuentes.filter((f) => f.estado === "activo");
 
@@ -47,7 +53,11 @@ export default async function CargarStockPage() {
       {/* Va DESPUÉS del importador y no antes: el orden de la pantalla es
           el orden del trabajo — primero se carga el archivo, después se
           avisa a la fuerza de ventas. */}
-      <EnviarStock ultimoEnvio={ultimoEnvio} />
+      <EnviarStock
+        ultimoEnvio={ultimoEnvio}
+        vendedores={destinatarios.length - correosExtra.length}
+        correosExtra={correosExtra}
+      />
 
       <section>
         <h3 className="font-heading text-lg">Últimos movimientos cargados</h3>
