@@ -3,6 +3,15 @@ import { listInventorySources } from "@/services/inventory";
 import { listStockLevels } from "@/services/stock-import";
 import { StockImporter } from "./stock-importer";
 
+/**
+ * Más tiempo del que Vercel da por defecto: publicar la carga ahora manda
+ * además el correo a la FFVV con el Excel y el PDF adjuntos, y armar un
+ * PDF de doce páginas más el envío no entra en el límite normal. Sin
+ * esto, la carga se cortaría a la mitad del correo.
+ */
+export const maxDuration = 60;
+
+
 export default async function CargarStockPage() {
   const [fuentes, stock] = await Promise.all([listInventorySources(), listStockLevels()]);
   const activas = fuentes.filter((f) => f.estado === "activo");

@@ -59,11 +59,12 @@ export function diasDesdeLaCarga(ultimaCarga: string | null, ahora: Date): numbe
  * el stock de anteayer vende mejor que uno sin ningún stock. Pero tiene
  * que saber de cuándo es, porque si no ofrece mercadería que ya salió.
  *
- * El umbral es de dos días y no de uno a propósito: el correo sale a las
- * 10 y la carga del almacén casi nunca ocurrió todavía (de 43 días con
- * carga, sólo 5 veces antes de las 10; la hora va de 09:30 a 18:20), así
- * que lo normal —lo correcto— es que el stock sea de ayer. Avisar todos
- * los días de algo normal entrena a no leer el aviso.
+ * El umbral es de dos días y no de uno a propósito. Cuando el correo sale
+ * con la carga, el stock es de hoy y el aviso no aparece nunca — que es lo
+ * que corresponde. Cuando sale el respaldo de las 10, es porque nadie
+ * cargó todavía, así que el stock es de ayer: eso es lo NORMAL, no una
+ * anomalía, y avisar todos los días de algo normal entrena a no leer el
+ * aviso. Recién a los dos días hay algo que mirar.
  */
 export function avisoDeStockViejo(ultimaCarga: string | null, ahora: Date): string | null {
   if (!ultimaCarga) {

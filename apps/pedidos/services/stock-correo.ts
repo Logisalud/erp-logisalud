@@ -5,6 +5,7 @@ import {
   avisoDeStockViejo,
   cuerpoStockHtml,
   cuerpoStockTexto,
+  diaLima,
 } from "@/domain/stock-email";
 import { sendEmail } from "./email";
 import { buildStockExcel, buildStockExcelFilename } from "./stock-excel";
@@ -108,6 +109,25 @@ export type ResultadoStockDiario =
     }
   | { enviado: false; motivo: string; lotes: number; destinatarios: number };
 
+/** Los frenos que no son un error: ya salió, o salió recién. */
+function yaSalio(motivo: string): ResultadoStockDiario {
+  return { enviado: false, motivo, lotes: 0, destinatarios: 0 };
+}
+
+/**
+ * Quién disparó el envío.
+ *
+ * `carga` es el camino normal desde el 2026-11-30: el correo sale cuando
+ * Administración sube el archivo de stock, que es el único momento en que
+ * el dato es el más fresco que existe. `cron` es el respaldo de las 10
+ * para el día en que nadie carga nada. `prueba` es un disparo a mano, que
+ * no se registra ni cuenta como "ya salió hoy".
+ */
+export type OrigenEnvio = "carga" | "cron" | "prueba";
+
+/** Minutos que tienen que pasar para que una carga vuelva a mandar correo. */
+const MINUTOS_ENTRE_ENVIOS = 60;
+
 export type OpcionesStockDiario = {
   /**
    * Mandárselo SOLO a estas direcciones, en vez de a la FFVV entera.
@@ -118,7 +138,67 @@ export type OpcionesStockDiario = {
    * probarlo es mandárselo a los veinte y pedir perdón.
    */
   soloA?: string[];
+  /** Quién lo disparó. Por defecto, una prueba: el caso que no registra nada. */
+  origen?: OrigenEnvio;
 };
+
+type EnvioDelDia = { dia: string; enviado_en: string; envios: number };
+
+/**
+ * Si ya salió hoy, y cuándo.
+ *
+ * Se consulta por el DÍA DE LIMA y no por "las últimas 24 horas": el
+ * correo es el stock de una jornada, y la jornada la define el calendario
+ * de Lima, no un reloj corrido.
+ */
+async function envioDeHoy(dia: string): Promise<EnvioDelDia | null> {
+  const { data, error } = await createAdminClient()
+    .from("stock_envios")
+    .select("dia, enviado_en, envios")
+    .eq("dia", dia)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as EnvioDelDia | null) ?? null;
+}
+
+/**
+ * Deja registrado que salió, o suma uno si ya había salido hoy.
+ *
+ * Nunca lanza: el correo YA se mandó cuando esto corre, y hacer fallar la
+ * carga del almacén porque no se pudo escribir una fila de registro sería
+ * cambiar un problema chico por uno grande. Lo peor que pasa si falla es
+ * que el cron de las 10 mande un segundo correo.
+ */
+async function registrarEnvio(
+  dia: string,
+  origen: "carga" | "cron",
+  destinatarios: number,
+  lotes: number,
+  previo: EnvioDelDia | null,
+): Promise<void> {
+  try {
+    const { error } = await createAdminClient()
+      .from("stock_envios")
+      .upsert(
+        {
+          dia,
+          enviado_en: new Date().toISOString(),
+          origen,
+          destinatarios,
+          lotes,
+          envios: (previo?.envios ?? 0) + 1,
+        },
+        { onConflict: "dia" },
+      );
+    if (error) throw new Error(error.message);
+  } catch (err) {
+    console.error(
+      `[stock-correo] El correo salió pero no se pudo registrar: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+  }
+}
 
 /**
  * Arma los dos adjuntos y manda el correo.
@@ -135,6 +215,30 @@ export async function enviarStockDiario(
 ): Promise<ResultadoStockDiario> {
   const admin = createAdminClient() as unknown as ClienteStock;
   const prueba = (opciones.soloA ?? []).map((c) => c.trim()).filter(Boolean);
+  const origen: OrigenEnvio = opciones.origen ?? "prueba";
+  const dia = diaLima(ahora);
+
+  // Los dos frenos, antes de armar nada: construir un PDF de doce páginas
+  // para después descubrir que no había que mandarlo es trabajo tirado en
+  // la carga del almacén, que es justo donde alguien está esperando.
+  const previo = origen === "prueba" || !dia ? null : await envioDeHoy(dia);
+  if (previo) {
+    if (origen === "cron") {
+      // El cron es el respaldo del día en que nadie carga. Si la carga ya
+      // mandó el correo, el de las 10 sería un duplicado con el MISMO
+      // stock: no agrega nada y entrena a no abrirlo.
+      return yaSalio("Ya salió hoy con la carga del almacén.");
+    }
+    const minutos = (ahora.getTime() - Date.parse(previo.enviado_en)) / 60_000;
+    if (minutos < MINUTOS_ENTRE_ENVIOS) {
+      // Dos cargas seguidas son alguien corrigiendo el archivo en el acto,
+      // no dos stocks distintos. Una corrección de verdad —horas después—
+      // sí vuelve a salir: la FFVV tiene que recibir el bueno.
+      return yaSalio(
+        `Ya salió hace ${Math.round(minutos)} minutos; se reenvía recién pasada una hora.`,
+      );
+    }
+  }
 
   // Con `soloA` ni se consulta quiénes son los vendedores: no hace falta,
   // y así no hay forma de que una prueba termine saliendo a la lista
@@ -189,6 +293,12 @@ export async function enviarStockDiario(
   });
 
   if (!envio.ok) throw new Error(envio.error);
+
+  // Sólo lo que de verdad es el correo de la FFVV deja huella. Una prueba
+  // a mano no puede hacer que el envío real del día se saltee.
+  if (dia && (origen === "carga" || origen === "cron")) {
+    await registrarEnvio(dia, origen, correos.length, filas.length, previo);
+  }
 
   return {
     enviado: true,
