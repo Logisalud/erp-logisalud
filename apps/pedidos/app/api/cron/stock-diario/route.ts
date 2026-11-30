@@ -8,19 +8,28 @@ export const dynamic = "force-dynamic";
 /**
  * El stock del almacén a la FFVV, todas las mañanas.
  *
- * Ruta aparte de `/api/cron/diario` y no una cuarta tarea adentro, aunque
- * aquella junte tres: las tres de allá son el puente con cobranzas y
- * tienen que correr antes de que el vendedor abra el primer pedido (4 de
- * la mañana en Lima). Este correo es para que una persona lo LEA, y a esa
- * hora nadie lo lee: sale a las 10 (15:00 UTC), pedido del usuario el
- * 2026-11-30.
+ * Esta ruta es el RESPALDO, no el camino normal.
  *
- * A las 10 el correo lleva, casi siempre, el stock del día ANTERIOR: de 43
- * días con carga, el almacén subió el archivo antes de las 10 sólo 5
- * veces, y la hora va de 09:30 a 18:20. Mover el horario no arregla eso
- * —no hay hora fija que gane a una carga que varía nueve horas—; lo que lo
- * arreglaría es disparar el correo CUANDO entra la carga, no a una hora
- * fija. Queda anotado, no implementado.
+ * Desde el 2026-11-30 el correo sale cuando Administración sube el archivo
+ * de stock (ver `app/admin/maestros/stock/actions.ts`), que es el único
+ * momento en que el dato es el más fresco que existe. El motivo está en
+ * los números: de 43 días con carga, el almacén subió el archivo antes de
+ * las 10 sólo 5 veces, y la hora va de 09:30 a 18:20. Ninguna hora fija le
+ * gana a eso.
+ *
+ * Entonces, ¿para qué sigue existiendo el cron? Para el día en que nadie
+ * carga nada. Ahí no hay carga que dispare el correo, y el vendedor se
+ * quedaría sin saber con qué cuenta. A las 10 sale igual, con el stock de
+ * la última carga y diciendo de cuándo es.
+ *
+ * Si la carga YA mandó el correo ese día, esta ruta no manda nada: lo
+ * comprueba contra `pedidos.stock_envios`. Un segundo correo con el mismo
+ * stock no agrega nada y entrena a no abrirlo.
+ *
+ * Ruta aparte de `/api/cron/diario` y no una cuarta tarea adentro: las
+ * tres de allá son el puente con cobranzas y corren a las 4 de la mañana,
+ * antes de que el vendedor abra el primer pedido. Este correo es para que
+ * una persona lo LEA, y a esa hora nadie lo lee.
  *
  * Armar los adjuntos lleva más que una request normal —el PDF se renderiza
  * entero— así que la función pide más tiempo del que Vercel da por defecto.
@@ -66,7 +75,12 @@ async function ejecutar(req: NextRequest) {
   }
 
   try {
-    const resultado = await enviarStockDiario(new Date(), { soloA });
+    // A mano es una prueba —sale sólo a quien la dispara y no cuenta como
+    // el envío del día—; el cron de verdad es el respaldo.
+    const resultado = await enviarStockDiario(new Date(), {
+      soloA,
+      origen: soloA ? "prueba" : "cron",
+    });
     if (!resultado.enviado) console.warn(`[stock-diario] No se envió: ${resultado.motivo}`);
     return NextResponse.json(resultado, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
