@@ -12,7 +12,15 @@ export const dynamic = "force-dynamic";
  * aquella junte tres: las tres de allá son el puente con cobranzas y
  * tienen que correr antes de que el vendedor abra el primer pedido (4 de
  * la mañana en Lima). Este correo es para que una persona lo LEA, y a esa
- * hora nadie lo lee: sale a las 7, cuando la FFVV arranca el día.
+ * hora nadie lo lee: sale a las 10 (15:00 UTC), pedido del usuario el
+ * 2026-11-30.
+ *
+ * A las 10 el correo lleva, casi siempre, el stock del día ANTERIOR: de 43
+ * días con carga, el almacén subió el archivo antes de las 10 sólo 5
+ * veces, y la hora va de 09:30 a 18:20. Mover el horario no arregla eso
+ * —no hay hora fija que gane a una carga que varía nueve horas—; lo que lo
+ * arreglaría es disparar el correo CUANDO entra la carga, no a una hora
+ * fija. Queda anotado, no implementado.
  *
  * Armar los adjuntos lleva más que una request normal —el PDF se renderiza
  * entero— así que la función pide más tiempo del que Vercel da por defecto.
