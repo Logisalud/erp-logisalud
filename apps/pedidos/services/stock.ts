@@ -50,9 +50,9 @@ export type StockLoteRow = {
   codigo: string;
   descripcion: string;
   /**
-   * Sale del maestro de productos. Puede venir vacío: al 2026-11-30 son 17
-   * de 221 productos con stock los que no lo tienen —Generion entero son 11
-   * de esos— y hay que pedírselos al proveedor.
+   * Sale del maestro de productos. Puede venir vacío: al 2026-11-30 son 6
+   * de 221 productos con stock los que no lo tienen, y hay que pedírselos
+   * al proveedor.
    * Se muestra un guion antes que una celda en blanco, para que se note que
    * falta el dato y no que el producto no tiene principio activo.
    */
