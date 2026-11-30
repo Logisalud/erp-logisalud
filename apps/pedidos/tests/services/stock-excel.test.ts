@@ -8,6 +8,7 @@ function lote(overrides: Partial<StockLoteRow> = {}): StockLoteRow {
     id: "l-1",
     codigo: "DHP216",
     descripcion: "Dapha 10 mg x 30 tabletas",
+    principioActivo: "Dapagliflozina 10 mg",
     lote: "L-2026-04",
     fechaVencimiento: "2027-03-31",
     cantidad: 1240,
@@ -39,14 +40,24 @@ describe("buildStockExcel", () => {
     const { filas } = await abrir(buffer);
 
     const encabezado = filas.find((f) => f[0] === "Código");
-    expect(encabezado).toEqual(["Código", "Producto", "Lote", "Vence", "Cantidad", "Fuente", "Proveedor"]);
+    expect(encabezado).toEqual([
+      "Código",
+      "Producto",
+      "Principio activo",
+      "Lote",
+      "Vence",
+      "Cantidad",
+      "Fuente",
+      "Proveedor",
+    ]);
 
     const datos = filas.filter((f) => f[0] === "DHP216");
     expect(datos).toHaveLength(2);
-    expect(datos[0][2]).toBe("L-2026-04");
-    expect(datos[0][3]).toBe("2027-03-31");
-    expect(datos[0][4]).toBe("1240");
-    expect(datos[1][2]).toBe("L-2026-05");
+    expect(datos[0][2]).toBe("Dapagliflozina 10 mg");
+    expect(datos[0][3]).toBe("L-2026-04");
+    expect(datos[0][4]).toBe("2027-03-31");
+    expect(datos[0][5]).toBe("1240");
+    expect(datos[1][3]).toBe("L-2026-05");
   });
 
   it("dice de cuándo es el stock: un archivo reenviado sin fecha no sirve", async () => {
@@ -75,8 +86,18 @@ describe("buildStockExcel", () => {
     });
     const { filas } = await abrir(buffer);
     const fila = filas.find((f) => f[0] === "DHP216")!;
-    expect(fila[3]).toBe("");
-    expect(fila[6]).toBe("");
+    expect(fila[4]).toBe("");
+    expect(fila[7]).toBe("");
+  });
+
+  it("un producto sin principio activo deja la celda vacía, no un guion", async () => {
+    // Al 2026-11-30 son 37 de 221 los que no lo tienen. Un guion se
+    // filtraría y se ordenaría en Excel como si fuera un valor; vacía se
+    // encuentra con el filtro de celdas en blanco.
+    const buffer = await buildStockExcel([lote({ principioActivo: null })], { ultimaCarga: null });
+    const { filas } = await abrir(buffer);
+    const fila = filas.find((f) => f[0] === "DHP216")!;
+    expect(fila[2]).toBe("");
   });
 
   it("el almacén vacío no rompe el archivo", async () => {
