@@ -6,7 +6,7 @@
     },
     {
       "path": "/api/cron/stock-diario",
-      "schedule": "0 12 * * *"
+      "schedule": "0 15 * * *"
     }
   ]
 }
