@@ -196,6 +196,41 @@ export async function POST(req: NextRequest) {
   // El pago real + (opcional) la retención de IGV se insertan juntos: ambos
   // suman en pagos y llevan la factura a saldo 0. La retención se distingue
   // por tipo='retencion' para el desglose y la trazabilidad.
+  /*
+    Las DOS filas tienen que llevar exactamente las mismas claves.
+
+    PostgREST arma un solo INSERT con la UNIÓN de las claves de todas las
+    filas, y la fila que no trae una clave recibe NULL EXPLÍCITO, no el
+    DEFAULT de la columna. Por eso un pago en efectivo o en compensación
+    con retención reventaba: el pago traía `medio_cobro` y la retención no,
+    así que la retención entraba con `medio_cobro` y `estado_verificacion`
+    en NULL y Postgres rechazaba el insert entero con «null value in column
+    "estado_verificacion" of relation "pagos" violates not-null
+    constraint». Con transferencia nunca se vio porque ninguna de las dos
+    filas traía la clave y el DEFAULT hacía su trabajo: 30 pagos con
+    retención entraron bien, y ni uno solo en efectivo (0 de 153).
+
+    Así que no alcanza con confiar en el DEFAULT: hay que escribir el valor
+    en las dos. Y la retención hereda el medio del pago porque es el MISMO
+    cobro partido en dos filas — si quedaran con medios distintos, el
+    export a Nubecont (que filtra por `medio_cobro`) dejaría una mitad
+    afuera y la otra adentro.
+  */
+  const medioYEstado: Record<string, unknown> = {
+    medio_cobro: esEfectivo ? 'efectivo' : esCompensacion ? 'compensacion' : 'transferencia',
+    // Una compensación nace confirmada: no pasó por el banco, así que no hay
+    // extracto contra el cual conciliarla. Dejarla pendiente la mandaría para
+    // siempre a /pagos-sin-confirmar, donde nadie podría sacarla nunca y
+    // terminaría tapando los pagos que sí hay que revisar.
+    estado_verificacion: esCompensacion ? 'confirmado' : 'pendiente_confirmar',
+    ...(esCompensacion ? { confirmado_en: new Date().toISOString() } : {}),
+    ...(esEfectivo ? { estado_efectivo: 'cobrado_por_depositar' } : {}),
+    // La retención sigue al abono: si el pago bajó una letra, su retención
+    // tiene que bajar la misma letra y no la factura entera.
+    ...(letra_id ? { letra_id } : {}),
+    ...(cuenta_bancaria_codigo ? { cuenta_bancaria_codigo } : {}),
+  };
+
   const rows: Record<string, unknown>[] = [{
     documento_id,
     monto: Number(monto),
@@ -204,16 +239,7 @@ export async function POST(req: NextRequest) {
     voucher_path: voucher_path ?? null,
     tipo: 'pago',
     registrado_por: registrado_por?.trim() || null,
-    ...(letra_id ? { letra_id } : {}),
-    ...(esEfectivo ? { medio_cobro: 'efectivo', estado_efectivo: 'cobrado_por_depositar' } : {}),
-    // Una compensación nace confirmada: no pasó por el banco, así que no hay
-    // extracto contra el cual conciliarla. Dejarla pendiente la mandaría para
-    // siempre a /pagos-sin-confirmar, donde nadie podría sacarla nunca y
-    // terminaría tapando los pagos que sí hay que revisar.
-    ...(esCompensacion
-      ? { medio_cobro: 'compensacion', estado_verificacion: 'confirmado', confirmado_en: new Date().toISOString() }
-      : {}),
-    ...(cuenta_bancaria_codigo ? { cuenta_bancaria_codigo } : {}),
+    ...medioYEstado,
   }];
   if (retencion !== undefined && Number(retencion) > 0) {
     rows.push({
@@ -224,9 +250,7 @@ export async function POST(req: NextRequest) {
       voucher_path: null,
       tipo: 'retencion',
       registrado_por: registrado_por?.trim() || null,
-      // La retención sigue al abono: si el pago bajó una letra, su retención
-      // tiene que bajar la misma letra y no la factura entera.
-      ...(letra_id ? { letra_id } : {}),
+      ...medioYEstado,
     });
   }
 
