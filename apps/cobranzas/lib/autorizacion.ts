@@ -26,6 +26,30 @@ export const AREAS_ESCRITURA = ['contabilidad', 'tesoreria'] as const
 export const AREAS_IMPORTACION = ['contabilidad'] as const
 
 /**
+ * Subir el extracto del banco (.xlsx del BCP) para conciliar.
+ *
+ * Estaba en `AREAS_IMPORTACION`, y ahí el criterio no le calzaba. Ese
+ * criterio dice: «un importador reescribe cientos de filas de documentos o
+ * de cartera de una sola vez». El extracto NO hace eso — solo escribe
+ * `movimientos_banco_import`, que son las filas del banco tal como
+ * vinieron. No toca `documentos`, ni `clientes`, ni `pagos`, ni ningún
+ * saldo. Si el archivo viene mal, lo que queda mal son los movimientos a
+ * conciliar, no la cartera.
+ *
+ * Y es la materia prima del trabajo diario de tesorería: conciliar sin
+ * poder subir el extracto es la mitad de la tarea. Tenerlo que pedir todos
+ * los días convierte el trabajo propio en un trámite — el mismo argumento
+ * que amplió `AREAS_BORRADO` en nov-2026.
+ *
+ * Los importadores pesados (documentos de Nubefact y cartera) siguen en
+ * `AREAS_IMPORTACION`, solo contabilidad: esos sí reescriben la cartera.
+ *
+ * Pedido del usuario (2026-12-02): Milagritos Minaya, hoy la única persona
+ * de tesorería, no podía subir el extracto.
+ */
+export const AREAS_EXTRACTO_BANCARIO = ['contabilidad', 'tesoreria'] as const
+
+/**
  * Borrar: admin y tesorería (nov-2026).
  *
  * Cubre borrar un PAGO o una LETRA y anular un canje o un ingreso de
