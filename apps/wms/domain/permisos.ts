@@ -81,7 +81,17 @@ export const ACCIONES_SANITARIAS: readonly Accion[] = ['aprobar', 'ajustar', 'au
  * D-194: espejo de `wms.tiene_rol` (0034). Para las funciones que preguntan por rol, el Administrador cuenta como Jefe de Almacén, Jefe de Transporte y auxiliar
  * (lo operativo); nunca como Dirección Técnica ni como su asistente. Se aplica una sola vez, al armar la sesión; `rolesAsignados` conserva los reales para mostrarlos.
  */
-export function rolesEfectivos(roles: readonly Rol[]): Rol[] {
+export function rolesEfectivos(roles: readonly Rol[], opciones: { piloto?: boolean } = {}): Rol[] {
   if (!roles.includes('admin_wms')) return [...roles]
-  return [...new Set<Rol>([...roles, 'jefe_almacen', 'jefe_transporte', 'auxiliar'])]
+  // 0074 (Sebas, 2-dic-2026): solo en el piloto, el Administrador también cuenta como Dirección Técnica y su asistente. Sus firmas de DT quedan marcadas.
+  const extra: Rol[] = opciones.piloto ? ['direccion_tecnica', 'asistente_dt'] : []
+  return [...new Set<Rol>([...roles, 'jefe_almacen', 'jefe_transporte', 'auxiliar', ...extra])]
+}
+
+/** La marca de una firma de Dirección Técnica que pone el Administrador en el piloto (espejo de `wms.trg_firma_dt_en_lugar`, 0074). */
+export const MARCA_EN_LUGAR_DE_DT = '(Administrador, en lugar de Dirección Técnica · piloto)'
+export function nombreFirmaDt(nombre: string, roles: readonly Rol[]): string {
+  if (!roles.includes('admin_wms') || nombre.includes('en lugar de Dirección Técnica')) return nombre
+  const base = nombre.trim() === '' || nombre.trim() === 'Dirección Técnica' ? 'Administrador' : nombre.trim()
+  return `${base} ${MARCA_EN_LUGAR_DE_DT}`
 }
