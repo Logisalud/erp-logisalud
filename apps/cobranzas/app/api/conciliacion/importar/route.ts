@@ -5,13 +5,13 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { fetchAll } from '@/lib/fetchAll';
 import { sugerirParaMovimiento, type Categoria } from '@/lib/conciliacion';
 import { exigirArea } from '@logisalud/auth/api';
-import { AREAS_IMPORTACION } from '@/lib/autorizacion';
+import { AREAS_EXTRACTO_BANCARIO } from '@/lib/autorizacion';
 
 // Fase 1: importa y clasifica el extracto bancario en movimientos_banco_import.
 // NO toca facturas ni pagos. Anti-duplicado por (operacion_numero, fecha, monto)
 // y, para filas sin nº de operación, por (fecha, monto, descripcion).
 export async function POST(req: NextRequest) {
-  const auth = await exigirArea(AREAS_IMPORTACION);
+  const auth = await exigirArea(AREAS_EXTRACTO_BANCARIO);
   if (!auth.ok) return auth.respuesta;
 
   try {
