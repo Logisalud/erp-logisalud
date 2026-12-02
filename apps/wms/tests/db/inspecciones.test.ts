@@ -13,7 +13,7 @@ const como = <T>(id: string, fn: (c: import('pg').Client) => Promise<T>) => base
 const registrar = (quien: string, tipo: string, items: unknown, fecha = hoy, obs: string | null = null, vehiculo = veh) =>
   como(quien, async (c) => (await c.query('select wms.registrar_inspeccion_unidad($1, $2, $3, $4::jsonb, $5) id', [tipo, vehiculo, fecha, JSON.stringify(items), obs])).rows[0].id as string)
 const supervisar = (quien: string, id: string) => como(quien, (c) => c.query('select wms.supervisar_inspeccion_unidad($1)', [id]))
-const mes = (quien: string, tipo = 'VEHICULO') => como(quien, async (c) => (await c.query('select wms.inspecciones_del_mes($1, $2, $3) r', [tipo, veh, `${hoy.slice(0, 7)}-01`])).rows[0].r as { id: string; conforme: boolean; items: Record<string, string>; realizada_nombre: string | null; supervisada_nombre: string | null }[])
+const mes = (quien: string, tipo = 'VEHICULO', dia = hoy) => como(quien, async (c) => (await c.query('select wms.inspecciones_del_mes($1, $2, $3) r', [tipo, veh, `${dia.slice(0, 7)}-01`])).rows[0].r as { id: string; conforme: boolean; items: Record<string, string>; realizada_nombre: string | null; supervisada_nombre: string | null }[])
 
 async function persona(rol: string, nombre?: string): Promise<string> {
   const id = randomUUID()
@@ -61,7 +61,7 @@ describe('inspecciones de la unidad (0058)', () => {
   })
 
   it('la supervisa OTRA persona (no quien la hizo) y una sola vez; después ya no cambia', async () => {
-    const id = await registrar(michele, 'VEHICULO', itemsTodoSi('VEHICULO'), hoy)   // hoy: la lectura del mes (más abajo) es la del mes en curso; con «hace 2 días» fallaba los días 1 y 2 de cada mes
+    const id = await registrar(michele, 'VEHICULO', itemsTodoSi('VEHICULO'), sumarDias(-2))
     expect((await falla(supervisar(michele, id))).message).toMatch(/otra persona/)
     expect((await falla(supervisar(sinPermiso, id))).code).toBe('42501')
     await supervisar(hans, id)
@@ -74,7 +74,7 @@ describe('inspecciones de la unidad (0058)', () => {
     expect((await falla(base.admin.query('delete from wms.inspecciones_unidad where id = $1', [libre]))).message).toMatch(/no se borran/)
     expect((await falla(base.admin.query(`update wms.inspecciones_unidad set items = '{}'::jsonb where id = $1`, [libre]))).message).toMatch(/no se edita/)
     expect(Number((await como(hans, (c) => c.query('select count(*)::int n from wms.inspecciones_unidad'))).rows[0].n)).toBe(0)   // quien conduce no lee la tabla (RLS): solo las funciones
-    const r = await mes(hans)
+    const r = await mes(hans, 'VEHICULO', sumarDias(-2))   // el mes de la supervisada (hace 2 días): los días 1 y 2 es el mes anterior
     const supervisada = r.find((x) => x.supervisada_nombre)
     expect(supervisada).toMatchObject({ realizada_nombre: 'Michele Mauriello', supervisada_nombre: 'Hans Astoyauri', conforme: true })
     expect(Object.keys(supervisada!.items).sort()).toEqual(FORMATOS.VEHICULO.puntos.map((p) => p.clave).sort())
