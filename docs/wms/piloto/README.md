@@ -32,6 +32,8 @@
 
 **Ficha del producto.** Katia y Sandra la editan sin validación adicional: completar un dato vacío no pide motivo; corregir uno que ya tenía valor pide un motivo corto. Para **aprobar un lote** solo se exigen el **registro sanitario y su vencimiento** (parámetro `ficha_campos_obligatorios`, que cambian Dirección Técnica o el Administrador). Katia y Sandra también pueden **cambiar el nombre del producto** (con motivo e historial); es la única escritura del WMS en el catálogo de Compras (excepción PIL-8 aprobada por Sebas).
 
+**Administrador en el piloto (0074, Sebas 2-dic).** Mientras dure el piloto, el Administrador también puede hacer lo de Dirección Técnica (firmar como DT, aprobar, autorizar bajas, validar productos). Su firma queda marcada «(Administrador, en lugar de Dirección Técnica · piloto)». En producción (`modo_piloto = no`) se apaga solo y vuelve a ser solo de Katia.
+
 **Avisos del Jefe de Almacén.** Les llegan a Charlie (Jefe de Almacén) y a Jasury (Asistente de Almacén, con el rol de Jefe de Almacén desde el 29-nov; también puede firmar como Jefe).
 
 ## Estados de la Orden de Salida (nov-2026, confirmado con Dirección Técnica)

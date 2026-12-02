@@ -33,7 +33,7 @@ import { antecedenteVigente, planDeMuestreo, tablaVigente, TABLA_LS_TB_02_02 } f
 import { observacionVigente } from '@/domain/liberacion'
 import { buscarEnTexto } from '@/domain/busqueda'
 import type { ResultadoBusqueda } from '@/domain/panorama'
-import { puede } from '@/domain/permisos'
+import { nombreFirmaDt, puede } from '@/domain/permisos'
 import type { Lote, Saldo, TipoArea } from '@/domain/tipos'
 import { cuarentenaPorDefecto, enRecepcionVencido, PLAZO_EN_RECEPCION_HORAS_DEFECTO, saldoPendienteOc, textoQuitar, validarQuitar } from '@/domain/recepcion'
 import { estado, registrar, type ActaDemo, type EstadoDemo, type LineaSolicitudDemo, type LoteRecepcionDemo, type SolicitudDemo } from './estado'
@@ -1016,7 +1016,7 @@ export class MotorEntradas {
       a.firmas.push({ rol: 'TRANSPORTISTA', nombre: firma.nombre!.trim(), dni: firma.dni!.trim(), placa: firma.placa!.trim(), imagenRef: png.ref, imagenHash: png.hash, capturadoPor: actor.nombre, firmadoEn: ahora(), hash: a.hash })
     } else {
       // 0073: queda la firma guardada de QUIEN TIENE LA SESIÓN (su referencia y su huella), con su usuario, la hora y la huella del acta
-      a.firmas.push({ rol: firma.rol, nombre: actor.nombre, capturadoPor: actor.nombre, firmadoEn: ahora(), hash: a.hash, ...firmaParaActa(e, actor) })
+      a.firmas.push({ rol: firma.rol, nombre: firma.rol === 'DIRECCION_TECNICA' ? nombreFirmaDt(actor.nombre, actor.roles) : actor.nombre, capturadoPor: actor.nombre, firmadoEn: ahora(), hash: a.hash, ...firmaParaActa(e, actor) })
     }
     const completa = ROLES_FIRMA.every((r) => a.firmas.some((f) => f.rol === r))
     registrar(e, actor, 'acta_recepcion_firmada', 'actas_recepcion', a.numero, `Firma: ${ETIQUETA_ROL_FIRMA[firma.rol]}${completa ? ' (acta completa)' : ''}`)
@@ -1198,7 +1198,7 @@ export class MotorEntradas {
     if (p) Object.assign(o, { producto: p.descripcion, registroSanitario: p.reg?.registroSanitario, rsVence: p.reg?.rsVence, fabricante: p.reg?.fabricante, formaPresentacion: p.reg?.formaPresentacion ?? p.presentacion })
     o.estado = 'FIRMADA'
     o.decision = decision
-    o.decididoPor = actor.nombre
+    o.decididoPor = nombreFirmaDt(actor.nombre, actor.roles)
     o.decididoEn = ahora()
     o.observacionDt = observacion?.trim() || undefined
     o.hash = hashDe({ ...o, hash: undefined })
