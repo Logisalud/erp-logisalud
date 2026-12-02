@@ -61,7 +61,7 @@ describe('inspecciones de la unidad (0058)', () => {
   })
 
   it('la supervisa OTRA persona (no quien la hizo) y una sola vez; después ya no cambia', async () => {
-    const id = await registrar(michele, 'VEHICULO', itemsTodoSi('VEHICULO'), sumarDias(-2))
+    const id = await registrar(michele, 'VEHICULO', itemsTodoSi('VEHICULO'), hoy)   // hoy: la lectura del mes (más abajo) es la del mes en curso; con «hace 2 días» fallaba los días 1 y 2 de cada mes
     expect((await falla(supervisar(michele, id))).message).toMatch(/otra persona/)
     expect((await falla(supervisar(sinPermiso, id))).code).toBe('42501')
     await supervisar(hans, id)
