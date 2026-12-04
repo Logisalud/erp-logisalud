@@ -24,6 +24,10 @@ export interface FacturaAFavor {
   total_nc: number;
   total_pagado: number;
   a_favor: number;
+  /** Ya devuelto contra esta factura (devoluciones no anuladas). */
+  devuelto: number;
+  /** Lo que todavía se le debe: `a_favor − devuelto`, nunca negativo. */
+  pendiente: number;
 }
 
 /** Una factura abierta del cliente: lo que se va a comer su saldo a favor. */
@@ -42,6 +46,10 @@ export interface ClienteAFavor {
   vendedor_nombre: string | null;
   vendedor_codigo: string | null;
   a_favor: number;
+  /** Ya devuelto en efectivo/transferencia (devoluciones no anuladas). */
+  devuelto: number;
+  /** Lo que todavía se le debe: `a_favor − devuelto`, nunca negativo. */
+  pendiente: number;
   deuda: number;
   neto: number;
   /** De dónde sale el saldo a favor. */
@@ -71,11 +79,18 @@ interface FilaSaldo {
   dias_retraso: number | string | null;
 }
 
+interface FilaDevolucion {
+  cliente_ruc: string;
+  documento_id: string | null;
+  monto: number | string;
+}
+
 type Db = {
   from: (t: string) => {
     select: (c: string) => {
       gt: (col: string, v: number) => { order: (c: string) => { range: (a: number, b: number) => PromiseLike<{ data: FilaSaldo[] | null; error: { message: string } | null }> } };
       in: (col: string, v: string[]) => { gt: (col: string, v: number) => { order: (c: string) => { range: (a: number, b: number) => PromiseLike<{ data: FilaSaldo[] | null; error: { message: string } | null }> } } };
+      eq: (col: string, v: boolean) => { order: (c: string) => { range: (a: number, b: number) => PromiseLike<{ data: FilaDevolucion[] | null; error: { message: string } | null }> } };
     };
   };
 };
@@ -118,6 +133,24 @@ export async function cargarSaldosAFavor(db: Db): Promise<ClienteAFavor[]> {
     }
   }
 
+  // 3) Lo ya devuelto. Sin esto, un cliente al que se le devolvió la plata
+  //    seguiría figurando para siempre en la lista de «le debemos».
+  //    Las anuladas no cuentan: anular una devolución devuelve el saldo a
+  //    favor a pendiente, que es justamente para lo que sirve anularla.
+  const devueltoPorDoc = new Map<string, number>();
+  const devueltoSueltoPorRuc = new Map<string, number>();
+  const devoluciones = await fetchAll<FilaDevolucion>((from, to) =>
+    db.from('devoluciones').select('cliente_ruc, documento_id, monto, id').eq('anulado', false).order('id').range(from, to)
+  );
+  for (const d of devoluciones) {
+    if (d.documento_id) {
+      devueltoPorDoc.set(d.documento_id, (devueltoPorDoc.get(d.documento_id) ?? 0) + n(d.monto));
+    } else {
+      // Una devolución sin factura se descuenta del total del cliente.
+      devueltoSueltoPorRuc.set(d.cliente_ruc, (devueltoSueltoPorRuc.get(d.cliente_ruc) ?? 0) + n(d.monto));
+    }
+  }
+
   const porCliente = new Map<string, ClienteAFavor>();
   for (const f of conExcedente) {
     let c = porCliente.get(f.cliente_ruc);
@@ -128,6 +161,8 @@ export async function cargarSaldosAFavor(db: Db): Promise<ClienteAFavor[]> {
         vendedor_nombre: f.vendedor_nombre,
         vendedor_codigo: f.vendedor_codigo,
         a_favor: 0,
+        devuelto: devueltoSueltoPorRuc.get(f.cliente_ruc) ?? 0,
+        pendiente: 0,
         deuda: deudaPorRuc.get(f.cliente_ruc) ?? 0,
         neto: 0,
         facturas: [],
@@ -135,7 +170,10 @@ export async function cargarSaldosAFavor(db: Db): Promise<ClienteAFavor[]> {
       };
       porCliente.set(f.cliente_ruc, c);
     }
-    c.a_favor += n(f.saldo_a_favor);
+    const aFavor = n(f.saldo_a_favor);
+    const devuelto = devueltoPorDoc.get(f.id) ?? 0;
+    c.a_favor += aFavor;
+    c.devuelto += devuelto;
     c.facturas.push({
       id: f.id,
       comprobante: f.comprobante,
@@ -143,18 +181,26 @@ export async function cargarSaldosAFavor(db: Db): Promise<ClienteAFavor[]> {
       importe_total: n(f.importe_total),
       total_nc: n(f.total_nc),
       total_pagado: n(f.total_pagado),
-      a_favor: n(f.saldo_a_favor),
+      a_favor: aFavor,
+      devuelto,
+      // No baja de cero: si alguien devolvió de más, eso es otro problema
+      // y no se arregla mostrando un pendiente negativo.
+      pendiente: Math.max(aFavor - devuelto, 0),
     });
   }
 
   const salida = [...porCliente.values()];
   for (const c of salida) {
-    c.neto = c.deuda - c.a_favor;
-    c.facturas.sort((a, b) => b.a_favor - a.a_favor);
+    c.pendiente = Math.max(c.a_favor - c.devuelto, 0);
+    // El neto sale de lo que FALTA devolver, no del bruto: una vez que se
+    // devolvió la plata, ese saldo a favor ya no compensa nada — se pagó.
+    c.neto = c.deuda - c.pendiente;
+    c.facturas.sort((a, b) => b.pendiente - a.pendiente || b.a_favor - a.a_favor);
     // La más atrasada primero: es la que hay que cobrar o compensar antes.
     c.facturasDeuda.sort((a, b) => b.dias_retraso - a.dias_retraso || b.saldo - a.saldo);
   }
-  // De mayor a favor a menor: el orden en que Contabilidad los va a atender.
-  salida.sort((a, b) => b.a_favor - a.a_favor);
+  // De mayor pendiente a menor: el orden en que Contabilidad los va a
+  // atender. Los ya devueltos caen al fondo solos.
+  salida.sort((a, b) => b.pendiente - a.pendiente || b.a_favor - a.a_favor);
   return salida;
 }
