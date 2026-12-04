@@ -183,8 +183,8 @@ export function avanceDeIngreso(estado: EstadoSolicitud, id: string): Avance {
     BORRADOR: { texto: 'Terminar la solicitud y enviarla a autorizar', responsable: { roles: ['asistente_dt', 'jefe_almacen', 'direccion_tecnica'], etiqueta: 'asistente de DT o Jefe de Almacén' }, href: `/entradas/${id}`, boton: 'Abrir la solicitud' },
     ENVIADA: { texto: 'Autorizar la solicitud para que se pueda recibir', responsable: R.dt, href: `/entradas/${id}`, boton: 'Revisar y autorizar' },
     // 0070: al registrar la llegada se indica la Cuarentena prevista; lo verificado queda en Recepción y la cuarta firma del acta lo pasa solo a Cuarentena.
-    PROGRAMADA: { texto: 'Registrar la llegada (con la Cuarentena prevista) y verificar lo que llegó', responsable: R.recepcion, href: `/entradas/${id}`, boton: 'Registrar la llegada' },
-    EN_RECEPCION: { texto: 'Verificar cada línea (queda en Recepción) y firmar el acta: con la cuarta firma pasa sola a Cuarentena', responsable: R.recepcionYFirmas, href: `/entradas/${id}#acta`, boton: 'Ir al acta' },
+    PROGRAMADA: { texto: 'Cuando llegue la mercadería, registrar la llegada eligiendo la posición de Recepción: el stock entra con lo que dice la solicitud', responsable: R.recepcion, href: `/entradas/${id}`, boton: 'Registrar la llegada' },
+    EN_RECEPCION: { texto: 'Revisar lo que llegó contra la guía (corregir la solicitud si algo no coincide), generar el acta y firmarla: con la cuarta firma pasa sola a Cuarentena', responsable: R.recepcionYFirmas, href: `/entradas/${id}#acta`, boton: 'Ir al acta' },
     CERRADA: { texto: 'Terminado: el ingreso está cerrado y el acta firmada', responsable: R.nadie, fin: true },
     ANULADA: { texto: 'Anulada: no se hace nada más con esta solicitud', responsable: R.nadie, fin: true },
   }

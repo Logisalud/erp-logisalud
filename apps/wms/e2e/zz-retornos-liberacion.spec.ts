@@ -56,10 +56,7 @@ async function recibirYConfirmar(page: Page, numero: string) {
   await entrarComo(page, 'jefe_almacen')
   await abrirSolicitud(page, numero)
   if (await page.getByTestId('iniciar-recepcion').count()) await page.getByTestId('iniciar-recepcion').click()
-  await expect(page.getByTestId('coincide').first()).toBeVisible()
-  const n = await page.getByTestId('coincide').count()
-  for (let i = 0; i < n; i++) await page.getByTestId('coincide').first().click()
-  await expect(page.getByTestId('progreso-verificacion')).toContainText(`Verificadas ${n} de ${n}`)
+  await expect(page.getByTestId('linea-solicitud').first().getByTestId('posicion-linea')).toBeVisible()   // 0075: lo de la solicitud ya está en su posición
   await page.getByLabel(/Temperatura/).fill('21')
   await page.getByLabel('Placa del vehículo').fill('ABC-123')
   await page.getByTestId('guardar-datos').click()

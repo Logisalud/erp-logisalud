@@ -1,12 +1,12 @@
-import Link from 'next/link'
-import type { ReactNode } from 'react'
-import { ArrowRight, CheckCircle2, Circle, CircleDot, UserRound } from 'lucide-react'
+import { CheckCircle2, Circle, CircleDot, UserRound } from 'lucide-react'
 import { esMiTarea, type Avance } from '@/domain/pasos'
 import type { Rol } from '@/domain/tipos'
 
-/** «¿Qué tengo que hacer ahora?»: los pasos del camino, quién hace el siguiente y un botón directo. Estados con ícono y palabra, nunca solo color. */
-/** `accion`: el botón real del paso (por ejemplo «Registrar la llegada»); reemplaza al enlace. Así la caja es el ÚNICO lugar con el botón de cada paso. */
-export function AvancePasos({ avance, roles, titulo = 'Dónde va y qué sigue', testid = 'avance-pasos', accion }: { avance: Avance; roles: readonly Rol[]; titulo?: string; testid?: string; accion?: ReactNode }) {
+/**
+ * «Dónde va el proceso y qué sigue»: los pasos del camino, quién hace el siguiente y si le toca a quien mira. Es SOLO informativo (Sebas, 3-dic-2026):
+ * no lleva botones; cada acción está en su pantalla. Estados con ícono y palabra, nunca solo color.
+ */
+export function AvancePasos({ avance, roles, titulo = 'Dónde va el proceso y qué sigue', testid = 'avance-pasos' }: { avance: Avance; roles: readonly Rol[]; titulo?: string; testid?: string }) {
   const { pasos, siguiente } = avance
   const mia = esMiTarea(roles, siguiente)
   return (
@@ -28,9 +28,6 @@ export function AvancePasos({ avance, roles, titulo = 'Dónde va y qué sigue', 
           <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-800" data-testid={`${testid}-quien`}>
             <UserRound className="h-4 w-4" aria-hidden />Lo hace: {siguiente.responsable.etiqueta}{mia && <strong className="ml-1 rounded-full border border-gray-300 bg-white px-2 py-0.5 text-xs">Te toca a ti</strong>}
           </p>
-        )}
-        {accion ? <div className="mt-3" data-testid={`${testid}-accion`}>{accion}</div> : siguiente.href && siguiente.boton && (
-          <Link href={siguiente.href} className={`${mia ? 'btn-primary' : 'btn-secondary'} mt-3 inline-flex`} data-testid={`${testid}-boton`}>{siguiente.boton}<ArrowRight className="h-5 w-5" aria-hidden /></Link>
         )}
       </div>
     </section>

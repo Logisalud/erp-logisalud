@@ -101,6 +101,9 @@ async function cargar(): Promise<Carga> {
       traerTodo('observaciones_liberacion', 'wms', '*', ['registrada_en']), traerTodo('dictamenes_cliente', 'wms', '*', ['registrado_en']),
       traerTodo('proveedores_config', 'wms'), traerTodo('formatos_versiones', 'wms'),
     ])
+  // 0075: de un acta de recepción solo cuentan las firmas de su ronda vigente (las anteriores se reiniciaron al corregir la solicitud).
+  const rondaActa = new Map(actas.map((a) => [String(a.id), Number(a.ronda ?? 1)]))
+  const firmasVigentes = firmas.filter((f) => f.acta_tipo !== 'RECEPCION' || Number(f.ronda ?? 1) === (rondaActa.get(String(f.acta_id)) ?? 1))
   const idsSalida = [...new Set(solicitudes.map((r) => s(r.salida_id)).filter((x): x is string => !!x))]
   const salidasNumero = new Map<string, string>()
   if (idsSalida.length) {
@@ -118,7 +121,7 @@ async function cargar(): Promise<Carga> {
     const { data } = await crearClienteServidor().schema('wms').from('saldos').select('posicion_id, procedencia_id, cantidad, actualizado_en').in('posicion_id', idsRecepcion).gt('cantidad', 0)
     enRecepcion = (data ?? []) as Fila[]
   }
-  return { solicitudes, lineas, cambios, versiones, ingresos, lotesIngreso, lotes, posiciones, productos, regulatorio, propietarios, actas, firmas, organolepticas, alertas, observaciones, dictamenes, proveedoresConfig, formatos, salidasNumero, nombres, enRecepcion }
+  return { solicitudes, lineas, cambios, versiones, ingresos, lotesIngreso, lotes, posiciones, productos, regulatorio, propietarios, actas, firmas: firmasVigentes, organolepticas, alertas, observaciones, dictamenes, proveedoresConfig, formatos, salidasNumero, nombres, enRecepcion }
 }
 
 /** Una alerta se refiere a una solicitud directamente o a través de su ingreso. */
@@ -466,8 +469,8 @@ export class EntradasSupabase {
     return error ? mal(error) : ok()
   }
 
-  async iniciarRecepcion(id: string, _actor: Actor, cuarentenaId?: string): Promise<ResultadoAccion> {
-    const { error } = await rpc('iniciar_recepcion', { p_solicitud: id, p_cuarentena: cuarentenaId ?? null })
+  async iniciarRecepcion(id: string, _actor: Actor, cuarentenaId?: string, recepcionId?: string): Promise<ResultadoAccion> {
+    const { error } = await rpc('iniciar_recepcion', { p_solicitud: id, p_recepcion: recepcionId ?? null, p_cuarentena: cuarentenaId ?? null })
     return error ? mal(error) : ok()
   }
 

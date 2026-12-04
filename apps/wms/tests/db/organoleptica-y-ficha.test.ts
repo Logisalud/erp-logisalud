@@ -135,9 +135,13 @@ describe('regla 10 · el nombre del producto (excepción PIL-8): una función, s
     expect(Number((await base.admin.query(`select count(*) n from wms.audit_events where evento = 'producto_renombrado'`)).rows[0].n)).toBe(2)
   })
 
-  it('solo Dirección Técnica y su asistente: el Administrador, el jefe de almacén y quien no tiene rol no pueden', async () => {
+  it('solo Dirección Técnica y su asistente (y en el piloto el Administrador, 0074): el jefe de almacén y quien no tiene rol no pueden', async () => {
     const original = await nombre(base.productos.lizi)
-    for (const q of [P().admin.id, P().charlie.id, P().aux.id, P().auditor.id, P().sinRol.id]) {
+    await base.admin.query(`update wms.parametros set valor = 'no' where clave = 'modo_piloto'`)
+    try {
+      expect((await falla(renombrar(P().admin.id, base.productos.lizi, 'Otro nombre', 'x'))).message).toMatch(/Solo Dirección Técnica/)
+    } finally { await base.admin.query(`update wms.parametros set valor = 'si' where clave = 'modo_piloto'`) }
+    for (const q of [ P().charlie.id, P().aux.id, P().auditor.id, P().sinRol.id]) {
       expect((await falla(renombrar(q, base.productos.lizi, 'Otro nombre', 'x'))).message).toMatch(/Solo Dirección Técnica/)
     }
     expect(await nombre(base.productos.lizi)).toBe(original)

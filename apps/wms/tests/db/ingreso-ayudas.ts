@@ -29,7 +29,7 @@ export function ayudasDeIngreso(base: BaseDePrueba) {
     return id
   }
 
-  const recibir = (sol: string, cuarentena: string | null = null) => base.como(P().charlie.id, async (c) => (await c.query('select wms.iniciar_recepcion($1, $2) id', [sol, cuarentena])).rows[0].id as string)
+  const recibir = (sol: string, cuarentena: string | null = null) => base.como(P().charlie.id, async (c) => (await c.query('select wms.iniciar_recepcion($1, p_cuarentena => $2) id', [sol, cuarentena])).rows[0].id as string)
   const verificar = async (linea: string, posicion: string) =>
     base.como(P().charlie.id, (c) => c.query('select wms.verificar_linea($1, true, null, null, null, null, $2, null)', [linea, posicion]))
   const datosRecepcion = (ingreso: string) =>

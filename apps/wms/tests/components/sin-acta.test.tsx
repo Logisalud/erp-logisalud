@@ -51,35 +51,36 @@ describe('pantalla', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('«Registrar la llegada» va con la Cuarentena prevista: por defecto la primera libre, editable', async () => {
-    render(<AccionDelPaso solicitud={sol('PROGRAMADA')} puedePreparar={false} puedeRecibir cuarentenas={cuarentenas} />)
-    expect(screen.getByTestId('cuarentena-prevista')).toHaveValue('pos:A-8')   // A-6 tiene stock y A-7 ya está prevista para otra recepción
+  it('«Registrar la llegada» pide solo la posición de Recepción (0075): por defecto la primera, editable', async () => {
+    const recepciones = [{ id: 'pos:A-1', codigo: 'A-1', area: 'Recepción', ocupadas: 0 }, { id: 'pos:A-3', codigo: 'A-3', area: 'Recepción', ocupadas: 5 }]
+    render(<AccionDelPaso solicitud={sol('PROGRAMADA')} puedePreparar={false} puedeRecibir posiciones={recepciones} />)
+    expect(screen.queryByTestId('cuarentena-prevista')).toBeNull()
+    expect(screen.getByTestId('posicion-llegada')).toHaveValue('pos:A-1')
     await userEvent.click(screen.getByTestId('iniciar-recepcion'))
-    expect(acc.iniciarRecepcionAccion).toHaveBeenCalledWith('sol-1', 'pos:A-8')
+    expect(acc.iniciarRecepcionAccion).toHaveBeenCalledWith('sol-1', undefined, 'pos:A-1')
     await waitFor(() => expect(screen.getByText(/Llegada registrada/)).toBeInTheDocument())
     expect(refrescar).toHaveBeenCalled()
-    await userEvent.selectOptions(screen.getByTestId('cuarentena-prevista'), 'pos:A-6')
+    await userEvent.selectOptions(screen.getByTestId('posicion-llegada'), 'pos:A-3')
     await userEvent.click(screen.getByTestId('iniciar-recepcion'))
-    expect(acc.iniciarRecepcionAccion).toHaveBeenLastCalledWith('sol-1', 'pos:A-6')
+    expect(acc.iniciarRecepcionAccion).toHaveBeenLastCalledWith('sol-1', undefined, 'pos:A-3')
   })
 
-  it('una devolución no elige Cuarentena; si la acción falla, muestra el motivo', async () => {
+  it('una devolución se deja en el Área de Devoluciones; si la acción falla, muestra el motivo', async () => {
     acc.iniciarRecepcionAccion.mockResolvedValueOnce({ ok: false, mensaje: 'La solicitud está cerrada' })
-    render(<AccionDelPaso solicitud={sol('PROGRAMADA', 'DEVOLUCION')} puedePreparar={false} puedeRecibir cuarentenas={cuarentenas} />)
-    expect(screen.queryByTestId('cuarentena-prevista')).toBeNull()
+    render(<AccionDelPaso solicitud={sol('PROGRAMADA', 'DEVOLUCION')} puedePreparar={false} puedeRecibir posiciones={[{ id: 'pos:DEV', codigo: 'DEV-1', area: 'Devoluciones', ocupadas: 0 }]} />)
     await userEvent.click(screen.getByTestId('iniciar-recepcion'))
-    expect(acc.iniciarRecepcionAccion).toHaveBeenCalledWith('sol-1', undefined)
+    expect(acc.iniciarRecepcionAccion).toHaveBeenCalledWith('sol-1', undefined, 'pos:DEV')
     expect(await screen.findByText('La solicitud está cerrada')).toBeInTheDocument()
   })
 
   it('sin permiso no hay botón; sin autorizar, quien prepara ve «Autorizar la solicitud»', async () => {
-    const { rerender } = render(<AccionDelPaso solicitud={sol('PROGRAMADA')} puedePreparar={false} puedeRecibir={false} cuarentenas={cuarentenas} />)
+    const { rerender } = render(<AccionDelPaso solicitud={sol('PROGRAMADA')} puedePreparar={false} puedeRecibir={false} posiciones={cuarentenas} />)
     expect(screen.queryByTestId('iniciar-recepcion')).toBeNull()
-    rerender(<AccionDelPaso solicitud={sol('ENVIADA')} puedePreparar puedeRecibir cuarentenas={cuarentenas} />)
+    rerender(<AccionDelPaso solicitud={sol('ENVIADA')} puedePreparar puedeRecibir posiciones={cuarentenas} />)
     expect(screen.queryByTestId('iniciar-recepcion')).toBeNull()
     await userEvent.click(screen.getByTestId('autorizar-solicitud'))
     expect(acc.autorizarSolicitudAccion).toHaveBeenCalledWith('sol-1')
-    rerender(<AccionDelPaso solicitud={sol('EN_RECEPCION')} puedePreparar puedeRecibir cuarentenas={cuarentenas} />)
+    rerender(<AccionDelPaso solicitud={sol('EN_RECEPCION')} puedePreparar puedeRecibir posiciones={cuarentenas} />)
     expect(screen.queryByTestId('accion-del-paso')).toBeNull()
   })
 })

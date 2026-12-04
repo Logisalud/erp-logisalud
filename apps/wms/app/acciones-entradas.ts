@@ -47,8 +47,8 @@ export async function sincronizarOcsAccion(): Promise<ResultadoAccion> {
 
 // ── Recepción física ────────────────────────────────────────────────────────
 
-export async function iniciarRecepcionAccion(id: string, cuarentenaId?: string): Promise<ResultadoAccion> {
-  return repositorio().iniciarRecepcion(id, await quien(), cuarentenaId)
+export async function iniciarRecepcionAccion(id: string, cuarentenaId?: string, recepcionId?: string): Promise<ResultadoAccion> {
+  return repositorio().iniciarRecepcion(id, await quien(), cuarentenaId, recepcionId)
 }
 export async function elegirCuarentenaPrevistaAccion(solicitudId: string, posicionId: string): Promise<ResultadoAccion> {
   return repositorio().elegirCuarentenaPrevista(solicitudId, posicionId, await quien())

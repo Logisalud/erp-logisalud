@@ -65,8 +65,8 @@ describe('listas de actas desde los expedientes (demo)', () => {
     const exp = await repo.expedientesDeIngreso()
     const actas = filasActasRecepcion(exp)
     expect(actas.length).toBeGreaterThan(5)
-    const enFirma = actas.find((a) => a.estado === 'BORRADOR')!   // la devolución sembrada: firmaron transportista y conteo
-    expect(enFirma.toca).toBe('JEFE_ALMACEN')
+    // la devolución sembrada: firmaron transportista y conteo
+    expect(actas.filter((a) => a.estado === 'BORRADOR').map((a) => a.toca)).toContain('JEFE_ALMACEN')
     const orgs = filasOrganolepticas(exp)
     expect(orgs.some((o) => o.estado === 'PENDIENTE_DT')).toBe(true)
     expect(orgs.every((o) => o.solicitudNumero.startsWith('SI-'))).toBe(true)

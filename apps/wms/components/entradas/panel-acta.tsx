@@ -98,15 +98,15 @@ export function PanelActa({ solicitud, roles, motivoSinActa, base, miFirma }: { 
     <div className="mt-3 space-y-4">
       {!vigente && !ultimaAnulada && (
         <div className="space-y-3">
-          <p className="text-sm text-gray-700">Cuando hayas verificado todas las líneas y tengas la temperatura, el acta sale prellenada desde la solicitud, con su número (I-AAAAMM-correlativo), y pasa a firmas.</p>
+          <p className="text-sm text-gray-700">Cuando todo lo que llegó coincida con la guía (o ya lo hayas corregido) y tengas la temperatura, el acta sale prellenada desde la solicitud, con su número (I-AAAAMM-correlativo), y pasa a firmas.</p>
           {motivoSinActa && <Aviso tipo="info" testid="motivo-sin-acta">{motivoSinActa}</Aviso>}
-          {puedeEjecutar && <button type="button" className="btn-primary" disabled={!!motivoSinActa || pendiente} onClick={() => ejecutar(() => generarActaAccion(ingreso.id), { exito: 'Acta generada. Ahora pasa a firmas.' })} data-testid="generar-acta"><FilePlus2 className="h-5 w-5" aria-hidden />{pendiente ? 'Generando…' : 'Generar el acta de recepción'}</button>}
+          {puedeEjecutar && <button type="button" className="btn-primary" disabled={!!motivoSinActa || pendiente} onClick={() => ejecutar(() => generarActaAccion(ingreso.id), { exito: 'Acta generada. Ahora pasa a firmas.' })} data-testid="generar-acta"><FilePlus2 className="h-5 w-5" aria-hidden />{pendiente ? 'Generando…' : 'Todo coincide, generar el acta'}</button>}
         </div>
       )}
 
       {!vigente && ultimaAnulada && (
         <div className="space-y-3">
-          <Aviso tipo="atencion">El acta {ultimaAnulada.numero} está anulada. {puedeEjecutar ? 'Corrige lo que haga falta arriba y emite otra vinculada (el número anulado no se reutiliza).' : 'Quien registra la entrada emite la nueva.'}</Aviso>
+          <Aviso tipo="atencion">El acta {ultimaAnulada.numero} está anulada y lo recibido volvió a Recepción. {puedeEjecutar ? 'Corrige la solicitud arriba si hace falta y emite el acta nueva (otro número; el anulado no se reutiliza).' : 'Quien registra la entrada emite la nueva.'}</Aviso>
           {puedeEjecutar && <button type="button" className="btn-primary" disabled={pendiente} onClick={() => ejecutar(() => reemitirActaAccion(ultimaAnulada.id), { exito: 'Acta reemitida. Hay que firmarla de nuevo.' })} data-testid="reemitir-acta"><RotateCcw className="h-5 w-5" aria-hidden />{pendiente ? 'Reemitiendo…' : 'Emitir el acta nueva'}</button>}
         </div>
       )}
@@ -121,8 +121,9 @@ export function PanelActa({ solicitud, roles, motivoSinActa, base, miFirma }: { 
             <div className="flex flex-wrap items-center gap-2"><ChipActa estado={vigente.estado} /><a className="btn-secondary btn-sm" href={`${base}/acta/${vigente.id}/pdf`} target="_blank" rel="noopener" data-testid="pdf-acta"><Download className="h-4 w-4" aria-hidden />Ver el PDF</a><a className="btn-secondary btn-sm" href={`${base}/acta/${vigente.id}/xlsx`} download data-testid="xlsx-acta"><Download className="h-4 w-4" aria-hidden />Descargar Excel</a></div>
           </div>
           {vigente.estado === 'BORRADOR' && <p className="text-sm text-gray-700" data-testid="aviso-borrador-descarga">Puedes descargarla antes de que esté firmada: el PDF y el Excel salen marcados «{MARCA_BORRADOR}». Con las cuatro firmas, salen sin marca.</p>}
-          {vigente.estado === 'BORRADOR' && !ingreso.bloqueadoPorFirmas && <p className="text-sm text-gray-700">Puedes corregir lotes y datos hasta que alguien firme. Con la primera firma, el contenido queda fijo.</p>}
-          {vigente.estado === 'BORRADOR' && ingreso.bloqueadoPorFirmas && <Aviso tipo="info">Ya hay firmas: el contenido del acta quedó fijo. Si hay un error, anúlala con motivo y emite otra.</Aviso>}
+          {vigente.estado === 'BORRADOR' && (
+            <p className="text-sm text-gray-700" data-testid="editar-desde-acta">¿Alguien vio un error? <a href="#lineas" className="font-medium text-gray-900 underline">Editar la solicitud</a>: el acta se actualiza con el mismo número{vigente.firmas.length ? ' y las firmas se reinician (hay que volver a firmar)' : ''}. Con la cuarta firma el acta se emite y ya no cambia.</p>
+          )}
           <p className="text-sm text-gray-700" data-testid="orden-firmas">Se firma en este orden: transportista, responsable de conteo, Jefe de Almacén y Dirección Técnica. Cada persona firma desde su propio celular o PC, con su propio usuario.{vigente.estado === 'BORRADOR' && siguienteEnFirmar(vigente.firmas.map((x) => x.rol)) && <> <strong data-testid="le-toca">Ahora le toca a {ETIQUETA_ROL_FIRMA[siguienteEnFirmar(vigente.firmas.map((x) => x.rol))!]}.</strong></>}</p>
           <ul className="divide-y divide-gray-100" aria-label="Firmas del acta">
             {ROLES_FIRMA.map((r) => <FilaFirma key={r} acta={vigente} rol={r} roles={roles} placa={ingreso.placa} base={base} toca={vigente.estado === 'BORRADOR' ? siguienteEnFirmar(vigente.firmas.map((x) => x.rol)) : null} miFirma={miFirma} />)}

@@ -44,7 +44,7 @@ test.describe('guía dentro de la app (OS-4)', () => {
     await expect(page.getByTestId('avance-pasos-pasos').locator('li')).toHaveCount(7, { timeout: 5000 }).catch(async () => { await expect(page.getByTestId('avance-pasos-pasos').locator('li')).toHaveCount(6) })
     await expect(page.getByTestId('avance-pasos-texto')).not.toBeEmpty()
     await expect(page.getByTestId('avance-pasos-quien')).toContainText('Lo hace:')
-    await expect(page.getByTestId('avance-pasos-boton')).toBeVisible()
+    await expect(page.getByTestId('avance-pasos').getByRole('link')).toHaveCount(0)   // solo informativo: sin botones
     await sinDesborde(page)
     await capturar(page, info, 'guia-avance-orden', { completa: true })
   })
