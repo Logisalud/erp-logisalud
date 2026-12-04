@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { CheckCircle2, CircleDashed, FileSearch, RefreshCw, Trash2, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, CircleDashed, FileSearch, RefreshCw, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { sincronizarOcsAccion } from '@/app/acciones-entradas'
 import { ETIQUETA_SITUACION_OC, type OcPilotoVista } from '@/domain/oc-versiones'
 import { formatoFechaHora } from '@/domain/fechas'
@@ -20,8 +20,16 @@ function Situacion({ o }: { o: OcPilotoVista }) {
 }
 
 /** «Órdenes de compra del piloto»: las abiertas en Compras, la versión vigente de su copia y el aviso de cambio. Vacío, cargando, error y éxito. */
-export function OcsPiloto({ lista, puedeRevisar }: { lista: OcPilotoVista[]; puedeRevisar: boolean }) {
+const normal = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+export function OcsPiloto({ lista: todas, puedeRevisar }: { lista: OcPilotoVista[]; puedeRevisar: boolean }) {
   const { pendiente, mensaje, ejecutar } = useAccion()
+  // Buscar por número o proveedor; ordenar de la más nueva a la más antigua (por número de OC) o al revés.
+  const [q, setQ] = useState('')
+  const [orden, setOrden] = useState<'nueva' | 'antigua'>('nueva')
+  const lista = todas
+    .filter((o) => !q.trim() || normal(`${o.codigo} ${o.proveedorNombre}`).includes(normal(q.trim())))
+    .sort((a, b) => (orden === 'nueva' ? -1 : 1) * a.codigo.localeCompare(b.codigo, 'es', { numeric: true }))
   const [resumen, setResumen] = useState<string | null>(null)
   const revisar = () => { setResumen(null); ejecutar(() => sincronizarOcsAccion(), { alExito: (r) => setResumen((r as { mensaje?: string }).mensaje ?? 'Listo.') }) }
   return (
@@ -30,11 +38,26 @@ export function OcsPiloto({ lista, puedeRevisar }: { lista: OcPilotoVista[]; pue
         {puedeRevisar
           ? <button type="button" className="btn-primary" onClick={revisar} disabled={pendiente} data-testid="ocs-revisar"><RefreshCw className={`h-5 w-5 ${pendiente ? 'animate-spin' : ''}`} aria-hidden />{pendiente ? 'Revisando Compras…' : 'Revisar Compras ahora'}</button>
           : <p className="text-sm text-gray-700">Solo puedes mirar: revisar Compras lo hace Dirección Técnica, su asistente, el Jefe de Almacén o el Administrador.</p>}
-        <p className="text-sm text-gray-600">{lista.length} {lista.length === 1 ? 'orden' : 'órdenes'}</p>
+        <p className="text-sm text-gray-600">{lista.length}{lista.length !== todas.length ? ` de ${todas.length}` : ''} {todas.length === 1 ? 'orden' : 'órdenes'}</p>
       </div>
+      {todas.length > 0 && (
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1 sm:max-w-sm">
+            <label htmlFor="buscar-oc" className="etiqueta">Buscar</label>
+            <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden />
+              <input id="buscar-oc" type="search" className="campo pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="N.° de OC o proveedor" autoComplete="off" data-testid="ocs-buscar" /></div>
+          </div>
+          <div><label htmlFor="orden-oc" className="etiqueta">Orden</label>
+            <select id="orden-oc" className="campo" value={orden} onChange={(e) => setOrden(e.target.value as 'nueva' | 'antigua')} data-testid="ocs-orden">
+              <option value="nueva">Más nueva primero</option><option value="antigua">Más antigua primero</option>
+            </select></div>
+        </div>
+      )}
       {mensaje && <Aviso tipo="error" testid="ocs-error-accion">{mensaje.texto}</Aviso>}
       {resumen && !mensaje && <Aviso tipo="ok" testid="ocs-exito"><p>{resumen}</p><p className="mt-1">Siguiente: revisa las órdenes que cambiaron y avisa a Compras si algo no es lo esperado.</p></Aviso>}
-      {lista.length === 0 ? (
+      {todas.length > 0 && lista.length === 0 ? (
+        <div className="card py-8 text-center text-sm text-gray-700" data-testid="ocs-sin-resultados">Ninguna orden coincide con «{q.trim()}».</div>
+      ) : lista.length === 0 ? (
         <div className="card flex flex-col items-center gap-3 py-12 text-center" data-testid="ocs-vacio">
           <FileSearch className="h-10 w-10 text-gray-400" aria-hidden />
           <p className="font-heading text-xl uppercase tracking-wide text-gray-800">No hay órdenes de compra abiertas</p>
