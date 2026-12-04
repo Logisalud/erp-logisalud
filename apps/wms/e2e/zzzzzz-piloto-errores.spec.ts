@@ -72,7 +72,8 @@ test.describe('E-4 · acta sin recepción iniciada', () => {
     await capturar(page, info, 'acta-sin-recepcion', { completa: true })
     await expect(page.getByTestId('sin-acta').getByRole('button')).toHaveCount(0)   // 0070: sin botón duplicado en el acta
     await expect(page.getByTestId('iniciar-recepcion')).toHaveCount(1)
-    await expect(page.getByTestId('avance-ingreso').getByTestId('iniciar-recepcion')).toBeVisible()
+    await expect(page.getByTestId('avance-ingreso').getByRole('button')).toHaveCount(0)   // 0075: la caja es solo informativa
+    await expect(page.getByTestId('accion-del-paso').getByTestId('iniciar-recepcion')).toBeVisible()
     await page.getByTestId('iniciar-recepcion').click()
     // ahora sí hay recepción: aparece el panel real del acta (todavía sin poder generarla: faltan verificaciones)
     await expect(page.getByTestId('sin-acta')).toHaveCount(0)
