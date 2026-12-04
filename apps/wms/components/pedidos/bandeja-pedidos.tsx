@@ -34,6 +34,15 @@ function ChipBandeja({ estado }: { estado: EstadoBandeja }) {
   return <span className={`${base} ${m.cls}`} data-testid="chip-estado-pedido"><m.Icono className="h-3.5 w-3.5" aria-hidden />{ETIQUETA_ESTADO_BANDEJA[estado]}</span>
 }
 
+type OrdenBandeja = 'urgente' | 'nuevo' | 'antiguo'
+const ETIQUETA_ORDEN: Record<OrdenBandeja, string> = { urgente: 'Lo que hay que revisar primero', nuevo: 'Más nuevo primero', antiguo: 'Más antiguo primero' }
+/** «urgente» deja el orden de siempre (cambios por revisar arriba); los otros ordenan por fecha y número del pedido. */
+function ordenarBandeja(lista: PedidoBandeja[], orden: OrdenBandeja): PedidoBandeja[] {
+  if (orden === 'urgente') return lista
+  const s = orden === 'nuevo' ? -1 : 1
+  return [...lista].sort((a, b) => s * (a.fecha.localeCompare(b.fecha) || a.numero.localeCompare(b.numero, 'es', { numeric: true })))
+}
+
 /** Siempre con el año («5 nov 2026»): la bandeja va a tener pedidos de más de un año. */
 const fechaDia = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
@@ -227,10 +236,11 @@ export function BandejaPedidosVista({ bandeja, puedeActualizar, puedeCrearOrdene
   const [creada, setCreada] = useState<{ pedido: string; id: string; numero: string; faltaStock: boolean; yaExistia: boolean } | null>(null)
   const [lote, setLote] = useState<{ texto: string; errores: { pedido: string; motivo: string }[]; ok: boolean } | null>(null)
   const [f, setF] = useState<FiltrosBandeja>(FILTROS_BANDEJA_VACIOS)
+  const [orden, setOrden] = useState<OrdenBandeja>('urgente')
   const [abierto, setAbierto] = useState<string | null>(null)
   const [resumen, setResumen] = useState<string | null>(null)
   const todos = bandeja.pedidos
-  const visibles = useMemo(() => filtrarBandeja(todos, f), [todos, f])
+  const visibles = useMemo(() => ordenarBandeja(filtrarBandeja(todos, f), orden), [todos, f, orden])
   const cuenta = useMemo(() => contarPorEstado(todos), [todos])
   const { ultimoIntento, ultimaExitosa } = bandeja
   const fallo = ultimoIntento && !ultimoIntento.ok ? ultimoIntento : null
@@ -332,7 +342,7 @@ export function BandejaPedidosVista({ bandeja, puedeActualizar, puedeCrearOrdene
         <>
           <div className="space-y-3 rounded-lg border border-gray-200 bg-white p-4">
             <Buscador id="q-ped" etiqueta="Buscar pedidos" ayuda="Por número, cliente, RUC, distrito o producto." valor={f.q} onCambio={(q) => setF((a) => ({ ...a, q }))} testid="ped-buscar" />
-            <div className="grid gap-3 sm:grid-cols-2" data-testid="filtros-zona-dia">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="filtros-zona-dia">
               <label className="block text-sm font-medium text-gray-900">Zona de reparto
                 <select className="mt-1 block min-h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-base" value={f.zona} onChange={(e) => setF((a) => ({ ...a, zona: e.target.value }))} data-testid="ped-filtro-zona">
                   <option value="">Sin filtro (todas las zonas)</option>
@@ -343,6 +353,11 @@ export function BandejaPedidosVista({ bandeja, puedeActualizar, puedeCrearOrdene
                 <select className="mt-1 block min-h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-base" value={f.dia} onChange={(e) => setF((a) => ({ ...a, dia: e.target.value }))} data-testid="ped-filtro-dia">
                   <option value="">Sin filtro (todos los días)</option>
                   {dias.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta} ({o.cantidad})</option>)}
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-gray-900">Ordenar
+                <select className="mt-1 block min-h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-base" value={orden} onChange={(e) => setOrden(e.target.value as OrdenBandeja)} data-testid="ped-orden">
+                  {(Object.keys(ETIQUETA_ORDEN) as OrdenBandeja[]).map((o) => <option key={o} value={o}>{ETIQUETA_ORDEN[o]}</option>)}
                 </select>
               </label>
             </div>
