@@ -21,42 +21,42 @@ const base: SolicitudDetalle = {
 }
 const posiciones = [{ id: 'pos:A-6', codigo: 'A-6', area: 'Cuarentena', ocupadas: 0 }]
 
-beforeEach(() => { verificarLineaAccion.mockClear(); ajustarSolicitudAccion.mockClear() })
+beforeEach(() => { ajustarSolicitudAccion.mockClear() })
 
-describe('verificar lo que llegó', () => {
-  it('muestra lo que esperamos y dos caminos: Coincide o Hay una diferencia', async () => {
-    render(<LineasSolicitud solicitud={base} posiciones={posiciones} hoy="2026-10-08" puedeRecibir puedeAjustar />)
-    expect(screen.getByText(/Esto es lo que esperamos/)).toBeInTheDocument()
-    expect(screen.getByTestId('progreso-verificacion')).toHaveTextContent('Verificadas 0 de 1')
-    await userEvent.click(screen.getByTestId('coincide'))
-    await waitFor(() => expect(verificarLineaAccion).toHaveBeenCalledWith('s1', 'l1', { coincide: true, posicionId: 'pos:A-6' }))
+describe('revisar lo que llegó contra la guía (0075)', () => {
+  it('sin verificación línea por línea: cada línea se ajusta o se quita', () => {
+    render(<LineasSolicitud solicitud={base} hoy="2026-10-08" puedeAjustar corregible="libre" />)
+    expect(screen.queryByTestId('coincide')).toBeNull()
+    expect(screen.getByTestId('ajustar-linea')).toBeInTheDocument()
+    expect(screen.getByTestId('quitar-linea')).toBeInTheDocument()
   })
 
   it('una diferencia de cantidad dice "Actualizaremos la Solicitud de 50 → 45" y pide el motivo', async () => {
-    render(<LineasSolicitud solicitud={base} posiciones={posiciones} hoy="2026-10-08" puedeRecibir puedeAjustar />)
-    await userEvent.click(screen.getByTestId('hay-diferencia'))
+    render(<LineasSolicitud solicitud={base} hoy="2026-10-08" puedeAjustar corregible="libre" />)
+    await userEvent.click(screen.getByTestId('ajustar-linea'))
     const guardar = screen.getByTestId('actualizar-continuar')
     expect(guardar).toBeDisabled()
-    fireEvent.change(screen.getByLabelText(/Cantidad encontrada/), { target: { value: '45' } })
+    fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '45' } })
     expect(screen.getByTestId('texto-diferencia')).toHaveTextContent('Actualizaremos la Solicitud de 50 → 45. El cambio quedará registrado.')
     expect(guardar).toBeDisabled() // falta el motivo
     await userEvent.type(screen.getByLabelText(/¿Por qué cambia\?/), 'Faltaron 5')
-    expect(guardar).toBeEnabled()
     await userEvent.click(guardar)
-    await waitFor(() => expect(verificarLineaAccion).toHaveBeenCalledWith('s1', 'l1', expect.objectContaining({ coincide: false, cantidad: 45, motivo: 'Faltaron 5', posicionId: 'pos:A-6' })))
+    await waitFor(() => expect(ajustarSolicitudAccion).toHaveBeenCalledWith('s1', [{ op: 'LINEA', lineaId: 'l1', campo: 'cantidad', valor: '45' }], 'Faltaron 5'))
   })
 
-  it('sin permiso de recepción no hay botones de verificación', () => {
-    render(<LineasSolicitud solicitud={base} posiciones={posiciones} hoy="2026-10-08" puedeRecibir={false} puedeAjustar={false} />)
-    expect(screen.queryByTestId('coincide')).toBeNull()
+  it('tras anular un acta emitida también se ajusta y se quita; sin permiso, nada', () => {
+    const { rerender } = render(<LineasSolicitud solicitud={base} hoy="2026-10-08" puedeAjustar corregible="tras-anular" />)
+    expect(screen.getByTestId('ajustar-linea')).toBeInTheDocument()
+    expect(screen.getByTestId('quitar-linea')).toBeInTheDocument()
+    rerender(<LineasSolicitud solicitud={base} hoy="2026-10-08" puedeAjustar={false} corregible="libre" />)
+    expect(screen.queryByTestId('ajustar-linea')).toBeNull()
     expect(screen.getByTestId('cantidad-linea')).toHaveTextContent('50')
   })
 
   it('una línea ajustada muestra inicial → final', () => {
     const s = { ...base, lineas: [{ ...base.lineas[0], cantidad: 45, estadoLinea: 'AJUSTADA' as const, verificacion: 'AJUSTADA' as const, posicionCodigo: 'A-6' }] }
-    render(<LineasSolicitud solicitud={s} posiciones={posiciones} hoy="2026-10-08" puedeRecibir puedeAjustar />)
+    render(<LineasSolicitud solicitud={s} hoy="2026-10-08" puedeAjustar corregible="libre" />)
     expect(screen.getByTestId('cambio-cantidad')).toHaveTextContent('inicial 50 → final 45')
-    expect(screen.getByText('Se ajustó')).toBeInTheDocument()
   })
 })
 

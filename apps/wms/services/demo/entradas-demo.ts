@@ -316,6 +316,46 @@ function stockRecepcionLinea(e: EstadoDemo, s: SolicitudDemo, x: LoteRecepcionDe
   return null
 }
 
+/** 0075: lo que la solicitud todavía no tiene en Recepción (línea nueva o corregida) entra en la posición de la llegada, ya verificado. */
+function reponerRecepcion(e: EstadoDemo, s: SolicitudDemo, actor: Actor): string | null {
+  const r = s.recepcion
+  if (!r?.posicionRecepcionId) return null
+  for (const x of r.lotes) {
+    if (!x.posicionId) x.posicionId = r.posicionRecepcionId
+    if (x.verificacion === 'PENDIENTE') x.verificacion = 'AJUSTADA'
+    const err = stockRecepcionLinea(e, s, x, actor)
+    if (err) return err
+  }
+  return null
+}
+
+/** 0075: tras anular un acta emitida, las filas cambiadas corrigen su saldo en Recepción; una línea quitada sale (y su organoléptica sin decidir se elimina); una nueva entra. */
+function sincronizarRecepcionConfirmada(e: EstadoDemo, s: SolicitudDemo, actor: Actor) {
+  const r = s.recepcion
+  if (!r?.confirmado) return
+  for (const x of r.lotes.filter((y) => !s.lineas.some((l) => l.id === y.lineaId && l.cantidad > 0))) {
+    revertirStockLinea(e, x, 'La línea se quitó tras anular el acta', actor)
+    const o = e.organolepticas.find((y) => y.ingresoLoteId === x.id && !y.decision)
+    if (o) {
+      e.organolepticas.splice(e.organolepticas.indexOf(o), 1)
+      for (const f of e.expedientes.find((y) => y.id === s.expedienteId)?.faltantes ?? []) if (f.estado === 'ABIERTO' && f.documento.startsWith(`Acta organoléptica ${o.numero} `)) f.estado = 'RESUELTO'
+      registrar(e, actor, 'acta_organoleptica_eliminada', 'actas_organolepticas', o.numero, 'La línea se quitó de la solicitud tras anular el acta de recepción')
+    }
+  }
+  r.lotes = r.lotes.filter((x) => s.lineas.some((l) => l.id === x.lineaId && l.cantidad > 0))
+  for (const l of s.lineas) {
+    if (l.cantidad === 0) continue
+    const x = r.lotes.find((y) => y.lineaId === l.id)
+    if (!x) { r.lotes.push({ id: nuevoId(), lineaId: l.id, verificacion: 'AJUSTADA', foto: foto(l), posicionId: r.posicionRecepcionId }); continue }
+    const f = foto(l)
+    if (f.cantidad !== x.foto.cantidad || f.lote !== x.foto.lote || f.vence !== x.foto.vence) {
+      revertirStockLinea(e, x, 'La solicitud cambió tras anular el acta', actor)
+      x.verificacion = 'AJUSTADA'
+      x.foto = f
+    }
+  }
+}
+
 /** Saldo pendiente de una línea de OC (0070): pedido − máx(recibido en Compras, cerrado en el WMS) − comprometido en solicitudes abiertas (sin contar `excepto`). */
 function saldoDeItem(e: EstadoDemo, it: { ocItemId: string; pedida: number; recibida: number }, excepto?: string): number {
   const lineas = e.solicitudes.filter((x) => x.id !== excepto).flatMap((x) => x.lineas.filter((l) => l.ocItemId === it.ocItemId).map((l) => ({ estado: x.estado, cantidad: l.cantidad })))
@@ -842,8 +882,17 @@ export class MotorEntradas {
     const e = estadoE()
     const s = e.solicitudes.find((x) => x.id === id)
     if (!s) return falla('Solicitud inexistente')
-    if (s.estado === 'CERRADA' || s.estado === 'ANULADA') return falla(`La solicitud ${s.numero} ya está ${s.estado === 'CERRADA' ? 'cerrada' : 'anulada'}: no se edita`)
-    if (actaVigente(e, id)?.firmas.length) return falla('El acta ya tiene firmas: para corregir algo, anúlala con motivo y emite otra')
+    if (s.estado === 'ANULADA') return falla(`La solicitud ${s.numero} está anulada: no se edita`)
+    const vigente = actaVigente(e, id)
+    if (vigente?.estado === 'FIRMADA') return falla(`El acta ${vigente.numero} ya se emitió: ni el acta ni la solicitud cambian. Para corregir, anula el acta con su motivo y luego edita la solicitud`)
+    // 0075: con el acta emitida y luego anulada, la solicitud se corrige (cantidad, lote o vencimiento) antes del acta nueva.
+    const post = s.estado === 'CERRADA'
+    if (post) {
+      if (!s.recepcion?.confirmado || !e.actas.some((a) => a.solicitudId === id && a.estado === 'ANULADA')) return falla(`La solicitud ${s.numero} ya está cerrada: no se edita`)
+      if (s.tipo === 'DEVOLUCION') return falla('Una devolución con acta emitida no se corrige aquí: avisa a Dirección Técnica')
+      const ids = new Set(s.recepcion.lotes.map((x) => x.id))
+      if (e.organolepticas.some((o) => ids.has(o.ingresoLoteId) && o.decision)) return falla('Dirección Técnica ya decidió un lote de este ingreso: la solicitud ya no se corrige')
+    }
     if (s.estado === 'BORRADOR' || s.estado === 'ENVIADA') {
       const perm = sinPermisoPreparar(actor)
       if (perm) return falla(perm)
@@ -851,8 +900,18 @@ export class MotorEntradas {
       if (!(puede(actor.roles, 'ejecutar') || puedePrepararSolicitud(actor.roles))) return falla('No tienes permiso para ajustar esta solicitud')
       if (!motivo?.trim()) return falla('Todo cambio de una solicitud autorizada necesita su motivo')
     }
+    // 0075: si el acta en borrador ya tenía firmas, se reinician (quedan guardadas, no cuentan).
+    if (vigente?.estado === 'BORRADOR' && vigente.firmas.length) {
+      vigente.firmasAnteriores = [...(vigente.firmasAnteriores ?? []), ...vigente.firmas]
+      registrar(e, actor, 'firmas_reiniciadas', 'actas_recepcion', vigente.numero, `Se reiniciaron ${vigente.firmas.length} firma(s): la solicitud se corrigió`, motivo)
+      vigente.firmas = []
+    }
     const r = aplicarCambios(e, s, cambios, motivo, actor)
-    if (r.ok) sincronizarRecepcion(e, s, actor)
+    if (!r.ok) return r
+    if (post) sincronizarRecepcionConfirmada(e, s, actor); else sincronizarRecepcion(e, s, actor)
+    const err = reponerRecepcion(e, s, actor)
+    if (err) return falla(err)
+    if (vigente?.estado === 'BORRADOR') { vigente.contenido = contenidoActa(e, s, vigente.numero); vigente.hash = hashDe(vigente.contenido) }
     return r
   }
 
@@ -873,7 +932,7 @@ export class MotorEntradas {
     return { ok: true }
   }
 
-  iniciarRecepcion(id: string, actor: Actor, cuarentenaId?: string): ResultadoAccion {
+  iniciarRecepcion(id: string, actor: Actor, cuarentenaId?: string, recepcionId?: string): ResultadoAccion {
     const e = estadoE()
     const perm = sinPermiso(actor)
     if (perm) return falla(perm)
@@ -881,15 +940,22 @@ export class MotorEntradas {
     if (!s) return falla('Solicitud inexistente')
     if (s.estado === 'EN_RECEPCION') return cuarentenaId ? this.elegirCuarentenaPrevista(id, cuarentenaId, actor) : { ok: true }
     if (s.estado !== 'PROGRAMADA') return falla(`La solicitud ${s.numero} está ${s.estado === 'CERRADA' ? 'cerrada' : s.estado.toLowerCase()}: solo una solicitud programada ("por llegar") se empieza a recibir`)
+    // 0075: se elige solo la posición de Recepción (o el Área de Devoluciones); la Cuarentena prevista la pone el sistema.
+    const area = AREA_AL_RECIBIR[s.tipo]
+    const rec = recepcionId ?? [...posicionesDeArea(e, area)].sort((a, b) => a.codigo.length - b.codigo.length || a.codigo.localeCompare(b.codigo))[0]?.id
+    if (!rec || posicion(e, rec)?.tipoArea !== area) return falla(s.tipo === 'DEVOLUCION' ? MENSAJE_POSICION_DEVOLUCION : MENSAJE_POSICION_RECEPCION)
     let prevista: string | undefined
     if (s.tipo !== 'DEVOLUCION') {
       prevista = cuarentenaId ?? cuarentenaDefecto(e)
       if (posicion(e, prevista)?.tipoArea !== 'CUARENTENA') return falla('La posición prevista tiene que ser de Cuarentena (A-6 a A-9)')
     }
-    s.recepcion = { id: nuevoId(), confirmado: false, horaInicio: ahora(), verificaciones: {}, lotes: [], posicionCuarentenaId: prevista, ...(s.tipo === 'DEVOLUCION' ? { tipoConteo: 'TOTAL' as const } : {}) }
+    s.recepcion = { id: nuevoId(), confirmado: false, horaInicio: ahora(), verificaciones: {}, lotes: [], posicionCuarentenaId: prevista, posicionRecepcionId: rec, ...(s.tipo === 'DEVOLUCION' ? { tipoConteo: 'TOTAL' as const } : {}) }
     s.estado = 'EN_RECEPCION'
     sincronizarRecepcion(e, s, actor)
-    registrar(e, actor, 'recepcion_iniciada', 'ingresos', s.numero, prevista ? `Llegada registrada · Cuarentena prevista ${posicion(e, prevista)?.codigo}` : 'Recepción física iniciada')
+    for (const x of s.recepcion.lotes) { x.posicionId = rec; x.verificacion = 'COINCIDE' }
+    const err = reponerRecepcion(e, s, actor)
+    if (err) { s.estado = 'PROGRAMADA'; s.recepcion = undefined; return falla(err) }
+    registrar(e, actor, 'recepcion_iniciada', 'ingresos', s.numero, `Llegada registrada en ${posicion(e, rec)?.codigo}${prevista ? ` · Cuarentena prevista ${posicion(e, prevista)?.codigo}` : ''}`)
     return { ok: true }
   }
 
@@ -1027,7 +1093,26 @@ export class MotorEntradas {
       if (!s.recepcion?.confirmado) {
         const r = confirmarInterno(e, s, a, actor)
         if (!r.ok) { a.estado = 'BORRADOR'; a.firmadaEn = undefined; a.firmas.pop(); return r }
-      } else moverRecepcionACuarentena(e, s, a, actor)
+      } else {
+        moverRecepcionACuarentena(e, s, a, actor)
+        // 0075: acta nueva tras anular: las organolépticas sin decidir se ponen al día (lote, vencimiento, cantidad y muestra).
+        const ids = new Set(s.recepcion.lotes.map((x) => x.id))
+        for (const o of e.organolepticas.filter((y) => ids.has(y.ingresoLoteId) && !y.decision)) {
+          const x = s.recepcion.lotes.find((y) => y.id === o.ingresoLoteId)!
+          const l = s.lineas.find((y) => y.id === x.lineaId)!
+          const plan = planDeLote(e, s, l, new Set(e.panorama.lotes.filter((q) => q.propietarioId === s.propietarioId && s.lineas.some((y) => y.productoId === q.productoId && y.lote === q.codigo)).map((q) => q.id)))
+          Object.assign(o, { lote: l.lote, vence: l.vence, venceTexto: l.venceTexto, cantidadLote: l.cantidad, cantidadMuestra: plan.muestra, regimenMuestreo: plan.regimen, tablaMuestreo: plan.tablaCodigo })
+        }
+        const exp = e.expedientes.find((y) => y.id === s.expedienteId)
+        for (const x of s.recepcion.lotes.filter((y) => !e.organolepticas.some((o) => o.ingresoLoteId === y.id))) {
+          const l = s.lineas.find((y) => y.id === x.lineaId)!
+          const numero = siguienteCorrelativo(e, 'O')
+          const o = organolepticaDe(e, s, l, x, numero, new Set(s.recepcion.lotes.map((y) => y.enRecepcion?.loteId).filter((v): v is string => !!v)))
+          o.actaRecepcion = a.numero
+          e.organolepticas.push(o)
+          exp?.faltantes.push({ id: nuevoId(), tipo: 'ACTA_ORGANOLEPTICA', documento: `Acta organoléptica ${numero} · ${o.producto} · lote ${o.lote}`, responsable: 'Dirección Técnica', estado: 'ABIERTO' })
+        }
+      }
     }
     return { ok: true, completa }
   }
@@ -1675,7 +1760,7 @@ export class EntradasDemo {
   async autorizarSolicitud(id: string, actor: Actor) { return motor().autorizarSolicitud(id, actor) }
   async ajustarSolicitud(id: string, cambios: CambioEntrada[], motivo: string | undefined, actor: Actor) { return motor().ajustarSolicitud(id, cambios, motivo, actor) }
   async anularSolicitud(id: string, motivo: string, actor: Actor) { return motor().anularSolicitud(id, motivo, actor) }
-  async iniciarRecepcion(id: string, actor: Actor, cuarentenaId?: string) { return motor().iniciarRecepcion(id, actor, cuarentenaId) }
+  async iniciarRecepcion(id: string, actor: Actor, cuarentenaId?: string, recepcionId?: string) { return motor().iniciarRecepcion(id, actor, cuarentenaId, recepcionId) }
   async posicionesCuarentena() { return motor().posicionesCuarentena() }
   async elegirCuarentenaPrevista(solicitudId: string, posicionId: string, actor: Actor) { return motor().elegirCuarentenaPrevista(solicitudId, posicionId, actor) }
   async verificarLinea(solicitudId: string, lineaId: string, d: DatosVerificacion, actor: Actor) { return motor().verificarLinea(solicitudId, lineaId, d, actor) }

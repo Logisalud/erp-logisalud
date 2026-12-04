@@ -146,7 +146,7 @@ describe('solicitud de ingreso (D-32, D-34)', () => {
     exito(await repo.autorizarSolicitud(b.id, SANDRA))
     expect(await repo.iniciarRecepcion(b.id, actor('auditoria_lectura'))).toMatchObject({ ok: false })
     exito(await repo.iniciarRecepcion(b.id, CHARLIE))
-    expect((await repo.obtenerSolicitud(b.id))!).toMatchObject({ estado: 'EN_RECEPCION', paso: 'VERIFICANDO' })
+    expect((await repo.obtenerSolicitud(b.id))!).toMatchObject({ estado: 'EN_RECEPCION' })
   })
 
   it('anular exige motivo, la deja en el historial y una cerrada no se anula', async () => {
@@ -171,13 +171,10 @@ describe('recepción: verificar contra la solicitud', () => {
     expect((await repo.obtenerSolicitud(x.id))!).toMatchObject({ estado: 'CERRADA', paso: 'CERRADA' })
   })
 
-  it('sin verificar, sin posición o sin temperatura no hay acta', async () => {
+  it('0075: la llegada deja todo en Recepción ya verificado; sin temperatura no hay acta', async () => {
     const x = await solicitudDeCompra('OC-DEMO-0002', 6, 'V-1')
     exito(await repo.iniciarRecepcion(x.id, CHARLIE))
-    expect(await repo.generarActa(x.id, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/Falta verificar/) })
-    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: true }, CHARLIE))
-    expect(await repo.generarActa(x.id, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/Elige dónde se deja/) })
-    exito(await repo.verificarLinea(x.id, x.linea.id, { coincide: true, posicionId: A1 }, CHARLIE))
+    expect((await repo.obtenerSolicitud(x.id))!.lineas[0]).toMatchObject({ verificacion: 'COINCIDE', posicionCodigo: 'A-1' })
     expect(await repo.generarActa(x.id, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/temperatura/) })
   })
 
@@ -214,10 +211,8 @@ describe('recepción: verificar contra la solicitud', () => {
     void r
     const oc2 = await ocId('OC-DEMO-0002')
     const b = exito(await repo.crearSolicitud({ tipo: 'COMPRA_LOCAL', propietarioId: await propietario('LOGISSA'), ocId: oc2.ocId, lineas: [{ ocItemId: oc2.items[0].ocItemId, lote: 'DUP', vence: '31/01/2029', cantidad: 2 }] }, true, SANDRA))
-    exito(await repo.iniciarRecepcion(b.id, CHARLIE))
-    const sb = (await repo.obtenerSolicitud(b.id))!
-    // 0070: el lote se asegura al verificar (el stock nace en Recepción): el aviso sale en la recepción misma
-    expect(await repo.verificarLinea(b.id, sb.lineas[0].id, { coincide: true, posicionId: A1 }, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/otro vencimiento[\s\S]*Ajusta el dato de la solicitud/) })
+    // 0075: el lote se asegura al registrar la llegada (el stock entra a Recepción): el aviso sale ahí mismo
+    expect(await repo.iniciarRecepcion(b.id, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/otro vencimiento[\s\S]*Ajusta el dato de la solicitud/) })
   })
 })
 
@@ -363,9 +358,10 @@ describe('acta de recepción', () => {
     expect(await repo.firmarActa(a.actaId, { rol: 'TRANSPORTISTA', nombre: 'P', dni: '12', placa: 'X', imagen: IMG }, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/8 dígitos/) })
     exito(await repo.firmarActa(a.actaId, { rol: 'TRANSPORTISTA', nombre: 'Pedro Quispe', dni: '45678912', placa: 'ABC-123', imagen: IMG }, CHARLIE))
     expect(await repo.firmarActa(a.actaId, { rol: 'TRANSPORTISTA', nombre: 'Pedro Quispe', dni: '45678912', placa: 'ABC-123', imagen: IMG }, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/ya firmó/) })
-    // Con firmas, la recepción y la solicitud ya no se editan.
+    // Con firmas, los datos de la recepción no se editan; la solicitud sí (0075): el acta conserva su número y las firmas se reinician.
     expect(await repo.editarRecepcion(x.id, { temperaturaC: 18 }, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/anúlala con motivo/) })
-    expect(await repo.ajustarSolicitud(x.id, [{ op: 'LINEA', lineaId: x.linea.id, campo: 'cantidad', valor: '3' }], 'x', SANDRA)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/anúlala con motivo/) })
+    exito(await repo.ajustarSolicitud(x.id, [{ op: 'LINEA', lineaId: x.linea.id, campo: 'cantidad', valor: '3' }], 'x', SANDRA))
+    expect((await repo.obtenerSolicitud(x.id))!.actas.find((y) => y.id === a.actaId)).toMatchObject({ estado: 'BORRADOR', firmas: [] })
     expect(await repo.confirmarIngreso(x.id, CHARLIE)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/cuatro partes/) })
   })
 

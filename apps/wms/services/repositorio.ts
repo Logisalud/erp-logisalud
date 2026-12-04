@@ -76,7 +76,7 @@ export interface Repositorio extends RepositorioInventario, RepositorioOperacion
   ajustarSolicitud(id: string, cambios: CambioEntrada[], motivo: string | undefined, actor: Actor): Promise<ResultadoAccion<{ version: number }>>
   anularSolicitud(id: string, motivo: string, actor: Actor): Promise<ResultadoAccion>
   /** Registra la llegada con la posición de Cuarentena prevista (por defecto, la primera libre). */
-  iniciarRecepcion(id: string, actor: Actor, cuarentenaId?: string): Promise<ResultadoAccion>
+  iniciarRecepcion(id: string, actor: Actor, cuarentenaId?: string, recepcionId?: string): Promise<ResultadoAccion>
   /** Posiciones de Cuarentena para la prevista (A-6 a A-9), con su ocupación. */
   posicionesCuarentena(): Promise<PosicionDestino[]>
   /** Cambia la Cuarentena prevista mientras el acta no se emite. */

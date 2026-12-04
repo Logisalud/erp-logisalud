@@ -115,7 +115,7 @@ test.describe('SB-D', () => {
     await page.getByTestId('confirmar-anular-gre').click()
     await expect(page.getByTestId('resultado-guia')).toContainText('El stock no se tocó')
     await expect(page.getByTestId('falta-guia-vigente')).toContainText('Guía anulada, falta guía vigente')
-    await expect(page.getByTestId('detalle-salida')).toContainText('Emitir la guía nueva')
+    await expect(page.getByTestId('falta-guia-vigente')).toContainText('Emite la guía nueva')   // la caja «Dónde va el proceso» ya no lleva botón
     await sinDesborde(page)
     await capturar(page, info, 'sb-d-falta-guia-vigente', { completa: true })
   })

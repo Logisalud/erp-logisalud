@@ -130,13 +130,12 @@ describe('flujo real: solicitud → verificación → acta → Cuarentena', () =
     expect((await base.admin.query('select * from wms.verificar_saldos()')).rows).toHaveLength(0)
   })
 
-  it('el lote solo existe al confirmar, y la recepción no puede empezar sin autorizar', async () => {
+  it('el lote existe desde la llegada (0075: el stock entra a Recepción), y la recepción no puede empezar sin autorizar', async () => {
     const b = await solicitudDeCompra(base.productos.dapa, 4, 4, 'L-BORR', { autorizar: false })
     expect((await falla(recibir(b.sol))).message).toMatch(/solo una solicitud programada/)
     await base.como(P().katia.id, (c) => c.query('select wms.autorizar_solicitud($1)', [b.sol]))
     const ing = await recibir(b.sol)
-    expect((await base.admin.query(`select count(*)::int n from wms.lotes where codigo = 'L-BORR'`)).rows[0].n).toBe(0)
-    await verificar(b.linea, true)
+    expect((await base.admin.query(`select count(*)::int n from wms.lotes where codigo = 'L-BORR'`)).rows[0].n).toBe(1)
     await datosDeRecepcion(ing)
     await firmarTodo(ing)
     await confirmar(ing)
@@ -147,9 +146,7 @@ describe('flujo real: solicitud → verificación → acta → Cuarentena', () =
     const x = await solicitudDeCompra(base.productos.dapa, 3, 3)
     const ing = await recibir(x.sol)
     const acta = () => base.como(P().charlie.id, (c) => c.query('select wms.generar_acta_recepcion($1)', [ing]))
-    expect((await falla(acta())).message).toMatch(/Falta verificar/)
-    await verificar(x.linea, true)
-    expect((await falla(acta())).message).toMatch(/temperatura/i)
+    expect((await falla(acta())).message).toMatch(/temperatura/i)   // 0075: las líneas nacen verificadas en la llegada
     await datosDeRecepcion(ing)
     expect((await falla(confirmarManual(ing))).message).toMatch(/firmada por las cuatro partes/)
   })
@@ -287,9 +284,8 @@ describe('la solicitud se corrige en el mismo correlativo, con historial campo a
   it('un mismo lote no puede tener dos vencimientos: el camino es el ajuste explícito', async () => {
     await compraConfirmada(base.productos.dapa, 2, 2, 'L-DUP')
     const b = await solicitudDeCompra(base.productos.dapa, 2, 2, 'L-DUP', { vence: '2029-01-31' })
-    const ing = await recibir(b.sol)
-    // 0070: el lote se asegura al verificar (el stock nace en Recepción), así que el aviso sale en la recepción misma
-    const e = await falla(verificar(b.linea, true))
+    // 0075: el lote se asegura al registrar la llegada (el stock entra a Recepción), así que el aviso sale ahí mismo
+    const e = await falla(recibir(b.sol))
     expect(e.message).toMatch(/otro vencimiento/)
     expect(e.message).toMatch(/Ajusta el dato de la solicitud/)
   })

@@ -58,6 +58,8 @@ export interface RecepcionDemo {
   lotes: LoteRecepcionDemo[]
   /** 0070: posición de Cuarentena prevista. */
   posicionCuarentenaId?: string
+  /** 0075: posición de Recepción elegida al registrar la llegada. */
+  posicionRecepcionId?: string
 }
 
 export interface SolicitudDemo {
@@ -93,6 +95,8 @@ export interface SolicitudDemo {
 
 export interface ActaDemo extends Omit<ActaRecepcionVista, 'faltan' | 'reemplazaANumero' | 'reemplazadaPorNumero'> {
   solicitudId: string
+  /** 0075: firmas de rondas anteriores (la solicitud se corrigió con el acta en borrador). Quedan guardadas pero no cuentan. */
+  firmasAnteriores?: ActaDemo['firmas']
 }
 
 /** Una OC de Compras (solo lectura en el WMS). `recibida` = lo que Compras tiene registrado hoy; se copia a mano. */

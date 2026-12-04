@@ -6,6 +6,7 @@ import { repositorio } from '@/services/repositorio-actual'
 import { puede } from '@/domain/permisos'
 import { ETIQUETA_MOTIVO_RETORNO } from '@/domain/retornos'
 import { ETIQUETA_TIPO_INGRESO, puedeGenerarActa, puedePrepararSolicitud } from '@/domain/entradas'
+import { solicitudCorregible } from '@/domain/entradas-vistas'
 import { formatoFecha, formatoFechaHora } from '@/domain/fechas'
 import { ChipEstado } from '@/components/chips'
 import { AccionesSolicitud } from '@/components/entradas/acciones-solicitud'
@@ -41,6 +42,10 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
   const editableRecepcion = enRecepcion && !sol.bloqueadoPorFirmas && puedeRecibir
   // Ajustar: antes de autorizar lo prepara Dirección Técnica o Sandra; ya programada, también el almacén.
   const puedeAjustar = sol.estado === 'BORRADOR' || sol.estado === 'ENVIADA' ? puedePreparar : puedePreparar || puedeRecibir
+  // 0075: la solicitud se corrige hasta que el acta se emite (las firmas del borrador se reinician); tras anular un acta emitida, también.
+  const corregible = solicitudCorregible(sol)
+  const borrador = sol.actas.find((a) => a.estado === 'BORRADOR')
+  const anulada = sol.actas.find((a) => a.estado === 'ANULADA' && !a.reemplazadaPorNumero)
   const motivoSinActa = enRecepcion ? puedeGenerarActa({
     tipo: sol.tipo, tieneDocOriginal: !!sol.docOriginalNumero, tieneTemperatura: sol.recepcion?.temperaturaC != null,
     lineas: sol.lineas.filter((l) => l.cantidad > 0).map((l) => ({ descripcion: l.descripcion, lote: l.lote, verificacion: l.verificacion, tienePosicion: !!l.posicionId })),
@@ -68,10 +73,10 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
         {sol.tipo === 'DEVOLUCION' && <p className="mt-1 text-sm text-gray-700">Se deja en el Área de Devoluciones y no pasa por Cuarentena: su acta organoléptica decide si va a Aprobado o a Bajas/Rechazados.</p>}
       </header>
 
-      {/* La caja es el ÚNICO lugar con el botón de cada paso (autorizar, registrar la llegada); en recepción, lleva al acta. */}
-      <AvancePasos avance={avanceDeIngreso(sol.estado, sol.id)} roles={ctx.roles} titulo="Dónde va este ingreso y qué sigue" testid="avance-ingreso"
-        accion={sol.estado === 'BORRADOR' || sol.estado === 'ENVIADA' || sol.estado === 'PROGRAMADA'
-          ? <AccionDelPaso solicitud={sol} puedePreparar={puedePreparar} puedeRecibir={puedeRecibir} cuarentenas={cuarentenas} /> : undefined} />
+      {/* Solo informativo: dónde va el proceso, quién hace el siguiente paso y si te toca a ti (sin botones). */}
+      <AvancePasos avance={avanceDeIngreso(sol.estado, sol.id)} roles={ctx.roles} testid="avance-ingreso" />
+
+      {(sol.estado === 'BORRADOR' || sol.estado === 'ENVIADA' || sol.estado === 'PROGRAMADA') && <AccionDelPaso solicitud={sol} puedePreparar={puedePreparar} puedeRecibir={puedeRecibir} posiciones={posiciones} />}
 
       {sol.estado === 'CERRADA' && sol.tipo === 'COMPRA_LOCAL' && <BloqueCantidadFisica bloques={sol.cantidadFisica} ocId={sol.ocId} ocCodigo={sol.ocCodigo} solicitudNumero={sol.numero} />}
 
@@ -85,12 +90,15 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
       <AccionesSolicitud solicitud={sol} puedePreparar={puedePreparar} />
 
       <section aria-labelledby="lineas">
-        <h2 id="lineas" className="font-heading text-lg font-medium uppercase tracking-wide text-gray-800">{enRecepcion ? 'Verifica lo que llegó' : 'Lo que se espera'}</h2>
+        <h2 id="lineas" className="scroll-mt-20 font-heading text-lg font-medium uppercase tracking-wide text-gray-800">{enRecepcion ? 'Revisa lo que llegó contra la guía' : 'Lo que se espera'}</h2>
         <p className="mb-3 text-sm text-gray-600">
-          {enRecepcion ? 'La solicitud dice qué esperamos. Confirma cada línea: si coincide, sigue; si hay una diferencia, la solicitud se actualiza con su motivo y queda el historial. Lo verificado queda en Recepción (en Cuarentena) hasta que el acta se emite.'
+          {enRecepcion ? 'Lo que dice la solicitud ya está en Recepción. Si algo no coincide con la guía o la factura, ajusta la línea o quítala con su motivo: el stock de Recepción se corrige solo y queda el historial. Cuando todo coincida, genera el acta.'
+            : corregible === 'tras-anular' ? 'El acta se anuló y lo recibido volvió a Recepción. Corrige la solicitud (ajusta, quita o agrega líneas) y emite el acta nueva.'
             : sol.estado === 'CERRADA' ? 'Lo recibido, línea por línea.' : 'Producto, lote, vencimiento y cantidad anunciados. Sin inventario todavía.'}
         </p>
-        <LineasSolicitud solicitud={sol} posiciones={posiciones} hoy={panorama.hoy} puedeRecibir={puedeRecibir} puedeAjustar={puedeAjustar} />
+        {corregible && borrador && borrador.firmas.length > 0 && puedeAjustar && <div className="mb-3"><Aviso tipo="atencion" testid="aviso-firmas-se-reinician">El acta {borrador.numero} ya tiene {borrador.firmas.length === 1 ? 'una firma' : `${borrador.firmas.length} firmas`}. Si corriges algo, el acta se actualiza con el mismo número y las firmas se reinician: hay que volver a firmar.</Aviso></div>}
+        {corregible === 'tras-anular' && anulada && <div className="mb-3"><Aviso tipo="info" testid="aviso-tras-anular">El acta {anulada.numero} está anulada: corrige aquí lo que haga falta y luego emite el acta nueva (otro número).</Aviso></div>}
+        <LineasSolicitud solicitud={sol} hoy={panorama.hoy} puedeAjustar={puedeAjustar} corregible={corregible} />
       </section>
 
       {sol.recepcion && (

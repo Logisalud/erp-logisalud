@@ -37,6 +37,8 @@ async function firmar(acta: string, hasta: 3 | 4) {
   await base.como(a.P().charlie.id, (c) => c.query(`select wms.firmar_acta_recepcion($1, 'JEFE_ALMACEN', 'Charlie Chancco')`, [acta]))
   if (hasta === 4) await base.como(a.P().katia.id, (c) => c.query(`select wms.firmar_acta_recepcion($1, 'DIRECCION_TECNICA', 'Katia Zapata')`, [acta]))
 }
+const recibirEn = (sol: string, recepcion: string, cuarentena?: string) => base.como(a.P().charlie.id, async (c) =>
+  (await c.query('select wms.iniciar_recepcion($1, $2, $3) id', [sol, await idPosicion(c, recepcion), cuarentena ? await idPosicion(c, cuarentena) : null])).rows[0].id as string)
 const generarActa = (ing: string) => base.como(a.P().charlie.id, async (c) => (await c.query('select wms.generar_acta_recepcion($1) id', [ing])).rows[0].id as string)
 
 describe('solicitud con una línea que no llega: «Quitar de esta solicitud»', () => {
@@ -109,8 +111,7 @@ describe('el stock existe desde la llegada: en Recepción, estado Cuarentena', (
 
   it('al verificar nace el saldo en Recepción con estado Cuarentena (la entrada del Kardex); Recepción no admite otro estado ni se mueve a mano', async () => {
     const x = await ocYSolicitud(30, [{ lote: 'S-1', cantidad: 30 }])
-    await a.recibir(x.sol, await idPosicion(base.admin, 'A-7'))
-    await verificarEn(x.lineas[0].id, 'A-2')
+    await recibirEn(x.sol, 'A-2', 'A-7')
     expect(await stock(x.sol)).toEqual([{ posicion: 'A-2', area: 'RECEPCION', estado: 'CUARENTENA', cantidad: 30 }])
     const mov = await a.uno(`select m.tipo, m.referencia_tipo from wms.movimientos m join wms.ingreso_lotes il on il.movimiento_recepcion_id = m.id where il.solicitud_linea_id = $1`, [x.lineas[0].id])
     expect(mov).toMatchObject({ tipo: 'INGRESO', referencia_tipo: 'ingreso' })
@@ -153,8 +154,7 @@ describe('el stock existe desde la llegada: en Recepción, estado Cuarentena', (
 describe('acta de cuatro firmas: al emitirse el stock pasa solo a Cuarentena', () => {
   it('con tres firmas no se emite (el stock sigue en Recepción); con la cuarta pasa a la Cuarentena prevista y el ingreso se cierra solo', async () => {
     const x = await ocYSolicitud(12, [{ lote: 'F-1', cantidad: 12 }])
-    const ing = await a.recibir(x.sol, await idPosicion(base.admin, 'A-8'))
-    await verificarEn(x.lineas[0].id, 'A-5')
+    const ing = await recibirEn(x.sol, 'A-5', 'A-8')
     await a.datosRecepcion(ing)
     const acta = await generarActa(ing)
     await firmar(acta, 3)
@@ -225,5 +225,74 @@ describe('alerta: más de 24 horas en Recepción', () => {
       await base.admin.query(`update wms.parametros set valor = '24' where clave = 'plazo_en_recepcion_horas'`)
     }
     expect(Number((await a.uno(`select valor from wms.parametros where clave = 'plazo_en_recepcion_horas'`)).valor)).toBe(24)
+  })
+})
+
+describe('0075: recepción simple — llegada con stock, corregir hasta emitir, firmas que se reinician', () => {
+  const ajustar = (sol: string, ops: unknown[], motivo = 'Según la guía') => base.como(a.P().charlie.id, (c) => c.query('select wms.ajustar_solicitud($1, $2::jsonb, $3)', [sol, j(ops), motivo]))
+  const firmasVigentes = async (acta: string) => Number((await a.uno(`select count(*)::int n from wms.acta_firmas f join wms.actas_recepcion ar on ar.id = f.acta_id and f.ronda = ar.ronda where ar.id = $1`, [acta])).n)
+
+  it('al registrar la llegada el stock aparece en la posición de Recepción elegida, con lo que dice la solicitud', async () => {
+    const x = await ocYSolicitud(50, [{ lote: 'S-A', cantidad: 30 }, { lote: 'S-B', cantidad: 20 }])
+    await base.como(a.P().charlie.id, async (c) => c.query('select wms.iniciar_recepcion($1, $2)', [x.sol, await idPosicion(c, 'A-2')]))
+    expect(await stock(x.sol)).toEqual([{ posicion: 'A-2', area: 'RECEPCION', estado: 'CUARENTENA', cantidad: 30 }, { posicion: 'A-2', area: 'RECEPCION', estado: 'CUARENTENA', cantidad: 20 }])
+    expect(Number((await a.uno(`select count(*)::int n from wms.ingreso_lotes il join wms.ingresos i on i.id = il.ingreso_id where i.solicitud_id = $1 and il.verificacion = 'PENDIENTE'`, [x.sol])).n)).toBe(0)
+    expect((await a.uno('select posicion_cuarentena_id is not null as tiene from wms.ingresos where solicitud_id = $1', [x.sol])).tiene).toBe(true)
+  })
+
+  it('corregir la solicitud con el acta en borrador y firmas: el acta conserva su número, se actualiza y las firmas se reinician', async () => {
+    const x = await ocYSolicitud(40, [{ lote: 'S-C', cantidad: 40 }])
+    const ing = await a.recibir(x.sol)
+    await a.datosRecepcion(ing)
+    const acta = await generarActa(ing)
+    const numero = (await a.uno('select numero from wms.actas_recepcion where id = $1', [acta])).numero
+    await firmar(acta, 3)
+    expect(await firmasVigentes(acta)).toBe(3)
+    await ajustar(x.sol, [{ op: 'LINEA', linea_id: x.lineas[0].id, campo: 'cantidad', valor: '35' }])
+    expect(await stock(x.sol)).toEqual([expect.objectContaining({ area: 'RECEPCION', cantidad: 35 })])
+    const ar = await a.uno('select numero, ronda, estado, contenido from wms.actas_recepcion where id = $1', [acta])
+    expect(ar).toMatchObject({ numero, ronda: 2, estado: 'BORRADOR' })
+    expect(JSON.stringify(ar.contenido)).toContain('35')
+    expect(await firmasVigentes(acta)).toBe(0)
+    expect(Number((await a.uno('select count(*)::int n from wms.acta_firmas where acta_id = $1', [acta])).n)).toBe(3)   // las anteriores quedan guardadas
+    await firmar(acta, 4)
+    expect(await stock(x.sol)).toEqual([expect.objectContaining({ area: 'CUARENTENA', cantidad: 35 })])
+    // Emitida: ni el acta ni la solicitud cambian
+    expect((await falla(ajustar(x.sol, [{ op: 'LINEA', linea_id: x.lineas[0].id, campo: 'cantidad', valor: '30' }]))).message).toMatch(/ya se emitió/)
+  })
+
+  it('tras anular el acta emitida: se corrige la solicitud (no se quita), el stock de Recepción se ajusta y el acta nueva pone al día la organoléptica', async () => {
+    const x = await ocYSolicitud(40, [{ lote: 'S-D', cantidad: 40 }])
+    const ing = await a.recibir(x.sol)
+    await a.datosRecepcion(ing)
+    const acta = await generarActa(ing)
+    await firmar(acta, 4)
+    await base.como(a.P().charlie.id, (c) => c.query('select wms.anular_acta_recepcion($1, $2)', [acta, 'La guía decía 38']))
+    expect(await stock(x.sol)).toEqual([expect.objectContaining({ area: 'RECEPCION', cantidad: 40 })])
+    await ajustar(x.sol, [{ op: 'LINEA', linea_id: x.lineas[0].id, campo: 'cantidad', valor: '38' }])
+    expect(await stock(x.sol)).toEqual([expect.objectContaining({ area: 'RECEPCION', cantidad: 38 })])
+    const nueva = await base.como(a.P().charlie.id, async (c) => (await c.query('select wms.reemitir_acta_recepcion($1) id', [acta])).rows[0].id as string)
+    expect((await a.uno('select numero <> (select numero from wms.actas_recepcion where id = $2) as otro from wms.actas_recepcion where id = $1', [nueva, acta])).otro).toBe(true)
+    await firmar(nueva, 4)
+    expect(await stock(x.sol)).toEqual([expect.objectContaining({ area: 'CUARENTENA', cantidad: 38 })])
+    expect((await a.uno('select cantidad_lote::int as n from wms.actas_organolepticas where ingreso_id = $1', [ing])).n).toBe(38)
+  })
+
+  it('tras anular el acta emitida también se quita una línea: su stock sale de Recepción y su organoléptica sin decidir se elimina (queda en la auditoría)', async () => {
+    const x = await ocYSolicitud(50, [{ lote: 'S-E', cantidad: 30 }, { lote: 'S-F', cantidad: 20 }])
+    const ing = await a.recibir(x.sol)
+    await a.datosRecepcion(ing)
+    const acta = await generarActa(ing)
+    await firmar(acta, 4)
+    expect(await a.q('select 1 from wms.actas_organolepticas where ingreso_id = $1', [ing])).toHaveLength(2)
+    await base.como(a.P().charlie.id, (c) => c.query('select wms.anular_acta_recepcion($1, $2)', [acta, 'La factura trae un solo lote']))
+    const linea = x.lineas.find((l) => l.lote === 'S-F')!
+    await base.como(a.P().charlie.id, (c) => c.query('select wms.ajustar_solicitud($1, $2::jsonb, $3)', [x.sol, j([{ op: 'QUITAR', linea_id: linea.id, motivo: 'NO_FACTURADO' }]), 'Quitada: no facturado']))
+    expect(await stock(x.sol)).toEqual([expect.objectContaining({ area: 'RECEPCION', cantidad: 30 })])
+    expect(await a.q('select 1 from wms.actas_organolepticas where ingreso_id = $1', [ing])).toHaveLength(1)
+    expect(await a.q(`select 1 from wms.audit_events where evento = 'acta_organoleptica_eliminada'`)).not.toHaveLength(0)
+    const nueva = await base.como(a.P().charlie.id, async (c) => (await c.query('select wms.reemitir_acta_recepcion($1) id', [acta])).rows[0].id as string)
+    await firmar(nueva, 4)
+    expect(await stock(x.sol)).toEqual([expect.objectContaining({ area: 'CUARENTENA', cantidad: 30 })])
   })
 })
