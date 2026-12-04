@@ -7,8 +7,8 @@
 --    stock de Recepción (reversa vinculada + entrada nueva) y queda en el historial. Si el acta en borrador ya tenía firmas, se REINICIAN: el acta
 --    sube de «ronda» (`actas_recepcion.ronda`) y las firmas de la ronda anterior quedan guardadas pero dejan de contar. El acta conserva su número.
 -- 3. Con el acta emitida, ni el acta ni la solicitud cambian. Para corregir: se anula el acta (el stock vuelve a Recepción, 0070), se ajusta la
---    solicitud (cantidad, lote o vencimiento; quitar una línea ya no) y se genera un acta nueva con otro número (`reemitir_acta_recepcion`). Al emitirse,
---    sus actas organolépticas se ponen al día (cantidad y muestra) y se crean las de las líneas nuevas.
+--    solicitud (también quitar o agregar líneas) y se genera un acta nueva con otro número (`reemitir_acta_recepcion`). Al emitirse, sus actas
+--    organolépticas se ponen al día (cantidad y muestra) y se crean las de las líneas nuevas; la de una línea quitada (sin decidir) se elimina y queda en la auditoría.
 --
 -- Re-ejecutable. Se aplica a mano (nunca al mergear). Requiere 0070.
 
@@ -133,13 +133,28 @@ update wms.ingresos i set posicion_recepcion_id = (select il.posicion_id from wm
 -- Tras anular un acta emitida: la recepción ya estaba confirmada. Las líneas cambiadas corrigen su saldo en Recepción; las nuevas entran.
 create or replace function wms._sincronizar_recepcion_confirmada(p_solicitud uuid) returns void
 language plpgsql security definer set search_path = wms, pg_temp as $$
-declare i wms.ingresos; l wms.solicitud_ingreso_lineas; x wms.ingreso_lotes;
+declare i wms.ingresos; l wms.solicitud_ingreso_lineas; x wms.ingreso_lotes; o wms.actas_organolepticas;
 begin
   select * into i from wms.ingresos where solicitud_id = p_solicitud and estado = 'CONFIRMADO';
   if not found then return; end if;
-  for l in select * from wms.solicitud_ingreso_lineas where solicitud_id = p_solicitud and cantidad > 0 loop
+  for l in select * from wms.solicitud_ingreso_lineas where solicitud_id = p_solicitud loop
     select * into x from wms.ingreso_lotes where solicitud_linea_id = l.id;
-    if x.id is null then
+    if l.cantidad = 0 then
+      -- Línea quitada: su saldo sale de Recepción, su organoléptica en borrador se elimina (queda en la auditoría) y su faltante se cierra.
+      if x.id is not null then
+        perform wms._revertir_stock_linea(x.id, 'La línea se quitó tras anular el acta');
+        select * into o from wms.actas_organolepticas where ingreso_lote_id = x.id;
+        if o.id is not null then
+          perform wms.registrar_audit('acta_organoleptica_eliminada', 'actas_organolepticas', o.id::text, to_jsonb(o), null,
+            'La línea se quitó de la solicitud tras anular el acta de recepción');
+          update wms.expediente_faltantes set estado = 'RESUELTO', resuelto_por = auth.uid(), resuelto_en = now(),
+                 nota = 'La línea se quitó de la solicitud tras anular el acta de recepción'
+           where tipo = 'ACTA_ORGANOLEPTICA' and estado = 'ABIERTO' and documento like 'Acta organoléptica ' || o.numero || ' %';
+          delete from wms.actas_organolepticas where id = o.id;
+        end if;
+        delete from wms.ingreso_lotes where id = x.id;
+      end if;
+    elsif x.id is null then
       insert into wms.ingreso_lotes (ingreso_id, solicitud_linea_id, producto_id, lote_codigo, cantidad, vence, vence_texto_original, posicion_id, verificacion)
       values (i.id, l.id, l.producto_id, l.lote, l.cantidad, l.vence, l.vence_texto_original, i.posicion_recepcion_id, 'AJUSTADA');
     elsif (x.cantidad, x.lote_codigo, x.vence) is distinct from (l.cantidad, l.lote, l.vence) then
@@ -150,6 +165,17 @@ begin
     end if;
   end loop;
 end $$;
+
+-- Una organoléptica sin decidir se elimina solo en la corrección tras anular el acta (línea quitada); nunca una firmada.
+select wms._parchar_funcion('trg_acta_org_guardia',
+  $q$  if tg_op = 'DELETE' then
+    raise exception 'Un acta no se borra' using errcode = 'P0001';$q$,
+  $q$  if tg_op = 'DELETE' then
+    if old.estado <> 'FIRMADA' and old.decision is null and coalesce(nullif(current_setting('wms.correccion_tras_anular', true), ''), '-')
+         = coalesce((select solicitud_id::text from wms.ingresos where id = old.ingreso_id), '') then
+      return old;
+    end if;
+    raise exception 'Un acta no se borra' using errcode = 'P0001';$q$);
 
 -- Las líneas de una solicitud cerrada no se tocan, salvo en la corrección tras anular su acta (la marca la pone ajustar_solicitud en su transacción).
 select wms._parchar_funcion('trg_solicitud_linea_guardia',
@@ -192,14 +218,6 @@ begin
     if exists (select 1 from wms.actas_organolepticas o where o.ingreso_id = i.id and o.decision is not null) then
       raise exception 'Dirección Técnica ya decidió un lote de este ingreso: la solicitud ya no se corrige' using errcode = 'P0001';
     end if;
-    for op in select * from jsonb_array_elements(coalesce(p_cambios, '[]'::jsonb)) loop
-      if op->>'op' = 'QUITAR' or (op->>'op' = 'LINEA' and op->>'campo' = 'cantidad' and coalesce(op->>'valor', '') ~ '^0+$') then
-        raise exception 'Con un acta ya emitida (y anulada) no se quita una línea: corrige su cantidad, lote o vencimiento' using errcode = 'P0001';
-      end if;
-      if op->>'op' = 'AGREGAR_LINEA' then
-        raise exception 'Con un acta ya emitida (y anulada) no se agrega un producto: hazlo en una solicitud nueva' using errcode = 'P0001';
-      end if;
-    end loop;
     v_post := true;
   end if;
   if s.estado in ('BORRADOR', 'ENVIADA') then

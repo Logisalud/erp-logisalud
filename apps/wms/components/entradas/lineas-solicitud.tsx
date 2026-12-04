@@ -136,13 +136,13 @@ function TarjetaLinea({ solicitud, linea, hoy, ajustable, quitable }: { solicitu
 
 /**
  * Las líneas de la solicitud. Se corrigen («Ajustar» / «Quitar») hasta que el acta se emite (0075): antes de que llegue, en Recepción contra la guía
- * (el stock se corrige solo; si el acta en borrador tiene firmas, se reinician) y, tras anular un acta emitida, solo cantidad, lote o vencimiento.
+ * (el stock se corrige solo; si el acta en borrador tiene firmas, se reinician) y, tras anular un acta emitida, también.
  */
 export function LineasSolicitud({ solicitud, hoy, puedeAjustar, corregible }: { solicitud: SolicitudDetalle; hoy: string; puedeAjustar: boolean; corregible: 'libre' | 'tras-anular' | null }) {
   const ajustable = puedeAjustar && !!corregible
   return (
     <ul className="space-y-3">
-      {solicitud.lineas.map((l) => <TarjetaLinea key={`${l.id}:${l.cantidad}:${l.lote}:${l.vence}`} solicitud={solicitud} linea={l} hoy={hoy} ajustable={ajustable} quitable={corregible === 'libre'} />)}
+      {solicitud.lineas.map((l) => <TarjetaLinea key={`${l.id}:${l.cantidad}:${l.lote}:${l.vence}`} solicitud={solicitud} linea={l} hoy={hoy} ajustable={ajustable} quitable={!!corregible} />)}
     </ul>
   )
 }

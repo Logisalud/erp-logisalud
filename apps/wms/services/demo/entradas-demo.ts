@@ -329,13 +329,24 @@ function reponerRecepcion(e: EstadoDemo, s: SolicitudDemo, actor: Actor): string
   return null
 }
 
-/** 0075: tras anular un acta emitida, las filas cambiadas corrigen su saldo en Recepción. */
+/** 0075: tras anular un acta emitida, las filas cambiadas corrigen su saldo en Recepción; una línea quitada sale (y su organoléptica sin decidir se elimina); una nueva entra. */
 function sincronizarRecepcionConfirmada(e: EstadoDemo, s: SolicitudDemo, actor: Actor) {
   const r = s.recepcion
   if (!r?.confirmado) return
+  for (const x of r.lotes.filter((y) => !s.lineas.some((l) => l.id === y.lineaId && l.cantidad > 0))) {
+    revertirStockLinea(e, x, 'La línea se quitó tras anular el acta', actor)
+    const o = e.organolepticas.find((y) => y.ingresoLoteId === x.id && !y.decision)
+    if (o) {
+      e.organolepticas.splice(e.organolepticas.indexOf(o), 1)
+      for (const f of e.expedientes.find((y) => y.id === s.expedienteId)?.faltantes ?? []) if (f.estado === 'ABIERTO' && f.documento.startsWith(`Acta organoléptica ${o.numero} `)) f.estado = 'RESUELTO'
+      registrar(e, actor, 'acta_organoleptica_eliminada', 'actas_organolepticas', o.numero, 'La línea se quitó de la solicitud tras anular el acta de recepción')
+    }
+  }
+  r.lotes = r.lotes.filter((x) => s.lineas.some((l) => l.id === x.lineaId && l.cantidad > 0))
   for (const l of s.lineas) {
+    if (l.cantidad === 0) continue
     const x = r.lotes.find((y) => y.lineaId === l.id)
-    if (!x || l.cantidad === 0) continue
+    if (!x) { r.lotes.push({ id: nuevoId(), lineaId: l.id, verificacion: 'AJUSTADA', foto: foto(l), posicionId: r.posicionRecepcionId }); continue }
     const f = foto(l)
     if (f.cantidad !== x.foto.cantidad || f.lote !== x.foto.lote || f.vence !== x.foto.vence) {
       revertirStockLinea(e, x, 'La solicitud cambió tras anular el acta', actor)
@@ -881,8 +892,6 @@ export class MotorEntradas {
       if (s.tipo === 'DEVOLUCION') return falla('Una devolución con acta emitida no se corrige aquí: avisa a Dirección Técnica')
       const ids = new Set(s.recepcion.lotes.map((x) => x.id))
       if (e.organolepticas.some((o) => ids.has(o.ingresoLoteId) && o.decision)) return falla('Dirección Técnica ya decidió un lote de este ingreso: la solicitud ya no se corrige')
-      if (cambios.some((c) => c.op === 'QUITAR' || (c.op === 'LINEA' && c.campo === 'cantidad' && /^0+$/.test(c.valor)))) return falla('Con un acta ya emitida (y anulada) no se quita una línea: corrige su cantidad, lote o vencimiento')
-      if (cambios.some((c) => c.op === 'AGREGAR_LINEA')) return falla('Con un acta ya emitida (y anulada) no se agrega un producto: hazlo en una solicitud nueva')
     }
     if (s.estado === 'BORRADOR' || s.estado === 'ENVIADA') {
       const perm = sinPermisoPreparar(actor)
@@ -1093,6 +1102,15 @@ export class MotorEntradas {
           const l = s.lineas.find((y) => y.id === x.lineaId)!
           const plan = planDeLote(e, s, l, new Set(e.panorama.lotes.filter((q) => q.propietarioId === s.propietarioId && s.lineas.some((y) => y.productoId === q.productoId && y.lote === q.codigo)).map((q) => q.id)))
           Object.assign(o, { lote: l.lote, vence: l.vence, venceTexto: l.venceTexto, cantidadLote: l.cantidad, cantidadMuestra: plan.muestra, regimenMuestreo: plan.regimen, tablaMuestreo: plan.tablaCodigo })
+        }
+        const exp = e.expedientes.find((y) => y.id === s.expedienteId)
+        for (const x of s.recepcion.lotes.filter((y) => !e.organolepticas.some((o) => o.ingresoLoteId === y.id))) {
+          const l = s.lineas.find((y) => y.id === x.lineaId)!
+          const numero = siguienteCorrelativo(e, 'O')
+          const o = organolepticaDe(e, s, l, x, numero, new Set(s.recepcion.lotes.map((y) => y.enRecepcion?.loteId).filter((v): v is string => !!v)))
+          o.actaRecepcion = a.numero
+          e.organolepticas.push(o)
+          exp?.faltantes.push({ id: nuevoId(), tipo: 'ACTA_ORGANOLEPTICA', documento: `Acta organoléptica ${numero} · ${o.producto} · lote ${o.lote}`, responsable: 'Dirección Técnica', estado: 'ABIERTO' })
         }
       }
     }

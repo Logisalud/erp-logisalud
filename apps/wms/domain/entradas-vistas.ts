@@ -498,7 +498,7 @@ export const ESTADO_UNIDADES: Estado[] = ['CUARENTENA', 'DEVOLUCIONES', 'APROBAD
 
 /**
  * 0075: ¿se puede corregir la solicitud? Hasta que el acta se emite, siempre («libre»; si el acta en borrador tiene firmas, se reinician).
- * Con el acta emitida, no. Tras anularla, sí («tras-anular»: cantidad, lote o vencimiento; ni quitar ni agregar), salvo en una devolución o si
+ * Con el acta emitida, no. Tras anularla, sí («tras-anular»: también quitar o agregar líneas), salvo en una devolución o si
  * Dirección Técnica ya decidió algún lote.
  */
 export function solicitudCorregible(s: Pick<SolicitudDetalle, 'estado' | 'tipo' | 'actas' | 'organolepticas'>): 'libre' | 'tras-anular' | null {

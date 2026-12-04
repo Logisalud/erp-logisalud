@@ -44,10 +44,10 @@ describe('revisar lo que llegó contra la guía (0075)', () => {
     await waitFor(() => expect(ajustarSolicitudAccion).toHaveBeenCalledWith('s1', [{ op: 'LINEA', lineaId: 'l1', campo: 'cantidad', valor: '45' }], 'Faltaron 5'))
   })
 
-  it('tras anular un acta emitida se ajusta pero no se quita; sin permiso, nada', () => {
+  it('tras anular un acta emitida también se ajusta y se quita; sin permiso, nada', () => {
     const { rerender } = render(<LineasSolicitud solicitud={base} hoy="2026-10-08" puedeAjustar corregible="tras-anular" />)
     expect(screen.getByTestId('ajustar-linea')).toBeInTheDocument()
-    expect(screen.queryByTestId('quitar-linea')).toBeNull()
+    expect(screen.getByTestId('quitar-linea')).toBeInTheDocument()
     rerender(<LineasSolicitud solicitud={base} hoy="2026-10-08" puedeAjustar={false} corregible="libre" />)
     expect(screen.queryByTestId('ajustar-linea')).toBeNull()
     expect(screen.getByTestId('cantidad-linea')).toHaveTextContent('50')

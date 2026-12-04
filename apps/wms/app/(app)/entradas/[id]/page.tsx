@@ -93,7 +93,7 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
         <h2 id="lineas" className="scroll-mt-20 font-heading text-lg font-medium uppercase tracking-wide text-gray-800">{enRecepcion ? 'Revisa lo que llegó contra la guía' : 'Lo que se espera'}</h2>
         <p className="mb-3 text-sm text-gray-600">
           {enRecepcion ? 'Lo que dice la solicitud ya está en Recepción. Si algo no coincide con la guía o la factura, ajusta la línea o quítala con su motivo: el stock de Recepción se corrige solo y queda el historial. Cuando todo coincida, genera el acta.'
-            : corregible === 'tras-anular' ? 'El acta se anuló y lo recibido volvió a Recepción. Corrige cantidad, lote o vencimiento y emite el acta nueva.'
+            : corregible === 'tras-anular' ? 'El acta se anuló y lo recibido volvió a Recepción. Corrige la solicitud (ajusta, quita o agrega líneas) y emite el acta nueva.'
             : sol.estado === 'CERRADA' ? 'Lo recibido, línea por línea.' : 'Producto, lote, vencimiento y cantidad anunciados. Sin inventario todavía.'}
         </p>
         {corregible && borrador && borrador.firmas.length > 0 && puedeAjustar && <div className="mb-3"><Aviso tipo="atencion" testid="aviso-firmas-se-reinician">El acta {borrador.numero} ya tiene {borrador.firmas.length === 1 ? 'una firma' : `${borrador.firmas.length} firmas`}. Si corriges algo, el acta se actualiza con el mismo número y las firmas se reinician: hay que volver a firmar.</Aviso></div>}
