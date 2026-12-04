@@ -63,7 +63,9 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
       <header>
         <div className="flex flex-wrap items-center gap-2"><ChipTipoIngreso tipo={sol.tipo} /><ChipPaso paso={sol.paso} tipo={sol.tipo} /></div>
         <h1 className="tabular mt-2 font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900" data-testid="titulo-solicitud">{titulo}</h1>
-        <p className="mt-1 text-gray-700">{ETIQUETA_TIPO_INGRESO[sol.tipo]} · propietario <strong>{sol.propietario}</strong>{referencia ? ` · ${referencia}` : ''}{sol.contraparteNombre ? ` · ${sol.contraparteNombre}` : ''}</p>
+        <p className="mt-1 text-gray-700">{ETIQUETA_TIPO_INGRESO[sol.tipo]}{sol.tipo === 'COMPRA_LOCAL'
+          ? <> · proveedor <strong>{sol.contraparteNombre ?? '—'}</strong>{referencia ? ` · ${referencia}` : ''}</>
+          : <> · empresa <strong>{sol.propietario}</strong>{referencia ? ` · ${referencia}` : ''}{sol.contraparteNombre && sol.contraparteNombre !== sol.propietario ? ` · ${sol.contraparteNombre}` : ''}</>}</p>
         <p className="text-sm text-gray-600">Preparada el {formatoFechaHora(sol.creadoEn)}{sol.creadoPor ? ` por ${sol.creadoPor}` : ''}{sol.guiaNumero && sol.tipo === 'COMPRA_LOCAL' ? ` · guía ${sol.guiaNumero}` : ''}{sol.fechaPrevista ? ` · llega el ${formatoFecha(sol.fechaPrevista)}` : ''}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <a className="btn-secondary btn-sm" href={`${prefijo}/entradas/${sol.id}/pdf`} target="_blank" rel="noopener" data-testid="pdf-solicitud"><Download className="h-4 w-4" aria-hidden />Solicitud en PDF</a>
