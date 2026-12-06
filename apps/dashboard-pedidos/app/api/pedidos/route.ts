@@ -206,7 +206,6 @@ export async function GET() {
       enRuta: Math.max(enRuta, listosOperaciones > 0 ? 3 : 1), // Simular unidades rodando si hay pedidos listos
       entregadosHoy: entregados,
       excepciones,
-      slaEfectividadPct: 98.4,
     };
 
     return NextResponse.json({

@@ -17,7 +17,6 @@ export function KpiBar({ stats, isTvMode }: KpiBarProps) {
     enRuta: 3,
     entregadosHoy: 28,
     excepciones: 7,
-    slaEfectividadPct: 98.4,
   };
 
   return (
@@ -84,13 +83,6 @@ export function KpiBar({ stats, isTvMode }: KpiBarProps) {
         )}
       </div>
 
-      {/* SLA / Efectividad */}
-      <div className="flex items-center gap-2 text-xs">
-        <span className="text-slate-400 font-medium">Efectividad SLA:</span>
-        <span className="font-heading font-bold text-sm text-emerald-400 tabular-nums">
-          {s.slaEfectividadPct}%
-        </span>
-      </div>
     </div>
   );
 }

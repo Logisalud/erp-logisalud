@@ -79,7 +79,6 @@ export interface DashboardStats {
   enRuta: number;
   entregadosHoy: number;
   excepciones: number;
-  slaEfectividadPct: number;
 }
 
 export interface LiveTickerEvent {
