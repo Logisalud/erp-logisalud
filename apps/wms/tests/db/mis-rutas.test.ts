@@ -133,4 +133,12 @@ describe('Mis rutas', () => {
     const pp = (await uno(`insert into wms.ruta_paradas (ruta_id, secuencia, pedido_id, pedido_despacho_id, activa) values ($1, 1, 'x-lib', $2, true) returning id`, [r2, pd])).id
     expect((await falla(evento(conductor, pp, 'LLEGUE'))).message).toMatch(/todavía no salió/)
   })
+  it('ve sus rutas en curso aunque la fecha no sea hoy; las cerradas, solo el día de su fecha (0079)', async () => {
+    const c = `(select id from wms.personal_transporte where usuario_id = '${conductor}')`
+    const manana = (await uno(`insert into wms.rutas (numero, fecha, estado, conductor_id, creada_por) values ('RUT-TEST-M', ($1::date + 1), 'EN_RUTA', ${c}, $2) returning id`, [hoy, jt])).id
+    const ayer = (await uno(`insert into wms.rutas (numero, fecha, estado, conductor_id, creada_por) values ('RUT-TEST-A', ($1::date - 1), 'CERRADA', ${c}, $2) returning id`, [hoy, jt])).id
+    const ids = (await mias(conductor)).map((r) => r.id)
+    expect(ids).toContain(manana)
+    expect(ids).not.toContain(ayer)
+  })
 })
