@@ -62,6 +62,8 @@ export async function liberarUnidadAccion(rutaId: string) { return repositorio()
 export async function confirmarSalidaRutaAccion(rutaId: string) { return repositorio().confirmarSalidaRuta(rutaId, await quien()) }
 
 // ── OS-3: guía electrónica, anulación por casos y avisos a Pedidos ────────────────────────────────────────────────────
+/** 0076: corregir la dirección y el ubigeo de entrega antes de emitir la guía. */
+export async function corregirLlegadaGuiaAccion(salidaId: string, c: { direccion: string; ubigeo: string; motivo: string }) { return repositorio().corregirLlegadaGuia(salidaId, c, await quien()) }
 export async function emitirGuiaElectronicaAccion(salidaId: string, traslado: TrasladoGuia) { return emitirGuiaElectronica(salidaId, traslado, await quien()) }
 export async function consultarEstadoGuiaAccion(guiaId: string, numero: string, salidaId: string) { return consultarEstadoGuia(guiaId, numero, salidaId, await quien()) }
 export async function anularGuiaAccion(guiaId: string, caso: CasoAnulacion, motivo: string) { return anularGuiaConCaso(guiaId, caso, motivo, await quien()) }

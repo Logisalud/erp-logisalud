@@ -5,7 +5,7 @@ import {
   type GuiaVista, type ItemPaquete, type LineaGuia, type PaqueteSalida,
 } from '@/domain/documentacion'
 import {
-  motivoDeTraslado, normalizarGuiaModo, validarRegistroGuiaPanel, parametroDescripcionOtros, parametroMotivoDeTipo, type CasoAnulacion, type DatosGuia, type EventoPedidos, type EstadoSunat, type RespuestaConsulta, type ModoNubefact, type OrigenGuia, type RegistroGuiaPanel, type RespuestaEmision, type TrasladoGuia,
+  motivoDeTraslado, normalizarGuiaModo, validarLlegadaCorregida, validarRegistroGuiaPanel, parametroDescripcionOtros, parametroMotivoDeTipo, type CasoAnulacion, type DatosGuia, type EventoPedidos, type EstadoSunat, type RespuestaConsulta, type ModoNubefact, type OrigenGuia, type RegistroGuiaPanel, type RespuestaEmision, type TrasladoGuia,
 } from '@/domain/guia-electronica'
 import type { GuiaFila } from '@/domain/guias-busqueda'
 import { estadoDePreGuia, numeroDePreGuia, type PreGuiaVista } from '@/domain/pre-guia'
@@ -144,14 +144,17 @@ export class DocumentacionSupabase extends DocumentosSupabase implements Reposit
     if (error || !data) return null
     const c = data as Record<string, any>
     // SA-2: en una venta manual todavía sin pedido en la bandeja, el cliente es el que se escribió en la orden
-    const { data: sal } = await sch().from('salidas').select('cliente_manual, pedido_numero').eq('id', salidaId).maybeSingle()
+    const { data: sal } = await sch().from('salidas').select('cliente_manual, pedido_numero, llegada_corregida').eq('id', salidaId).maybeSingle()
     const cm = ((sal as Fila | null)?.cliente_manual ?? null) as Record<string, unknown> | null
     const cli = (c.pedido?.snapshot?.cliente ?? (cm ? { nombre: cm.razon_social, ruc: cm.ruc, direccion: cm.direccion, ubigeo: cm.ubigeo } : {})) as Record<string, unknown>
     const tipoDocumento = !c.pedido?.snapshot?.cliente && cm?.tipo_documento === 'DNI' ? ('DNI' as const) : undefined
     const par = (c.parametros ?? {}) as Record<string, string>
+    const lc = ((sal as Fila | null)?.llegada_corregida ?? null) as Record<string, unknown> | null
+    const llegadaCorregida = lc && s(lc.direccion) && s(lc.ubigeo) ? { direccion: s(lc.direccion)!, ubigeo: s(lc.ubigeo)!, motivo: s(lc.motivo) ?? '' } : undefined
     return {
       salidaId, salidaNumero: String(c.salida.numero), tipo: c.salida.tipo, conforme: Boolean(c.salida.conforme), pedidoNumero: s(c.pedido?.numero) ?? s((sal as Fila | null)?.pedido_numero),
-      destinatario: { nombre: s(c.pedido?.cliente) ?? s(cli.nombre), ruc: s(c.pedido?.ruc) ?? s(cli.ruc), direccion: s(cli.direccion), ubigeo: s(cli.ubigeo), distrito: s(cli.distrito), tipoDocumento },
+      destinatario: { nombre: s(c.pedido?.cliente) ?? s(cli.nombre), ruc: s(c.pedido?.ruc) ?? s(cli.ruc), direccion: llegadaCorregida?.direccion ?? s(cli.direccion), ubigeo: llegadaCorregida?.ubigeo ?? s(cli.ubigeo), distrito: s(cli.distrito), tipoDocumento },
+      llegadaCorregida,
       lineas: ((c.lineas ?? []) as { producto_codigo: string; producto: string; lote: string; vence: string | null; cantidad: number }[])
         .map((l): LineaGuia => ({ productoCodigo: l.producto_codigo, producto: l.producto, lote: l.lote, vence: l.vence ? dia(l.vence) : null, cantidad: Number(l.cantidad) })),
       bultos: Number(c.bultos ?? 0),
@@ -163,6 +166,14 @@ export class DocumentacionSupabase extends DocumentosSupabase implements Reposit
       motivoCodigo: s(par[parametroMotivoDeTipo(c.salida.tipo)]), motivoOtrosDescripcion: s(par[parametroDescripcionOtros(c.salida.tipo)]), correlativoConfirmado: Boolean(c.correlativo?.confirmado),
       reglasBaja: { plazoHoras: par.sunat_baja_plazo_horas ?? 'PENDIENTE', trasInicioTraslado: par.sunat_baja_tras_inicio_traslado ?? 'PENDIENTE', soportadaPorApi: par.nubefact_baja_soportada ?? 'PENDIENTE' },
     }
+  }
+
+  async corregirLlegadaGuia(salidaId: string, c: { direccion: string; ubigeo: string; motivo: string }, _actor: Actor): Promise<ResultadoAccion> {
+    const errores = validarLlegadaCorregida(c)
+    const [campo, mensaje] = Object.entries(errores)[0] ?? []
+    if (campo) return { ok: false, mensaje: mensaje!, errores }
+    const { error } = await rpc('corregir_llegada_guia', { p_salida: salidaId, p_direccion: c.direccion.trim(), p_ubigeo: c.ubigeo.trim(), p_motivo: c.motivo.trim() })
+    return error ? mal(error) : { ok: true }
   }
 
   async registrarGuiaElectronica(salidaId: string, r: Extract<RespuestaEmision, { ok: true }>, t: TrasladoGuia, payload: unknown, _actor: Actor): Promise<ResultadoAccion<{ id: string; numero: string }>> {

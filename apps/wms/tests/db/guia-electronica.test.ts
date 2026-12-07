@@ -289,3 +289,23 @@ describe('flujo en dos pasos con Nubefact (generar y luego consultar)', () => {
     await emitir(jt, o.salida)
   })
 })
+
+describe('0076: corregir la dirección y el ubigeo de entrega de la guía', () => {
+  const corregir = (quien: string, salida: string, dir: string, ub: string, motivo: string) =>
+    como(quien, async (c) => (await c.query('select wms.corregir_llegada_guia($1, $2, $3, $4) r', [salida, dir, ub, motivo])).rows[0].r as Record<string, unknown>)
+
+  it('quien emite la guía la corrige con motivo (queda auditado, el pedido no cambia); con guía vigente ya no', async () => {
+    const o = await orden('F-9.1', 3)
+    expect((await falla(corregir(aux1, o.salida, 'Av. Los Olivos 123', '150117', 'Pedido sin ubigeo'))).message).toMatch(/No tienes permiso/)
+    expect((await falla(corregir(jt, o.salida, 'Av. Los Olivos 123', '1501', 'Pedido sin ubigeo'))).message).toMatch(/6 números/)
+    expect((await falla(corregir(jt, o.salida, 'Av. Los Olivos 123', '150117', 'x'))).message).toMatch(/por qué/)
+    const r = await corregir(jt, o.salida, 'Av. Los Olivos 123', '150117', 'Pedido sin ubigeo')
+    expect(r).toMatchObject({ direccion: 'Av. Los Olivos 123', ubigeo: '150117', motivo: 'Pedido sin ubigeo' })
+    expect((await uno('select llegada_corregida from wms.salidas where id = $1', [o.salida])).llegada_corregida).toMatchObject({ ubigeo: '150117' })
+    expect(Number((await uno(`select count(*)::int n from wms.audit_events where evento = 'guia_llegada_corregida' and entidad_id = $1`, [o.salida])).n)).toBe(1)
+    await conformar(sandra, o.op)
+    await aRuta(o.salida)
+    await emitir(jt, o.salida)
+    expect((await falla(corregir(jt, o.salida, 'Av. Los Olivos 999', '150117', 'Otra corrección'))).message).toMatch(/ya tiene su guía/)
+  })
+})

@@ -364,6 +364,8 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     'renombrar_producto', 'firmar_acta_organoleptica', 'cambiar_campos_ficha_obligatorios',
     // 0073: firma guardada en el perfil (toma auth.uid()); `_crear_tarea_traslado` y `_cerrar_tareas_traslado` son internas
     'guardar_mi_firma',
+    // 0076: corregir la dirección y el ubigeo de entrega de la guía
+    'corregir_llegada_guia',
   ]
 
   it('solo la API conocida tiene EXECUTE para authenticated; los ayudantes internos no', async () => {

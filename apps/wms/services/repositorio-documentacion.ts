@@ -35,6 +35,8 @@ export interface RepositorioDocumentacion {
 
   /** Todo lo que la guía electrónica toma del WMS (destinatario, líneas por lote, ruta, vehículo, conductor, bultos, punto de partida). */
   datosGuia(salidaId: string): Promise<DatosGuia | null>
+  /** 0076: corrige la dirección y el ubigeo de entrega de la guía (con motivo; solo sin guía vigente). La copia del pedido no cambia. */
+  corregirLlegadaGuia(salidaId: string, c: { direccion: string; ubigeo: string; motivo: string }, actor: Actor): Promise<ResultadoAccion>
   /**
    * Reserva el número de la próxima guía de la serie, de forma atómica (D-162): una sola guía en curso por serie, y una guía REAL no se reserva hasta que alguien confirme el
    * correlativo inicial. `reintento`: ese número ya estaba reservado para esta misma orden (un envío anterior no terminó): se pregunta a Nubefact antes de volver a enviar.
