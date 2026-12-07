@@ -152,7 +152,7 @@ describe('«Numeración de guías»', () => {
     expect(screen.getByTestId('correlativo-estado')).toHaveTextContent('Correlativo confirmado')
     expect(screen.getByTestId('numeracion-en-curso')).toHaveTextContent('TTT1-00002901 (OS-2026-00005)')
     expect(screen.queryByTestId('form-confirmar-correlativo')).toBeNull()
-    await userEvent.click(within(screen.getByTestId('corregir-correlativo')).getByText('Corregir el correlativo'))
+    await userEvent.click(within(screen.getByTestId('corregir-correlativo')).getByText('Corregir el correlativo', { selector: 'summary' }))
     expect(screen.getByTestId('corregir-correlativo-boton')).toBeDisabled()
     await userEvent.type(screen.getByTestId('correlativo-ultimo'), '2905')
     await userEvent.type(screen.getByTestId('correlativo-motivo'), 'Alguien emitió desde el panel')
