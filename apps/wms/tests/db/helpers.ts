@@ -71,6 +71,7 @@ export const SQL = {
   m0073: () => leer('supabase/migrations/0073_wms_traslado_firma_inicio.sql'),
   m0074: () => leer('supabase/migrations/0074_wms_administrador_como_dt_en_el_piloto.sql'),
   m0075: () => leer('supabase/migrations/0075_wms_recepcion_simple.sql'),
+  m0076: () => leer('supabase/migrations/0076_wms_corregir_llegada_de_la_guia.sql'),
   m0068: () => leer('supabase/migrations/0068_wms_seguimiento_estado_de_pagos_del_cliente.sql'),
   m0067: () => leer('supabase/migrations/0067_wms_stock_para_el_cliente_de_almacenamiento.sql'),
   m0066: () => leer('supabase/migrations/0066_wms_numero_de_pre_guia_cancelada_se_reutiliza.sql'),
@@ -199,6 +200,7 @@ export async function crearBaseDePrueba(opciones: { conSeed?: boolean; sinMigrac
   if (!opciones.sinMigracion0012) await admin.query(SQL.m0073())
   if (!opciones.sinMigracion0012) await admin.query(SQL.m0074())
   if (!opciones.sinMigracion0012) await admin.query(SQL.m0075())
+  if (!opciones.sinMigracion0012) await admin.query(SQL.m0076())
   // La 0061 apaga el embalaje y el escaneo del QR (decisión de producción); las pruebas de siempre corren con el flujo anterior y las de la 0061 los apagan a propósito.
   if (!opciones.sinMigracion0012) await admin.query(`update wms.parametros set valor = 'SI' where clave in ('embalaje_activo', 'carga_escaneo_qr'); update wms.parametros set valor = '1501,0701' where clave = 'ubigeos_lima_metropolitana'`)
   // Solo para las pruebas: los datos de prueba de producto_regulatorio nacen COMPLETOS (los seis datos que pide la 0041); las pruebas de «incompleto» los vacían con un UPDATE.

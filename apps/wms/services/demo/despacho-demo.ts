@@ -50,6 +50,8 @@ export interface SalidaDemo {
   pedidoNumero?: string; porConciliar?: boolean; clienteManual?: ClienteManual
   /** 0059: la nota de la orden. */
   nota?: string
+  /** 0076: dirección y ubigeo de entrega corregidos en el WMS para la guía. */
+  llegadaCorregida?: { direccion: string; ubigeo: string; motivo: string }
   /** Tipo B: la GRE del cliente (número y PDF) y a nombre de qué propietario se creó. */
   greNumero?: string; greArchivo?: string; enNombreDe?: string
   /** D-161: motivo escrito para continuar una devolución al proveedor con menos de 90 días para vencer. */

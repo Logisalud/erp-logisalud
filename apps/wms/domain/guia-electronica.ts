@@ -106,6 +106,8 @@ export interface DatosGuia {
   pedidoNumero?: string
   /** `ruc` es el número del documento: el RUC o, en una muestra a nombre de un trabajador, su DNI (`tipoDocumento: 'DNI'`, D-165). */
   destinatario: { nombre?: string; ruc?: string; direccion?: string; ubigeo?: string; distrito?: string; tipoDocumento?: 'RUC' | 'DNI' }
+  /** 0076: la dirección y el ubigeo de entrega se corrigieron en el WMS (la copia del pedido no cambia). */
+  llegadaCorregida?: { direccion: string; ubigeo: string; motivo: string }
   /** Lo confirmado en la conformidad, línea por lote. */
   lineas: LineaGuia[]
   bultos: number
@@ -176,7 +178,7 @@ export function faltantesDeGuia(d: DatosGuia, t: TrasladoGuia, modo?: ModoNubefa
   if (faltaTexto(d.destinatario.nombre)) f.push('Falta el nombre del cliente')
   if (faltaTexto(d.destinatario.ruc)) f.push(d.destinatario.tipoDocumento === 'DNI' ? 'Falta el DNI de quien recibe' : 'Falta el RUC del cliente')
   if (faltaTexto(d.destinatario.direccion)) f.push('Falta la dirección de entrega')
-  if (faltaTexto(d.destinatario.ubigeo)) f.push('Falta el ubigeo de la dirección de entrega: lo trae el pedido')
+  if (faltaTexto(d.destinatario.ubigeo)) f.push('Falta el ubigeo de la dirección de entrega: complétalo con «Corregir la dirección de entrega»')
   if (faltaTexto(d.partida.direccion)) f.push('Falta la dirección del almacén de Lurín (punto de partida): la confirma Charlie o Katia')
   if (d.lineas.length === 0) f.push('La guía no tiene productos')
   if (!d.bultos || d.bultos < 1) f.push('Falta el número de bultos')
@@ -343,4 +345,15 @@ export interface EventoPedidos {
   guiaId: string
   /** Lo que recibe Pedidos: número de guía, líneas conformadas con lote, vencimiento y cantidad; o el caso y el motivo de la anulación. */
   payload: Record<string, unknown>
+}
+
+/** 0076: validación de «Corregir la dirección de entrega» (espejo de `wms.corregir_llegada_guia`). */
+export function validarLlegadaCorregida(c: { direccion: string; ubigeo: string; motivo: string }): Record<string, string> {
+  const e: Record<string, string> = {}
+  const dir = c.direccion.trim()
+  if (dir.length < 5) e.direccion = 'Escribe la dirección de entrega'
+  else if (dir.length > 150) e.direccion = 'La dirección es demasiado larga (máximo 150 letras)'
+  if (!/^\d{6}$/.test(c.ubigeo.trim())) e.ubigeo = 'El ubigeo tiene 6 números (por ejemplo 150101)'
+  if (c.motivo.trim().length < 5) e.motivo = 'Escribe por qué corriges la dirección (al menos 5 letras)'
+  return e
 }

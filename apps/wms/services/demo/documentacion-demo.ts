@@ -6,7 +6,7 @@ import {
 } from '@/domain/documentacion'
 import { etapaDeSalida, type SalidaResumen } from '@/domain/despacho'
 import {
-  FACTURA_ANULACION_DIRECTA_DIAS, motivoDeTraslado, normalizarGuiaModo, validarRegistroGuiaPanel, motivoNoPuedeAnular, puedeEmitirGuia,
+  FACTURA_ANULACION_DIRECTA_DIAS, motivoDeTraslado, normalizarGuiaModo, validarLlegadaCorregida, validarRegistroGuiaPanel, motivoNoPuedeAnular, puedeEmitirGuia,
   type CasoAnulacion, type DatosGuia, type EstadoSunat, type EventoPedidos, type GuiaModo, type ModoNubefact, type RegistroGuiaPanel, type RespuestaConsulta, type RespuestaEmision, type TipoEventoPedidos, type TrasladoGuia,
 } from '@/domain/guia-electronica'
 import { registrar, type EstadoDemo } from './estado'
@@ -233,7 +233,8 @@ export class DocumentacionDemo extends DocumentosDemo implements RepositorioDocu
     const aux = ruta?.auxiliarId ? desp(e).personal.find((p) => p.id === ruta.auxiliarId) : undefined
     return structuredClone<DatosGuia>({
       salidaId: s.id, salidaNumero: s.numero, tipo: s.tipo ?? 'DISTRIBUCION', conforme: salidaConforme(e, s.id), pedidoNumero: fila?.snapshot.numero ?? s.pedidoNumero,
-      destinatario: { nombre: cliente?.nombre, ruc: cliente?.ruc || undefined, direccion: cliente?.direccion, ubigeo: cliente?.ubigeo, distrito: cliente?.distrito, tipoDocumento: !fila && cm?.tipoDocumento === 'DNI' ? 'DNI' : undefined },
+      destinatario: { nombre: cliente?.nombre, ruc: cliente?.ruc || undefined, direccion: s.llegadaCorregida?.direccion ?? cliente?.direccion, ubigeo: s.llegadaCorregida?.ubigeo ?? cliente?.ubigeo, distrito: cliente?.distrito, tipoDocumento: !fila && cm?.tipoDocumento === 'DNI' ? 'DNI' : undefined },
+      llegadaCorregida: s.llegadaCorregida,
       lineas: this.lineasDeGuia(e, s.id), bultos: s.bultosConformidad ?? bultosDeSalida(e, s.id),
       ruta: ruta ? { id: ruta.id, numero: ruta.numero, fecha: ruta.fecha, placa: veh?.placa, conductor: cond?.nombre, conductorDni: cond?.dni, conductorDocumentoTipo: cond?.documentoTipo, conductorLicencia: cond?.licencia, auxiliar: aux?.nombre, conductorReal: quien.real?.nombre } : undefined,
       partida: { ubigeo: '150119', direccion: 'Almacén Logisalud, Lurín (dirección de demostración)' },
@@ -241,6 +242,20 @@ export class DocumentacionDemo extends DocumentosDemo implements RepositorioDocu
       motivoTraslado: motivoDeTraslado(s.tipo ?? 'DISTRIBUCION').texto, modalidad: 'TRANSPORTE PRIVADO', serie: 'TTT1', correlativoConfirmado: this.numeracionDe(e, 'TTT1')?.confirmado ?? false,
       reglasBaja: { plazoHoras: 'PENDIENTE', trasInicioTraslado: 'PENDIENTE', soportadaPorApi: 'PENDIENTE' },
     })
+  }
+
+  async corregirLlegadaGuia(salidaId: string, c: { direccion: string; ubigeo: string; motivo: string }, actor: Actor): Promise<ResultadoAccion> {
+    const e = estadoE(); await this.sembrarDespacho(e)
+    if (!puedeEmitirGuia(actor.roles)) return falla('No tienes permiso para corregir la dirección de la guía')
+    const errores = validarLlegadaCorregida(c)
+    const [campo, mensaje] = Object.entries(errores)[0] ?? []
+    if (campo) return { ok: false, mensaje: mensaje!, errores }
+    const s = desp(e).salidas.find((x) => x.id === salidaId)
+    if (!s) return falla('No encontramos esa orden')
+    if (s.estado !== 'ABIERTA') return falla('La orden ya no está abierta: no se corrige su dirección')
+    if (this.guiaVigente(e, salidaId)) return falla('La orden ya tiene su guía: para cambiar la dirección, primero anula la guía')
+    s.llegadaCorregida = { direccion: c.direccion.trim(), ubigeo: c.ubigeo.trim(), motivo: c.motivo.trim() }
+    return { ok: true }
   }
 
   async registrarGuiaElectronica(salidaId: string, r: Extract<RespuestaEmision, { ok: true }>, t: TrasladoGuia, _payload: unknown, actor: Actor): Promise<ResultadoAccion<{ id: string; numero: string }>> {

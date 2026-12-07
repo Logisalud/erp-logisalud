@@ -27,7 +27,7 @@ describe('qué falta para emitir la guía', () => {
       'Falta la conformidad de toda la Orden de Salida',
       'Asigna el pedido a una ruta: la guía toma el vehículo, el conductor y la fecha de la ruta',
       'Falta el nombre del cliente', 'Falta el RUC del cliente', 'Falta la dirección de entrega',
-      'Falta el ubigeo de la dirección de entrega: lo trae el pedido', 'Falta la dirección del almacén de Lurín (punto de partida): la confirma Charlie o Katia',
+      'Falta el ubigeo de la dirección de entrega: complétalo con «Corregir la dirección de entrega»', 'Falta la dirección del almacén de Lurín (punto de partida): la confirma Charlie o Katia',
     ]))
     expect(faltantesDeGuia(datos({ ruta: { id: 'r', numero: 'R', fecha: '2026-10-20' } }), traslado, 'SIMULADOR')).toEqual(expect.arrayContaining(['La ruta no tiene vehículo', 'La ruta no tiene conductor']))
   })
