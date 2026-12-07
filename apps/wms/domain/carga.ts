@@ -78,7 +78,7 @@ export function motivosNoLiberar(c: Pick<CargaRuta, 'tieneVehiculoYConductor' | 
   else if (c.checklist.some((x) => !x.ok)) m.push('El checklist del vehículo tiene puntos sin cumplir')
   const salen = c.pedidosDetalle.filter((p) => !p.excluida)
   if (salen.length === 0) m.push('No queda ningún pedido para despachar en esta ruta')
-  for (const p of salen) if (!p.listo) m.push(`El pedido ${p.pedidoNumero ?? p.salidaNumero} no está listo para carga: faltan la guía, el paquete documental completo o el embalaje`)
+  for (const p of salen) if (!p.listo) m.push(`El pedido ${p.pedidoNumero ?? p.salidaNumero} no está listo para carga: falta la guía aceptada por SUNAT, la conformidad o el embalaje`)
   const faltan = salen.reduce((t, p) => t + p.bultos.filter((b) => !b.cargado).length, 0)
   if (faltan > 0) m.push(`Faltan ${faltan} ${faltan === 1 ? 'bulto' : 'bultos'} por cargar: cárgalos o deja ese pedido fuera de la salida`)
   return m

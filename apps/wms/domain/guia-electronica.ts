@@ -254,7 +254,7 @@ export function construirPayloadNubefact(d: DatosGuia, t: TrasladoGuia, hoy: str
     punto_de_partida_ubigeo: d.partida.ubigeo, punto_de_partida_direccion: d.partida.direccion.slice(0, 150), punto_de_partida_codigo_establecimiento_sunat: '0000',
     punto_de_llegada_ubigeo: sinEspacios(d.destinatario.ubigeo), punto_de_llegada_direccion: sinEspacios(d.destinatario.direccion).slice(0, 150), punto_de_llegada_codigo_establecimiento_sunat: '0000',
     enviar_automaticamente_al_cliente: 'false',
-    items: d.lineas.map((l) => ({ unidad_de_medida: 'NIU', codigo: l.productoCodigo, descripcion: `${l.producto} · lote ${l.lote}`.slice(0, 250), cantidad: String(l.cantidad) })),
+    items: d.lineas.map((l) => ({ unidad_de_medida: 'NIU', codigo: l.productoCodigo, descripcion: `${l.producto} · lote ${l.lote}${l.vence ? ` · vence ${ddmmaaaa(l.vence).replace(/-/g, '/')}` : ''}`.slice(0, 250), cantidad: String(l.cantidad) })),
   }
 }
 

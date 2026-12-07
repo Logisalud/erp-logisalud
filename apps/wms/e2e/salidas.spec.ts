@@ -153,7 +153,7 @@ test.describe('salidas, picking y conformidad (S5)', () => {
     await page.getByTestId('numero-gre').fill('T001-00001234')
     await page.getByTestId('registrar-gre').click()
     await expect(page.getByTestId('guia-numero')).toHaveText('T001-00001234')
-    await expect(page.getByTestId('chip-estado-orden')).toContainText('Lista')
+    await expect(page.getByTestId('chip-estado-orden')).toContainText('Guía electrónica enviada')   // 0077: con la guía ya no espera el paquete documental
     await sinDesborde(page)
     await capturar(page, info, 'documentacion-salida', { completa: true })
   })
