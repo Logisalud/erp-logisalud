@@ -42,7 +42,7 @@ export const esSalidaConfirmada = (e: EtapaSalida) => e === 'CONFIRMADA' || e ==
 /** Las etapas en las que todo el pedido ya tiene la conformidad. */
 export const ETAPAS_CONFORMES: readonly EtapaSalida[] = ['CONFORME', 'DOCUMENTACION_COMPLETA', 'EMBALADA', 'LISTA_PARA_CARGA', 'CARGADA']
 
-/** Lo que ocurre después de la conformidad. «Listo para carga» exige las tres cosas a la vez: guía registrada, paquete documental completo y embalaje (D-60). */
+/** Lo que ocurre después de la conformidad. «Listo para carga» exige guía registrada y embalaje (o sin embalaje). 0077: el paquete documental ya no bloquea (se saca a mano). */
 export interface AvanceSalida { guia?: boolean; paquete?: boolean; embalada?: boolean; cargada?: boolean; /** Un pedido a Lima no se embala: sus bultos ya son los de la conformidad. */ sinEmbalaje?: boolean }
 
 export const NO_CONFORMIDADES = ['CANTIDAD', 'PRODUCTO', 'LOTE', 'VENCIMIENTO', 'DANO', 'DOCUMENTO', 'OTRO'] as const
@@ -76,7 +76,7 @@ export function etapaDeSalida(s: {
 /** Si el pedido ya está conforme, la etapa sigue con la documentación, el embalaje y la carga; antes de eso no cambia. */
 export function etapaConAvance(base: EtapaSalida, avance: AvanceSalida): EtapaSalida {
   if (base !== 'CONFORME') return base
-  const documentada = !!avance.guia && !!avance.paquete
+  const documentada = !!avance.guia // 0077: el paquete documental ya no bloquea la carga
   const embalaje = !!avance.embalada || !!avance.sinEmbalaje
   if (avance.cargada) return 'CARGADA'
   if (documentada && embalaje) return 'LISTA_PARA_CARGA'

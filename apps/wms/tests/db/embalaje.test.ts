@@ -149,7 +149,7 @@ describe('reabrir el embalaje', () => {
 })
 
 describe('listo para carga', () => {
-  it('exige conforme + embalado + guía vigente + paquete documental completo, todo a la vez', async () => {
+  it('exige conforme + embalado + guía vigente; el paquete documental ya no bloquea (0077)', async () => {
     const p = await producto()
     const l = await sembrar(p, 'F-7.4', 'LOTE-EG', en(200), 50)
     const s = await salida(p, 5)
@@ -159,9 +159,9 @@ describe('listo para carga', () => {
     await embalar(aux1, s.id, [{ contenido: [{ linea_id: linea, lote_id: l, cantidad: 5 }] }])
     expect(await listo()).toBe(false)                       // embalado; faltan guía y COA
     await como(jt, (c) => c.query('select wms.registrar_gre($1, $2, null)', [s.id, 'T010-00000001']))
-    expect(await listo()).toBe(false)                       // guía registrada; falta el COA
+    expect(await listo()).toBe(true)                        // guía registrada: listo aunque falte el COA (0077)
     await subir('COA', l)
-    expect(await listo()).toBe(true)                        // todo
+    expect(await listo()).toBe(true)
     await como(aux1, (c) => c.query('select wms.reabrir_embalaje($1, $2)', [s.id, 'Rehacer']))
     expect(await listo()).toBe(false)                       // al reabrir el embalaje deja de estarlo
   })

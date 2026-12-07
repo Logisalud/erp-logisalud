@@ -59,7 +59,7 @@ describe('embalaje (demo)', () => {
     expect((await repo.embalajeSalida(id))!.bultosVigentes).toHaveLength(0)
   })
 
-  it('reabrir pide motivo, anula los bultos (historia) y deja volver a embalar; la guía y el embalaje solos no bastan para «Lista para carga»', async () => {
+  it('reabrir pide motivo, anula los bultos (historia) y deja volver a embalar; con guía y embalaje queda «Lista para carga» aunque falten los COA (0077)', async () => {
     const id = await salidaConforme()
     const e = (await repo.embalajeSalida(id))!
     expect(await repo.reabrirEmbalaje(id, 'x', AUX)).toMatchObject({ ok: false, mensaje: 'Este pedido no está embalado' })
@@ -68,7 +68,7 @@ describe('embalaje (demo)', () => {
     expect(await repo.reabrirEmbalaje(id, 'x', SANDRA)).toMatchObject({ ok: false })
     expect((await repo.obtenerSalida(id))!.etapa).toBe('EMBALADA')           // embalada, falta la documentación
     expect(await repo.registrarGre(id, 'T001-00000009', undefined, JT)).toMatchObject({ ok: true })
-    expect((await repo.obtenerSalida(id))!.etapa).toBe('EMBALADA')           // la guía sola no alcanza: faltan los COA
+    expect((await repo.obtenerSalida(id))!.etapa).toBe('LISTA_PARA_CARGA')   // 0077: el paquete documental ya no bloquea
     expect(await repo.reabrirEmbalaje(id, 'Se partió una caja', AUX)).toMatchObject({ ok: true })
     const h = (await repo.embalajeSalida(id))!
     expect(h.bultosVigentes).toHaveLength(0)

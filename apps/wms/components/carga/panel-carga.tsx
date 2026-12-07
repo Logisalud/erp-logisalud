@@ -108,7 +108,7 @@ export function PanelCarga({ carga, puedeCargar, puedeLiberar, puedeConfirmar, n
                   : <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${ROJO}`}><XCircle className="h-3.5 w-3.5" aria-hidden />No está listo para carga</span>}
               </div>
               {p.excluida && <p className="mt-2 text-sm text-gray-700" data-testid="motivo-exclusion">Motivo: {p.motivoExclusion}</p>}
-              {!p.excluida && !p.listo && <p className="mt-2 text-sm text-amber-900">Faltan la guía, el paquete documental completo o el embalaje. <Link href={`/salidas/${p.salidaId}`} className="underline">Abrir la salida</Link></p>}
+              {!p.excluida && !p.listo && <p className="mt-2 text-sm text-amber-900">Falta la guía aceptada por SUNAT, la conformidad o el embalaje. <Link href={`/salidas/${p.salidaId}`} className="underline">Abrir la salida</Link></p>}
               {!p.excluida && p.bultos.length > 0 && (() => {
                 const { cargados, esperados } = conteoDePedido(p)
                 const n = conteos[p.salidaId] ?? cargados

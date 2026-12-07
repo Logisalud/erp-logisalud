@@ -104,7 +104,7 @@ export class CargaDemo_ extends EmbalajeDemo implements RepositorioCarga {
     const c = cargaDe(e, rutaId)
     if (c.exclusiones.some((y) => y.salidaId === s.id)) return falla(`El pedido de la salida ${s.numero} se dejó fuera de esta salida`)
     const pedido = this.pedidosDe(e, x.r).find((p) => p.salidaId === s.id)!
-    if (!pedido.listo) return falla(`El pedido de la salida ${s.numero} todavía no está listo para carga: faltan la guía, el paquete documental completo o el embalaje`)
+    if (!pedido.listo) return falla(`El pedido de la salida ${s.numero} todavía no está listo para carga: falta la guía aceptada por SUNAT, la conformidad o el embalaje`)
     if (vivos(c).some((y) => y.codigo === cod)) return { ok: true, resultado: 'YA_CARGADO' }
     for (const [id, otro] of Object.entries(cargas(e))) if (id !== rutaId && vivos(otro).some((y) => y.codigo === cod)) return falla(`El bulto ${cod} ya está cargado en otra ruta`)
     c.cargados.push({ codigo: cod, estado: 'CARGADO' })
@@ -119,7 +119,7 @@ export class CargaDemo_ extends EmbalajeDemo implements RepositorioCarga {
     if (!x.r.paradas.some((p) => p.activa && p.salidaId === salidaId) && !c.exclusiones.some((y) => y.salidaId === salidaId)) return falla('Ese pedido no está en esta ruta')
     if (c.exclusiones.some((y) => y.salidaId === salidaId)) return falla('Ese pedido se dejó fuera de esta salida')
     const pedido = this.pedidosDe(e, x.r).find((p) => p.salidaId === salidaId)!
-    if (!pedido.listo) return falla('Ese pedido todavía no está listo para carga: faltan la guía, el paquete documental completo o la conformidad')
+    if (!pedido.listo) return falla('Ese pedido todavía no está listo para carga: falta la guía aceptada por SUNAT, la conformidad o el embalaje')
     const total = pedido.bultos.length
     if (total === 0) return falla('Ese pedido todavía no tiene bultos registrados')
     if (!Number.isInteger(contados) || contados < 0 || contados > total) return falla(`Este pedido tiene ${total} bultos: cuenta de 0 a ${total}`)

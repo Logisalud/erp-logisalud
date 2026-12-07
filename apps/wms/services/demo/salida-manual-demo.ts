@@ -302,7 +302,7 @@ export class SalidaManualDemo extends LiberacionDemo implements RepositorioSalid
     if (ruta) return falla(`La orden está en la ruta ${ruta.numero}: esta orden se entrega al transportista del cliente, no va en una ruta de Logisalud`)
     const errores = validarEntrega(entrada, new Date().toISOString())
     if (Object.keys(errores).length) return falla(Object.values(errores)[0], errores)
-    if (this.resumenSalida(e, s).etapa !== 'LISTA_PARA_CARGA') return falla('La orden todavía no está lista para entregarse: faltan la conformidad, la GRE del cliente registrada, el paquete documental completo o el embalaje')
+    if (this.resumenSalida(e, s).etapa !== 'LISTA_PARA_CARGA') return falla('La orden todavía no está lista para entregarse: faltan la conformidad, la GRE del cliente registrada o el embalaje')
     const id = nuevoId()
     this.descontar(e, s, actor)
     s.entrega = {

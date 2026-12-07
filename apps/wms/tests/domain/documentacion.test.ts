@@ -37,9 +37,10 @@ describe('paquete documental', () => {
 
 describe('etapa después de la conformidad', () => {
   const conforme = { estado: 'ABIERTA' as const, lineas: [{ estado: 'CONFORME' as const }], orden: { lineas: [{ picking: 'PICKEADA' as const, conformidad: 'CONFORME' as const }] } }
-  it('«Lista para carga» exige guía, paquete completo y embalaje a la vez', () => {
+  it('«Lista para carga» exige guía y embalaje; el paquete documental ya no bloquea (0077)', () => {
     expect(etapaDeSalida(conforme)).toBe('CONFORME')
-    expect(etapaDeSalida(conforme, { guia: true })).toBe('CONFORME')
+    expect(etapaDeSalida(conforme, { guia: true })).toBe('DOCUMENTACION_COMPLETA')
+    expect(etapaDeSalida(conforme, { guia: true, embalada: true })).toBe('LISTA_PARA_CARGA')
     expect(etapaDeSalida(conforme, { guia: true, paquete: true })).toBe('DOCUMENTACION_COMPLETA')
     expect(etapaDeSalida(conforme, { embalada: true })).toBe('EMBALADA')
     expect(etapaDeSalida(conforme, { guia: true, paquete: true, embalada: true })).toBe('LISTA_PARA_CARGA')
