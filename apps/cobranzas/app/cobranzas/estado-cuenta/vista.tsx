@@ -10,6 +10,7 @@ interface VendedorResumen {
   vendedor_codigo: string | null;
   vendedor_nombre: string | null;
   zona_nombre: string | null;
+  zonas?: string[];
   vigente: number; d0_7: number; d8_15: number; d16_30: number; d31_60: number; d61_mas: number;
   saldo_total: number; cant_facturas: number;
 }
@@ -229,9 +230,11 @@ export default function EstadoCuentaVista(
     setClienteInfo(null);
     try {
       const id  = v.vendedor_id ?? 'sin-asignar';
-      // Si el vendedor cubre varias zonas (resumen desglosado por
-      // vendedor+zona), filtra solo la de la fila que se clickeó.
-      const zonaQS = v.zona_nombre ? `&zona=${encodeURIComponent(v.zona_nombre)}` : '';
+      // El resumen trae una fila por vendedor. Si cubre una sola zona se
+      // filtra por ella; si cubre varias (zona_nombre viene como "LIMH05 +
+      // LIMH06") se trae toda su cartera, que es lo que suma la fila.
+      const zonas = v.zonas ?? (v.zona_nombre ? [v.zona_nombre] : []);
+      const zonaQS = zonas.length === 1 ? `&zona=${encodeURIComponent(zonas[0])}` : '';
       const res = await fetch(`/api/estado-cuenta/vendedor/${id}?solo_deuda=${sd}${zonaQS}`, { cache: 'no-store' });
       const d   = await res.json();
       if (d.error) throw new Error(d.error);
@@ -483,10 +486,7 @@ export default function EstadoCuentaVista(
         {!cargando && vista === 'vendedores' && (
           <AgingTable titulo={`${resumenFiltrado.length} vendedores`} col1Header="Vendedor" col2Header="Zona"
             filas={resumenFiltrado.map(v => ({
-              // vendedor_id solo NO alcanza como key: si cubre varias zonas
-              // (ver /api/estado-cuenta/resumen), sale una fila por zona con
-              // el mismo vendedor_id y React necesita keys únicas.
-              key: `${v.vendedor_id ?? '__sin__'}::${v.zona_nombre ?? '__sinzona__'}`,
+              key: v.vendedor_id ?? '__sin__',
               col1: v.vendedor_codigo ? `${v.vendedor_codigo} — ${v.vendedor_nombre}` : 'Sin asignar',
               col2: v.zona_nombre ?? '—', ...v, onClick: () => drillVendedor(v, soloDeuda),
             }))} totales={totV} />

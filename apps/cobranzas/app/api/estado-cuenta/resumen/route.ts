@@ -24,6 +24,7 @@ interface GrupoVendedor {
   vendedor_codigo: string | null;
   vendedor_nombre: string | null;
   zona_nombre: string | null;
+  zonas: string[];
   vigente: number; d0_7: number; d8_15: number; d16_30: number; d31_60: number; d61_mas: number;
   saldo_total: number; cant_facturas: number;
 }
@@ -44,22 +45,25 @@ export async function GET(req: NextRequest) {
       return q.order('id').range(from, to);
     });
 
-    // Agrupa por vendedor + zona, no solo por vendedor: si una persona cubre
-    // varias zonas (ej. Cinthya con LIMH05 y LIMH06 desde que heredó la
-    // cartera de Cristian), esto la muestra como una fila por zona en vez de
-    // mezclar los totales/aging de ambas en una sola fila. Para el resto de
-    // vendedores (una sola zona) no cambia nada.
+    // Una fila por vendedor, como siempre. Si una persona cubre varias
+    // zonas (ej. Cinthya con LIMH05 y LIMH06 desde que heredó la cartera de
+    // Cristian), sus totales van juntos y la columna Zona las lista todas
+    // ("LIMH05 + LIMH06") en vez de partirla en dos filas. El desglose por
+    // zona de esa persona se ve entrando a su cartera, no en el resumen.
     const grupos = new Map<string, GrupoVendedor>();
+    const zonasPorGrupo = new Map<string, Set<string>>();
     for (const row of data) {
-      const key = `${row.vendedor_id ?? '__sin_asignar__'}::${row.zona_nombre ?? '__sin_zona__'}`;
+      const key = row.vendedor_id ?? '__sin_asignar__';
       if (!grupos.has(key)) {
         grupos.set(key, {
           vendedor_id: row.vendedor_id, vendedor_codigo: row.vendedor_codigo,
-          vendedor_nombre: row.vendedor_nombre, zona_nombre: row.zona_nombre,
+          vendedor_nombre: row.vendedor_nombre, zona_nombre: null, zonas: [],
           vigente: 0, d0_7: 0, d8_15: 0, d16_30: 0, d31_60: 0, d61_mas: 0,
           saldo_total: 0, cant_facturas: 0,
         });
+        zonasPorGrupo.set(key, new Set<string>());
       }
+      if (row.zona_nombre) zonasPorGrupo.get(key)!.add(row.zona_nombre);
       const g = grupos.get(key)!;
       g.saldo_total   += Number(row.saldo_pendiente) || 0;
       g.vigente       += Number(row.vigente)         || 0;
@@ -69,6 +73,11 @@ export async function GET(req: NextRequest) {
       g.d31_60        += Number(row.d31_60)          || 0;
       g.d61_mas       += Number(row.d61_mas)         || 0;
       g.cant_facturas += 1;
+    }
+
+    for (const [key, g] of grupos) {
+      g.zonas = Array.from(zonasPorGrupo.get(key) ?? []).sort();
+      g.zona_nombre = g.zonas.length ? g.zonas.join(' + ') : null;
     }
 
     const resumen = Array.from(grupos.values()).sort((a, b) => b.saldo_total - a.saldo_total);
