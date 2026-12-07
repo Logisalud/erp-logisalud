@@ -62,12 +62,13 @@ export async function GET() {
       .from("orders")
       .select("*", { count: "exact", head: true });
 
-    // Las ventas del día se determinan por fecha_envio: un borrador creado hoy
-    // no es una venta hasta que se envía.
+    // Monto Hoy solo cuenta ventas ya confirmadas: listas para operaciones
+    // o despachadas. Borrador, enviado, validación de cliente y las
+    // excepciones quedan afuera hasta que pasen a uno de esos dos estados.
     const { data: pedidosEnviadosHoy, error: errorMontoHoy } = await supabase
       .from("orders")
       .select("order_items(total)")
-      .neq("estado", "DRAFT")
+      .in("estado", ["READY_FOR_OPERATIONS", "DISPATCHED"])
       .gte("fecha_envio", hoy.desde)
       .lte("fecha_envio", hoy.hasta);
     if (errorMontoHoy) {
