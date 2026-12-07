@@ -38,7 +38,10 @@ export function BloqueCantidadFisica({ bloques, ocId, ocCodigo, solicitudNumero 
           <h2 id="fisica" className="font-heading text-lg font-medium uppercase tracking-wide text-gray-900">Cantidad física confirmada</h2>
           <p className="text-sm text-gray-800">{todoOk ? 'Compras ya tiene registrado lo que se confirmó en almacén.' : <>Usa estos valores al registrarlos en Compras (OC {ocCodigo}). Compras y WMS todavía no se hablan: se copia a mano.</>}</p>
         </div>
-        {ocId && !todoOk && <a href={`/compras/almacen/recepciones/nueva/${encodeURIComponent(ocId)}`} className="btn-secondary btn-sm" target="_blank" rel="noopener" data-testid="abrir-compras"><ExternalLink className="h-4 w-4" aria-hidden />Abrir la recepción en Compras</a>}
+        {ocId && <div className="flex flex-wrap gap-2">
+          <a href={`/compras/ordenes-compra/${encodeURIComponent(ocId)}`} className="btn-primary btn-sm" target="_blank" rel="noopener" data-testid="abrir-oc-compras"><ExternalLink className="h-4 w-4" aria-hidden />Ver la OC {ocCodigo} en Compras</a>
+          {!todoOk && <a href={`/compras/almacen/recepciones/nueva/${encodeURIComponent(ocId)}`} className="btn-secondary btn-sm" target="_blank" rel="noopener" data-testid="abrir-compras"><ExternalLink className="h-4 w-4" aria-hidden />Registrar la recepción en Compras</a>}
+        </div>}
       </div>
       <ul className="mt-4 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
         {bloques.map((b) => (

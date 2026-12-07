@@ -219,7 +219,7 @@ test.describe('LS-FR.43.03: impresión, escaneo firmado y cierre de la ruta (OS-
     await entrarComo(page, 'jefe_transporte')
     await abrirRutaEnCurso(page, info)
     await expect(page.getByTestId('logger-panel')).toBeVisible()
-    await expect(page.getByTestId('ayuda-temperatura')).toContainText('El límite en ruta es 24,9 °C, siempre')
+    await expect(page.getByTestId('ayuda-temperatura')).toContainText('Límite en ruta: 24,9 °C')
     // al cerrar con un archivo CSV se guardaron sus lecturas; subimos ahora el informe real
     await page.getByTestId('logger-releer').click()
     await page.getByTestId('logger-archivo').setInputFiles(informeRc61)

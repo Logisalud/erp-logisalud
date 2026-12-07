@@ -96,12 +96,13 @@ export class DespachoSupabase extends PedidosSupabase implements RepositorioRuta
       }
     })
     const codigos = new Set(prods.map((x) => String(x.codigo).toUpperCase()))
+    const salidaViva = new Set(salidas.filter((so) => so.estado !== 'CANCELADA').map((so) => String(so.id)))
     const planificables: PedidoPlanificable[] = vig.map((p) => {
       const snap = p.snapshot as PedidoSnapshot
       return {
         pedidoId: String(p.pedido_id), numero: String(p.numero), cliente: snap.cliente.nombre, ruc: snap.cliente.ruc, direccion: snap.cliente.direccion, distrito: snap.cliente.distrito,
         ventanaCita: snap.cliente.ventanaCita, zonaReparto: snap.zonaReparto, ordenDistrito: snap.ordenDistrito, diaPlanificado: snap.diaPlanificado, lineas: snap.lineas.length, unidades: snap.lineas.reduce((t, l) => t + l.cantidad, 0),
-        importadoEn: String(p.importado_en), enRuta: numeroRutaViva.get(String(p.pedido_id)), cambioPorRevisar: Boolean(p.cambio_pendiente),
+        importadoEn: String(p.importado_en), enRuta: numeroRutaViva.get(String(p.pedido_id)), cambioPorRevisar: Boolean(p.cambio_pendiente), conOrden: !!p.salida_id && salidaViva.has(String(p.salida_id)),
         sinCatalogo: snap.lineas.filter((l) => !codigos.has(l.productoCodigo.toUpperCase())).map((l) => l.productoCodigo),
       }
     })

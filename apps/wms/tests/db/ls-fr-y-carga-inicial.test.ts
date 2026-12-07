@@ -81,7 +81,7 @@ describe('cerrar la ruta (data logger, mínima y máxima)', () => {
     expect((await falla(cerrar(jt, r, 17, 22))).message).toMatch(/ya está cerrada/)
   })
 
-  it('pide mínima y máxima coherentes y el archivo del data logger', async () => {
+  it('pide mínima y máxima coherentes; el archivo del data logger es opcional', async () => {
     const r = await ruta('EN_RUTA')
     expect((await falla(cerrar(jt, r, null, 22))).message).toMatch(/mínima y la máxima/)
     expect((await falla(cerrar(jt, r, 25, 18))).message).toMatch(/mínima no puede ser mayor/)
@@ -89,8 +89,9 @@ describe('cerrar la ruta (data logger, mínima y máxima)', () => {
     const mal = { ref: 'otra_carpeta/xxxx-logger.csv', hash: sha('x') }
     expect((await falla(cerrar(jt, r, 17, 22, mal))).message).toMatch(/no se subió bien/)
     expect((await falla(cerrar(jt, r, 17, 22, adjunto('data_logger'), 0))).message).toMatch(/vacío/)
-    expect((await falla(como(jt, (c) => c.query(`select wms.cerrar_ruta($1, 17, 22, '', '', '', 0)`, [r])))).message).toMatch(/Adjunta el archivo/)
     expect(await estadoRuta(r)).toBe('EN_RUTA')
+    await como(jt, (c) => c.query(`select wms.cerrar_ruta($1, 17, 22, null, null, null, null)`, [r]))
+    expect(await estadoRuta(r)).not.toBe('EN_RUTA')
   })
 
   it('guarda el archivo tal cual con su hash, quién y cuándo; fuera del rango del formato se marca (sin bloquear)', async () => {

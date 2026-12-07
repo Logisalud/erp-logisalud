@@ -78,8 +78,9 @@ export interface CierreRutaVista {
   tempMin: number
   tempMax: number
   fueraDeRango: boolean
-  archivoNombre: string
-  archivoBytes: number
+  /** Sin archivo desde la 0078 (la temperatura se anota a mano). */
+  archivoNombre?: string
+  archivoBytes?: number
   archivoTipo?: string
   observaciones?: string
   motivo?: string
@@ -114,6 +115,8 @@ export interface ExtrasLsFr {
   cierres?: CierreRutaVista[]
   /** SB-C: lecturas importadas del informe del data logger (la más nueva primero). */
   logger?: LecturasLoggerVista[]
+  /** 0078: subir el informe del data logger está APAGADO (parámetro `data_logger_activo` = NO): la temperatura se anota a mano. */
+  dataLogger?: boolean
 }
 
 export interface FilaLsFr {
@@ -159,6 +162,8 @@ export interface RegistroLsFrVista {
   cierres: CierreRutaVista[]
   /** SB-C: las lecturas del data logger importadas para esta ruta (la más nueva primero; solo la vigente trae las lecturas). */
   logger?: LecturasLoggerVista[]
+  /** 0078: subir el informe del data logger está APAGADO (parámetro `data_logger_activo` = NO): la temperatura se anota a mano. */
+  dataLogger?: boolean
   conservacionAnios: number
   /** Rango de temperatura del formato. */
   tempRango: { min: number; max: number }

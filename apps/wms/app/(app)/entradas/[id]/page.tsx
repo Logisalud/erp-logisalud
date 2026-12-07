@@ -80,7 +80,8 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
 
       {(sol.estado === 'BORRADOR' || sol.estado === 'ENVIADA' || sol.estado === 'PROGRAMADA') && <AccionDelPaso solicitud={sol} puedePreparar={puedePreparar} puedeRecibir={puedeRecibir} posiciones={posiciones} />}
 
-      {sol.estado === 'CERRADA' && sol.tipo === 'COMPRA_LOCAL' && <BloqueCantidadFisica bloques={sol.cantidadFisica} ocId={sol.ocId} ocCodigo={sol.ocCodigo} solicitudNumero={sol.numero} />}
+      {/* Charlie (Jefe de Almacén) y el Administrador: en cuanto el acta está firmada, copian la cantidad física a la OC en Compras. A Dirección Técnica no le compete. */}
+      {sol.tipo === 'COMPRA_LOCAL' && (sol.estado === 'CERRADA' || sol.actas.some((a) => a.estado === 'FIRMADA')) && ctx.roles.some((r) => r === 'jefe_almacen' || r === 'admin_wms') && <BloqueCantidadFisica bloques={sol.cantidadFisica} ocId={sol.ocId} ocCodigo={sol.ocCodigo} solicitudNumero={sol.numero} />}
 
       {alertasAbiertas.length > 0 && (
         <section aria-label="Alertas de esta solicitud" className="space-y-2" data-testid="alertas-ingreso">

@@ -110,6 +110,8 @@ export interface PedidoPlanificable {
   enRuta?: string
   cambioPorRevisar: boolean
   sinCatalogo: string[]
+  /** Ya tiene su Orden de Salida (viva). El armado de ruta solo ofrece estos: primero la orden, el picking y la conformidad (pre-guía); después la ruta. */
+  conOrden?: boolean
   /** P8: el ruteo de Pedidos (zona de reparto, orden del distrito dentro de la zona y día planificado). */
   zonaReparto?: ZonaReparto
   ordenDistrito?: number

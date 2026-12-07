@@ -35,7 +35,7 @@ export interface EstadoCorrelativo {
 
 /** El texto de la regla que el WMS pone a la vista (pantalla y documento). */
 export const REGLA_PANEL_NUBEFACT =
-  'Desde que el WMS emite guías reales, el panel de Nubefact solo se usa para dar de baja. Si alguien emite una guía desde el panel, el número se salta y Nubefact deja de aceptar las del WMS hasta corregir el correlativo.'
+  'Ojo: el panel de Nubefact solo se usa para dar de baja. Si emites una guía ahí, se salta el número.'
 
 export const MENSAJE_SIN_CORRELATIVO = (serie: string) =>
   `Todavía no se puede emitir una guía real: falta confirmar con qué número empieza la serie ${serie}. Lo indica Sebas al salir a producción y lo registra el Jefe de Transporte en «Numeración de guías». Mientras tanto se emite en el simulador o en el entorno de pruebas.`

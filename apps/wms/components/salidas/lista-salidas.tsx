@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
-import { ChevronRight, Search } from 'lucide-react'
+import { ChevronRight, FileClock, Search } from 'lucide-react'
 import { filtrarSalidas, type SalidaResumen } from '@/domain/despacho'
 import { ESTADOS_ORDEN, ETIQUETA_ESTADO_ORDEN, type EstadoOrden } from '@/domain/estado-orden'
 import { ChipEstadoOrden } from './chip-estado-orden'
@@ -19,10 +19,17 @@ function Siguiente({ s }: { s: SalidaResumen }) {
   return <><span className="block text-gray-900 first-letter:uppercase">{x.texto}</span><span className="block text-gray-600">{x.fin ? '' : `Lo hace: ${x.responsable.etiqueta}`}</span></>
 }
 
+/** La pre-guía reservada: ya se puede facturar con ese número; falta la ruta y enviarla a SUNAT. */
+function PreGuiaCelda({ n }: { n: string }) {
+  return <span className="block" data-testid="pre-guia-lista"><span className="tabular text-gray-900">{n}</span><span className="block text-xs text-amber-900">Pre-guía · falta enviar a SUNAT</span></span>
+}
+
 export function ListaSalidas({ salidas, verCambios, puedeTraer = false, puedeCrear = false }: { salidas: SalidaResumen[]; verCambios: boolean; puedeTraer?: boolean; puedeCrear?: boolean }) {
   const [q, setQ] = useState('')
   const [estado, setEstado] = useState<'' | EstadoOrden>('')
-  const vistas = useMemo(() => filtrarSalidas(salidas, { q, estado }), [salidas, q, estado])
+  const [soloPreGuia, setSoloPreGuia] = useState(false)
+  const porEnviar = useMemo(() => salidas.filter((s) => s.preGuia && !s.guia).length, [salidas])
+  const vistas = useMemo(() => filtrarSalidas(salidas, { q, estado, soloPreGuia }), [salidas, q, estado, soloPreGuia])
   return (
     <div className="space-y-4" data-testid="lista-salidas">
       <div className="flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-white p-4">
@@ -38,13 +45,14 @@ export function ListaSalidas({ salidas, verCambios, puedeTraer = false, puedeCre
             {ESTADOS_ORDEN.map((x) => <option key={x} value={x}>{ETIQUETA_ESTADO_ORDEN[x]}</option>)}
           </select>
         </div>
+        {(porEnviar > 0 || soloPreGuia) && <button type="button" className={soloPreGuia ? 'btn-primary' : 'btn-secondary'} aria-pressed={soloPreGuia} onClick={() => setSoloPreGuia((v) => !v)} data-testid="filtro-pre-guia"><FileClock className="h-5 w-5" aria-hidden />Pre-guías por enviar ({porEnviar})</button>}
         {verCambios && <Link href="/salidas/cambios-fefo" className="btn-secondary" data-testid="ir-cambios-fefo">Cambios fuera de FEFO</Link>}
       </div>
 
       {vistas.length === 0 ? (
         salidas.length === 0
           ? <SalidasVacio puedeTraer={puedeTraer} puedeCrear={puedeCrear} />
-          : <SalidasSinCoincidencias alQuitar={() => { setQ(''); setEstado('') }} />
+          : <SalidasSinCoincidencias alQuitar={() => { setQ(''); setEstado(''); setSoloPreGuia(false) }} />
       ) : (
         <>
           <div className="relative hidden overflow-x-auto rounded-lg border border-gray-200 bg-white md:block">
@@ -62,7 +70,7 @@ export function ListaSalidas({ salidas, verCambios, puedeTraer = false, puedeCre
                     <td className="tabular px-3 py-3 text-gray-900">{s.pedidoNumero ?? '—'}</td>
                     <td className="px-3 py-3 text-gray-800">{s.cliente ?? '—'}</td>
                     <td className="tabular hidden px-3 py-3 text-gray-800 xl:table-cell">{s.rutaNumero ?? <span className="text-gray-500">Sin ruta</span>}</td>
-                    <td className="tabular px-3 py-3 text-gray-800">{s.guia ?? <span className="text-gray-500">—</span>}{!!s.documentosFaltantes && <span className="ml-2 text-xs text-amber-900">{s.documentosFaltantes} {s.documentosFaltantes === 1 ? 'documento falta' : 'documentos faltan'}</span>}</td>
+                    <td className="tabular px-3 py-3 text-gray-800">{s.guia ?? (s.preGuia ? <PreGuiaCelda n={s.preGuia} /> : <span className="text-gray-500">—</span>)}{!!s.documentosFaltantes && <span className="ml-2 text-xs text-amber-900">{s.documentosFaltantes} {s.documentosFaltantes === 1 ? 'documento falta' : 'documentos faltan'}</span>}</td>
                     <td className="tabular hidden px-3 py-3 text-right 2xl:table-cell">{s.lineas}</td>
                     <td className="tabular px-3 py-3 text-right">{s.unidades.toLocaleString('es-PE')} u</td>
                     <td className="px-3 py-3"><ChipEstadoOrden s={s} /><div className="mt-2 max-w-[17rem] text-xs text-gray-800 2xl:hidden" data-testid="siguiente-salida"><Siguiente s={s} /></div></td>
@@ -81,6 +89,7 @@ export function ListaSalidas({ salidas, verCambios, puedeTraer = false, puedeCre
                     <div className="flex items-center justify-between gap-2"><span className="tabular font-heading text-sm font-semibold tracking-wide text-gray-900">{s.pedidoNumero ?? s.numero}</span><ChipEstadoOrden s={s} /></div>
                     <p className="truncate text-sm text-gray-700">{s.cliente ?? 'Sin cliente'} · {s.unidades.toLocaleString('es-PE')} u</p>
                     <EtiquetasOrigen datos={s} conTipo />
+                    {!s.guia && s.preGuia && <PreGuiaCelda n={s.preGuia} />}
                     <p className="text-xs text-gray-600">Sigue: {avanceDeSalida(s.etapa, s.id, extrasDe(s)).siguiente.texto}</p>
                   </div>
                   <ChevronRight className="h-5 w-5 shrink-0 text-gray-400" aria-hidden />

@@ -15,7 +15,7 @@ import type { Actor, ResultadoAccion } from '../repositorio'
 export interface LsFrDemo {
   impresiones: ImpresionLsFr[]
   escaneos: (EscaneoLsFr & { ref: string })[]
-  cierres: (CierreRutaVista & { ref: string })[]
+  cierres: (CierreRutaVista & { ref?: string })[]
   /** SB-C: lecturas importadas del data logger (la más nueva primero). */
   loggers?: LecturasLoggerVista[]
 }
@@ -43,11 +43,11 @@ export class CierreRutaDemo extends BajasDemo implements RepositorioCierreRuta {
 
   protected override extrasLsFr(e: EstadoDemo, r: RutaDemo): ExtrasLsFr {
     const l = lsfr(e, r.id)
-    const sinRef = <T extends { ref: string }>({ ref: _ref, ...x }: T) => { void _ref; return x }
+    const sinRef = <T extends { ref?: string }>({ ref: _ref, ...x }: T) => { void _ref; return x }
     return {
       ...super.extrasLsFr(e, r), usuario: r.creadaPor, impresiones: [...l.impresiones].reverse(),
       escaneos: nuevasPrimero(l.escaneos).map(sinRef) as EscaneoLsFr[], cierres: nuevasPrimero(l.cierres).map(sinRef) as CierreRutaVista[],
-      logger: structuredClone(l.loggers ?? []),
+      logger: structuredClone(l.loggers ?? []), dataLogger: process.env.WMS_DEMO_DATA_LOGGER === '1',
     }
   }
 
@@ -103,8 +103,8 @@ export class CierreRutaDemo extends BajasDemo implements RepositorioCierreRuta {
     if (mal) return falla(mal)
     const fuera = fueraDeRangoTemperatura(datos.tempMin, datos.tempMax)
     lsfr(e, rutaId).cierres.push({
-      version: 1, tempMin: datos.tempMin, tempMax: datos.tempMax, fueraDeRango: fuera, archivoNombre: datos.archivo.nombre, archivoBytes: datos.archivo.bytes, archivoTipo: datos.archivo.tipo,
-      observaciones: datos.observaciones?.trim() || undefined, cerradoPor: actor.nombre, cerradoEn: ahora(), vigente: true, ref: datos.archivo.ref,
+      version: 1, tempMin: datos.tempMin, tempMax: datos.tempMax, fueraDeRango: fuera, archivoNombre: datos.archivo?.nombre, archivoBytes: datos.archivo?.bytes, archivoTipo: datos.archivo?.tipo,
+      observaciones: datos.observaciones?.trim() || undefined, cerradoPor: actor.nombre, cerradoEn: ahora(), vigente: true, ref: datos.archivo?.ref,
     })
     r.estado = 'CERRADA'
     if (datos.tempMax > LIMITE_TEMPERATURA_RUTA_C) alertarTemperatura(e, r, datos.tempMax, 'el cierre')
@@ -128,8 +128,8 @@ export class CierreRutaDemo extends BajasDemo implements RepositorioCierreRuta {
     const version = (actual?.version ?? 0) + 1
     const fuera = fueraDeRangoTemperatura(datos.tempMin, datos.tempMax)
     l.cierres.push({
-      version, tempMin: datos.tempMin, tempMax: datos.tempMax, fueraDeRango: fuera, archivoNombre: datos.archivo.nombre, archivoBytes: datos.archivo.bytes, archivoTipo: datos.archivo.tipo,
-      observaciones: datos.observaciones?.trim() || undefined, motivo: motivo.trim(), cerradoPor: actor.nombre, cerradoEn: ahora(), vigente: true, ref: datos.archivo.ref,
+      version, tempMin: datos.tempMin, tempMax: datos.tempMax, fueraDeRango: fuera, archivoNombre: datos.archivo?.nombre, archivoBytes: datos.archivo?.bytes, archivoTipo: datos.archivo?.tipo,
+      observaciones: datos.observaciones?.trim() || undefined, motivo: motivo.trim(), cerradoPor: actor.nombre, cerradoEn: ahora(), vigente: true, ref: datos.archivo?.ref,
     })
     if (datos.tempMax > LIMITE_TEMPERATURA_RUTA_C) alertarTemperatura(e, r, datos.tempMax, 'el cierre')
     registrar(e, actor, 'cierre_de_ruta_corregido', 'rutas', r.numero, `Cierre corregido (versión ${version})`, motivo.trim())
@@ -172,6 +172,6 @@ export class CierreRutaDemo extends BajasDemo implements RepositorioCierreRuta {
     const l = lsfr(e, rutaId)
     if (que === 'ESCANEO') { const x = l.escaneos.find((y) => (version ? y.version === version : y.vigente)); return x ? { ref: x.ref, nombre: x.nombre, tipo: x.tipo } : null }
     const x = l.cierres.find((y) => (version ? y.version === version : y.vigente))
-    return x ? { ref: x.ref, nombre: x.archivoNombre, tipo: x.archivoTipo } : null
+    return x?.ref && x.archivoNombre ? { ref: x.ref, nombre: x.archivoNombre, tipo: x.archivoTipo } : null
   }
 }

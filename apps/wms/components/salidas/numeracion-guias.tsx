@@ -43,12 +43,13 @@ export function NumeracionGuias({ estado, modo, roles }: { estado: EstadoCorrela
         <span className="rounded-full border border-gray-300 bg-gray-50 px-2.5 py-1" data-testid="numeracion-entorno" data-modo={modo}>{ETIQUETA_MODO[modo]}</span>
       </p>
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-        <div><dt className="text-gray-600">Último número reservado</dt><dd className="tabular text-gray-900" data-testid="numeracion-ultimo">{estado.ultimo > 0 ? numeroConSerie(estado.serie, estado.ultimo) : 'Ninguno todavía'}</dd></div>
-        <div><dt className="text-gray-600">Próxima guía</dt><dd className="tabular text-gray-900" data-testid="numeracion-proximo">{numeroConSerie(estado.serie, estado.proximo)}</dd></div>
-        <div><dt className="text-gray-600">En curso</dt><dd className="text-gray-900" data-testid="numeracion-en-curso">{estado.enCurso ? `${numeroConSerie(estado.serie, estado.enCurso.numero)}${estado.enCurso.salidaNumero ? ` (${estado.enCurso.salidaNumero})` : ''}` : 'Ninguna'}</dd></div>
+        <div><dt className="text-gray-600">Próxima guía</dt><dd className="tabular font-medium text-gray-900" data-testid="numeracion-proximo">{numeroConSerie(estado.serie, estado.proximo)}</dd></div>
+        <div><dt className="text-gray-600">Último usado</dt><dd className="tabular text-gray-900" data-testid="numeracion-ultimo">{estado.ultimo > 0 ? numeroConSerie(estado.serie, estado.ultimo) : 'Ninguno'}</dd></div>
+        <div><dt className="text-gray-600">Pre-guías por enviar</dt><dd className="tabular text-gray-900" data-testid="numeracion-pre-guias">{estado.preGuias ?? 0}</dd></div>
+        {estado.enCurso && <div><dt className="text-gray-600">Enviándose</dt><dd className="text-gray-900" data-testid="numeracion-en-curso">{`${numeroConSerie(estado.serie, estado.enCurso.numero)}${estado.enCurso.salidaNumero ? ` (${estado.enCurso.salidaNumero})` : ''}`}</dd></div>}
       </dl>
-      <p className="text-sm text-gray-700" data-testid="numeracion-pre-guias">Guías asignadas a una Orden de Salida y sin enviar: <span className="tabular font-medium text-gray-900">{estado.preGuias ?? 0}</span>.{(estado.sinUsar ?? []).length > 0 && <> Números por revisar en Nubefact (pre-guía cancelada después de un intento de envío; no se reutilizan solos): <span className="tabular font-medium text-gray-900" data-testid="numeracion-sin-usar">{(estado.sinUsar ?? []).map((x) => numeroConSerie(estado.serie, x.numero)).join(', ')}</span>.</>}</p>
-      {!estado.confirmado && <p className="text-sm text-gray-800" data-testid="numeracion-bloqueo">Una guía real no sale hasta que se confirme con qué número empieza la serie: lo indica Sebas al salir a producción. Mientras tanto se emite en el simulador o en el entorno de pruebas.</p>}
+      {(estado.sinUsar ?? []).length > 0 && <p className="text-sm text-gray-800">Revisa en Nubefact: <span className="tabular font-medium text-gray-900" data-testid="numeracion-sin-usar">{(estado.sinUsar ?? []).map((x) => numeroConSerie(estado.serie, x.numero)).join(', ')}</span></p>}
+      {!estado.confirmado && <p className="text-sm text-gray-800" data-testid="numeracion-bloqueo">Una guía real no sale hasta confirmar el primer número.</p>}
       <p className="flex items-start gap-2 text-sm text-gray-800" data-testid="regla-panel"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-gray-600" aria-hidden />{REGLA_PANEL_NUBEFACT}</p>
       {mensaje && <Aviso tipo={mensaje.tipo === 'ok' ? 'ok' : 'error'} testid="numeracion-mensaje">{mensaje.texto}</Aviso>}
 
@@ -70,7 +71,7 @@ export function NumeracionGuias({ estado, modo, roles }: { estado: EstadoCorrela
 
       {puede && estado.confirmado && (
         <details className="rounded-md border border-gray-200 p-3" data-testid="corregir-correlativo">
-          <summary className="cursor-pointer text-sm font-medium text-gray-900">Corregir el correlativo (si Nubefact dice que se saltó un número)</summary>
+          <summary className="cursor-pointer text-sm font-medium text-gray-900">Corregir el correlativo</summary>
           <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); if (!ultimo.trim() || !motivo.trim()) return; ejecutar(() => corregirCorrelativoGuiaAccion(estado.serie, Number(ultimo), motivo), { exito: `Listo: la próxima guía será la ${numeroConSerie(estado.serie, Number(ultimo) + 1)}.`, alExito: () => { setUltimo(''); setMotivo('') } }) }}>
             <div className="grid gap-3 sm:grid-cols-[minmax(0,14rem)_1fr]">
               <div><label htmlFor="correlativo-ultimo" className="etiqueta">Último número que muestra Nubefact</label><input id="correlativo-ultimo" inputMode="numeric" className="campo tabular" value={ultimo} onChange={(e) => setUltimo(e.target.value.replace(/\D/g, ''))} data-testid="correlativo-ultimo" /></div>
@@ -82,7 +83,7 @@ export function NumeracionGuias({ estado, modo, roles }: { estado: EstadoCorrela
       )}
 
       <div className="space-y-2" data-testid="probar-conexion">
-        <p className="text-sm text-gray-800" data-testid="conexion-destino" data-modo={modo}>Esta guía se emite en: <strong className="font-medium text-gray-900">{NOMBRE_MODO[modo]}</strong></p>
+        <p className="text-sm text-gray-800" data-testid="conexion-destino" data-modo={modo}>Conectado a: <strong className="font-medium text-gray-900">{NOMBRE_MODO[modo]}</strong></p>
         <button type="button" className="btn-secondary btn-sm" onClick={probar} disabled={probando} data-testid="probar-conexion-boton"><Plug className="h-4 w-4" aria-hidden />{probando ? 'Probando…' : real ? 'Probar conexión con Nubefact' : 'Ver a qué estoy conectado'}</button>
         {conexion && <Aviso tipo={conexion.ok ? 'ok' : 'error'} testid="probar-conexion-resultado">{conexion.texto}</Aviso>}
       </div>

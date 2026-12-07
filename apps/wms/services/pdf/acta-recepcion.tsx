@@ -167,7 +167,8 @@ function ActaPdf({ acta, imagenes = {} }: { acta: ActaRecepcionVista; imagenes?:
 
   // ── Tabla 4: firmas (3823 | 1168 | 3498 | 1493 | 3361 | 1633) ──
   const jefe = firma('JEFE_ALMACEN'); const dt = firma('DIRECCION_TECNICA'); const tr = firma('TRANSPORTISTA'); const conteoF = firma('RESPONSABLE_CONTEO')
-  const firmaElectronica = (f?: ActaRecepcionVista['firmas'][number]) => (f ? <Text style={{ fontSize: 6.5, textAlign: 'center' }}>Firma electrónica</Text> : null)
+  // La firma dibujada (con su huella verificada) se imprime; sin imagen queda el texto «Firma electrónica».
+  const firmaElectronica = (f?: ActaRecepcionVista['firmas'][number], alto = 38) => { const img = imagenFirma(f); return img ? <Image src={img} style={{ height: alto, objectFit: 'contain' }} /> : f ? <Text style={{ fontSize: 6.5, textAlign: 'center' }}>Firma electrónica</Text> : null }
   const imgTr = imagenFirma(tr)
   const firmas: Celda[] = [
     { r: 0, c: 0, cs: 2, contenido: 'JEFE DE ALMACÉN', negrita: true, centro: true },
@@ -184,7 +185,7 @@ function ActaPdf({ acta, imagenes = {} }: { acta: ActaRecepcionVista; imagenes?:
     { r: 3, c: 4, rs: 2, contenido: `HORA: ${hora(tr?.firmadoEn)}`, negrita: true },
     { r: 4, c: 0, contenido: `HORA FINAL: ${hora(i.horaFin)}`, negrita: true },
     { r: 5, c: 0, contenido: `RESPONSABLE DE CONTEO: ${conteoF?.nombre ?? ''}`, negrita: true },
-    { r: 5, c: 1, contenido: conteoF ? firmaElectronica(conteoF) : 'FIRMA:', negrita: true, centro: true },
+    { r: 5, c: 1, contenido: conteoF ? firmaElectronica(conteoF, 16) : 'FIRMA:', negrita: true, centro: true },
     { r: 5, c: 2, cs: 4, contenido: '' },
   ]
 

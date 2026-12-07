@@ -194,6 +194,7 @@ test.describe('entradas: la solicitud es lo primero', () => {
     await expect(bloque.getByTestId('valor-fisico')).toHaveText('6')
     await expect(bloque).toContainText('Falta registrarlo en Compras')
     await expect(bloque.getByTestId('abrir-compras')).toHaveAttribute('href', /\/compras\/almacen\/recepciones\/nueva\//)
+    await expect(bloque.getByTestId('abrir-oc-compras')).toHaveAttribute('href', /\/compras\/ordenes-compra\//)
     await sinDesborde(page)
     await capturar(page, info, 'entrada-confirmada', { completa: true })
   })
