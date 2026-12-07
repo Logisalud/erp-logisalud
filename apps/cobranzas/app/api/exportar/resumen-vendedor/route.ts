@@ -17,8 +17,9 @@ export const dynamic = 'force-dynamic';
  *
  * 1. El filtro de cartera pendiente viaja desde la pantalla (`solo_deuda`),
  *    así que el archivo dice lo que estabas mirando al descargarlo.
- * 2. Agrupa por vendedor **y zona**: una persona que cubre dos zonas son dos
- *    filas, igual que en pantalla, y no una suma que no cuadra con ninguna.
+ * 2. Agrupa por vendedor, una fila por persona, igual que en pantalla. Si
+ *    cubre varias zonas, la columna Zona las lista todas ("LIMH05 +
+ *    LIMH06") y los totales van juntos — no dos filas.
  * 3. Pagina con un orden estable (`.order('id')`). Sin eso, un `range()`
  *    sobre 2.500 facturas repite filas y pierde otras —y el total sale mal
  *    por decenas de miles de soles, distinto en cada descarga.
@@ -46,6 +47,7 @@ export async function GET(req: NextRequest) {
     type Grupo = {
       vendedor_codigo: string | null;
       vendedor_nombre: string | null; zona_nombre: string | null;
+      zonas: Set<string>;
       clientes: Set<string>;
       saldo_total: number; vigente: number; d0_7: number; d8_15: number; d16_30: number;
       d31_60: number; d61_mas: number; cant_facturas: number;
@@ -53,18 +55,19 @@ export async function GET(req: NextRequest) {
 
     const map = new Map<string, Grupo>();
     for (const row of data) {
-      // Misma clave que la pantalla: vendedor + zona.
-      const key = `${row.vendedor_id ?? '__sin_asignar__'}::${row.zona_nombre ?? '__sin_zona__'}`;
+      // Misma clave que la pantalla: el vendedor.
+      const key = row.vendedor_id ?? '__sin_asignar__';
       if (!map.has(key)) {
         map.set(key, {
           vendedor_codigo: row.vendedor_codigo,
-          vendedor_nombre: row.vendedor_nombre, zona_nombre: row.zona_nombre,
-          clientes: new Set(),
+          vendedor_nombre: row.vendedor_nombre, zona_nombre: null,
+          zonas: new Set(), clientes: new Set(),
           saldo_total: 0, vigente: 0, d0_7: 0, d8_15: 0, d16_30: 0, d31_60: 0, d61_mas: 0,
           cant_facturas: 0,
         });
       }
       const g = map.get(key)!;
+      if (row.zona_nombre) g.zonas.add(row.zona_nombre);
       g.clientes.add(row.cliente_ruc);
       g.saldo_total   += Number(row.saldo_pendiente) || 0;
       g.vigente       += Number(row.vigente)         || 0;
@@ -83,7 +86,7 @@ export async function GET(req: NextRequest) {
         return {
           'Cód. Vendedor': g.vendedor_codigo ?? '',
           'Vendedor':       g.vendedor_nombre ?? 'Sin asignar',
-          'Zona':           g.zona_nombre ?? '',
+          'Zona':           Array.from(g.zonas).sort().join(' + '),
           'N° Clientes':    g.clientes.size,
           'N° Facturas':    g.cant_facturas,
           'Saldo Total':    g.saldo_total,
