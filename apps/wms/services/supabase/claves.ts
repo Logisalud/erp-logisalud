@@ -13,6 +13,7 @@
 export const CLAVES_UNICAS: Readonly<Record<string, readonly string[]>> = {
   'catalogo.productos': ['id'],
   'wms.acta_firmas': ['id'],
+  'wms.actas_ajustes_fecha': ['id'],
   'wms.actas_organolepticas': ['id'],
   'wms.actas_recepcion': ['id'],
   'wms.alertas': ['id'],
@@ -20,6 +21,7 @@ export const CLAVES_UNICAS: Readonly<Record<string, readonly string[]>> = {
   'wms.devoluciones_picking': ['id'],
   'wms.entregas_transportista_cliente': ['id'],
   'wms.contactos_vendedores': ['id'],
+  'wms.conformidad_fotos': ['id'],
   'wms.transportistas': ['id'],
   'wms.transportista_vehiculos': ['id'],
   'wms.transportista_conductores': ['id'],

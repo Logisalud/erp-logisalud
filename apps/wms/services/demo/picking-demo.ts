@@ -15,6 +15,7 @@ import { celdasLibres, desp, loteEnReserva, lotesDisponibles, reservarEnLote, ty
 import { moverSaldo, origenDe } from './inventario-demo'
 import { anotar, numeroDe } from './libro'
 import type { RepositorioPicking } from '../repositorio-picking'
+import type { ArchivoGuardado } from '../repositorio-cierre-ruta'
 import type { Actor, ResultadoAccion } from '../repositorio'
 
 export interface OrdenLineaDemo {
@@ -22,7 +23,10 @@ export interface OrdenLineaDemo {
   picking: ResultadoPicking; pickerId?: string; picker?: string; pickeadaEn?: string; notaPicking?: string
   conformidad: ResultadoConformidad; verificadorId?: string; verificador?: string; verificadaEn?: string; notaConformidad?: string; noConformidad?: TipoNoConformidad
 }
-export interface OrdenDemo { id: string; numero: string; salidaId: string; estado: EstadoOrdenPicking; generadaPor: string; generadaEn: string; lineas: OrdenLineaDemo[]; pickerId?: string; picker?: string; conformidadTomadaPor?: string; conformidadTomadaNombre?: string }
+export interface OrdenDemo {
+  /** 0081: fotos de la mercadería que adjuntó quien dio la conformidad. */
+  fotos?: { id: string; nombre: string; ref: string; hash: string; tipo?: string; bytes: number; por: string; creadoEn: string }[]
+  id: string; numero: string; salidaId: string; estado: EstadoOrdenPicking; generadaPor: string; generadaEn: string; lineas: OrdenLineaDemo[]; pickerId?: string; picker?: string; conformidadTomadaPor?: string; conformidadTomadaNombre?: string }
 export interface CambioFefoDemo { id: string; lineaId: string; en: string; porId: string; por: string; anterior: AsignacionLote[]; nueva: AsignacionLote[]; fefo: AsignacionLote[]; distinto: boolean; motivo?: string }
 export interface PickingDemoEstado { ordenes: OrdenDemo[]; cambios: CambioFefoDemo[]; discrepancias: { ordenId: string; lineaId: string; loteId: string; nota: string; resueltaPor: string; en: string }[]; ajustes?: AjusteConformidadVista[]; observaciones: { ordenLineaId: string; tipo?: string; nota: string; por: string; corregidaPor: string; en: string }[] }
 
@@ -300,7 +304,27 @@ export class PickingDemo extends ReservasDemo implements RepositorioPicking {
     })
     const s = salidaDe(e, o.salidaId)!
     const ajustes = (pk(e).ajustes ?? []).filter((a) => o.lineas.some((l) => l.id === a.ordenLineaId))
-    return structuredClone({ ...this.resumenOrden(e, o), salidaId: o.salidaId, generadaPor: o.generadaPor, lineasDetalle, requiereEmbalaje: s.requiereEmbalaje, bultosConformidad: s.bultosConformidad, ajustes })
+    return structuredClone({ ...this.resumenOrden(e, o), salidaId: o.salidaId, generadaPor: o.generadaPor, lineasDetalle, requiereEmbalaje: s.requiereEmbalaje, bultosConformidad: s.bultosConformidad, ajustes,
+      fotosConformidad: (o.fotos ?? []).map((f) => ({ id: f.id, nombre: f.nombre, bytes: f.bytes, por: f.por, creadoEn: f.creadoEn })) })
+  }
+
+  async registrarFotoConformidad(ordenId: string, f: ArchivoGuardado, actor: Actor): Promise<ResultadoAccion> {
+    const e = estadoE(); await this.sembrarDespacho(e)
+    if (!puedeDarConformidad(actor.roles)) return falla('No tienes permiso para dar la conformidad')
+    const o = pk(e).ordenes.find((x) => x.id === ordenId)
+    if (!o) return falla('No encontramos esa Orden de Salida')
+    if (o.estado === 'CANCELADA') return falla('Esa orden está cancelada')
+    if (o.pickerId === actor.id) return falla('La conformidad la da otra persona, no quien hizo el picking')
+    if (!/^[0-9a-f]{64}$/.test(f.hash) || !f.ref) return falla('Falta la foto')
+    o.fotos = [...(o.fotos ?? []), { id: nuevoId(), nombre: f.nombre, ref: f.ref, hash: f.hash, tipo: f.tipo, bytes: f.bytes, por: actor.nombre, creadoEn: ahora() }]
+    registrar(e, actor, 'foto_conformidad', 'ordenes_picking', o.numero, `Foto de la conformidad · ${f.nombre}`)
+    return { ok: true }
+  }
+
+  async fotoConformidad(ordenId: string, fotoId: string): Promise<{ ref: string; hash: string; nombre: string; tipo?: string } | null> {
+    const e = estadoE()
+    const f = pk(e).ordenes.find((x) => x.id === ordenId)?.fotos?.find((x) => x.id === fotoId)
+    return f ? { ref: f.ref, hash: f.hash, nombre: f.nombre, tipo: f.tipo } : null
   }
 
   private lineaOrden(e: EstadoDemo, id: string): { o: OrdenDemo; l: OrdenLineaDemo } | undefined {

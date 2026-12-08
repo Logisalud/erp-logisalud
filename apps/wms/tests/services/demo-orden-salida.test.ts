@@ -135,3 +135,16 @@ describe('tomar para conformidad (demo, espejo de la migración 0060)', () => {
     expect(await repo.tomarParaConformidad(o.id, OTRO)).toMatchObject({ ok: false, mensaje: expect.stringContaining('ya tiene su conformidad') })
   })
 })
+
+describe('fotos de la conformidad (0081, demo)', () => {
+  const foto = (n: number) => ({ ref: `conformidad/${n}-merca.jpg`, nombre: `merca-${n}.jpg`, hash: String(n).repeat(64).slice(0, 64), bytes: 1024, tipo: 'image/jpeg' })
+  it('quien da la conformidad adjunta fotos; quien picó no; se ven en la orden', async () => {
+    const { orden: o } = await orden('demo:auxiliar')
+    expect(await repo.registrarFotoConformidad(o.id, foto(1), SANDRA)).toMatchObject({ ok: true })
+    expect(await repo.registrarFotoConformidad(o.id, foto(2), SANDRA)).toMatchObject({ ok: true })
+    expect(await repo.registrarFotoConformidad(o.id, foto(3), AUX)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/permiso|otra persona/) })
+    const v = (await repo.obtenerOrdenPicking(o.id))!
+    expect(v.fotosConformidad?.map((f) => f.nombre)).toEqual(['merca-1.jpg', 'merca-2.jpg'])
+    expect(await repo.fotoConformidad(o.id, v.fotosConformidad![0].id)).toMatchObject({ ref: 'conformidad/1-merca.jpg' })
+  })
+})

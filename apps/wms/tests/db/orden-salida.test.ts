@@ -308,3 +308,17 @@ describe('tomar para conformidad (0060)', () => {
   })
 })
 
+
+describe('fotos de la conformidad (0081)', () => {
+  const foto = (n: number) => ({ foto_ref: `conformidad/abc-${n}.jpg`, foto_nombre: `merca-${n}.jpg`, foto_hash: String(n).repeat(64).slice(0, 64), foto_bytes: 1024, foto_tipo: 'image/jpeg' })
+  const subir = (quien: string, op: string, datos: unknown) => como(quien, async (c) => (await c.query('select wms.registrar_foto_conformidad($1, $2::jsonb) id', [op, JSON.stringify(datos)])).rows[0].id as string)
+  it('quien da la conformidad adjunta varias fotos; quedan guardadas y no se borran', async () => {
+    const p = await producto(); await sembrar(p, 'F-1.1', 'OS-FOTO', en(300), 10)
+    const o = await orden(p, 2)
+    await subir(sandra, o.op, foto(1)); await subir(sandra, o.op, foto(2))
+    expect((await q('select foto_nombre, por from wms.conformidad_fotos where orden_id = $1 order by creado_en', [o.op])).map((r) => [r.foto_nombre, r.por])).toEqual([['merca-1.jpg', sandra], ['merca-2.jpg', sandra]])
+    expect((await falla(subir(base.personas.auditor.id, o.op, foto(3)))).code).toBe('42501')
+    expect((await falla(subir(sandra, o.op, { foto_ref: 'x' }))).message).toMatch(/Falta la foto/)
+    expect((await falla(q('delete from wms.conformidad_fotos where orden_id = $1', [o.op])))).toBeTruthy()
+  })
+})

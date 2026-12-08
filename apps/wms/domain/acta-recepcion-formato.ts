@@ -2,6 +2,7 @@
 // UNA sola definición del formato (tablas, celdas combinadas, textos y proporciones) que usan el PDF y el Excel: así no se desalinean.
 // Las columnas y alturas están en twips, tal como vienen en la rejilla del .docx; cada salida las escala a su medio.
 import type { ActaRecepcionVista } from './entradas-vistas'
+import { actaRecepcionConAjustes } from './ajustes-fecha'
 import { formatoFecha, textoVencimiento } from './fechas'
 
 export type RolFirmaActa = 'JEFE_ALMACEN' | 'DIRECCION_TECNICA' | 'TRANSPORTISTA' | 'RESPONSABLE_CONTEO'
@@ -48,7 +49,8 @@ export const horaLima = (iso?: string) => (iso ? new Intl.DateTimeFormat('es-PE'
 /** Ancho útil de referencia (pt) para estimar alturas de texto largo. */
 const ANCHO_REF = 766
 
-export function modeloActaRecepcion(acta: ActaRecepcionVista): ModeloActa {
+export function modeloActaRecepcion(original: ActaRecepcionVista): ModeloActa {
+  const acta = actaRecepcionConAjustes(original)   // 0081: con las correcciones de fecha y hora
   const c = acta.contenido
   const i = c.ingreso
   const v = i.verificaciones ?? {}
@@ -87,7 +89,7 @@ export function modeloActaRecepcion(acta: ActaRecepcionVista): ModeloActa {
       { r: 2, c: 2, t: 'GUÍA REMISIÓN', negrita: true, tam: 7 }, { r: 2, c: 3, t: vacio(i.guiaNumero), tam: 7 },
       { r: 2, c: 4, t: 'COMPRA LOCAL', negrita: true, tam: 7 }, { r: 2, c: 5, t: X(esCompra), centro: true, negrita: true },
       { r: 2, c: 6, t: '' },
-      { r: 3, c: 0, t: 'FECHA', negrita: true, tam: 7 }, { r: 3, c: 1, t: fechaDe(acta.firmadaEn ?? acta.generadaEn) },
+      { r: 3, c: 0, t: 'FECHA', negrita: true, tam: 7 }, { r: 3, c: 1, t: fechaDe(acta.fechaActa ?? acta.firmadaEn ?? acta.generadaEn) },
       { r: 3, c: 2, t: i.tipo === 'DEVOLUCION' ? (i.docOriginalTipo === 'BOLETA' ? 'BOLETA' : 'FACTURA') : 'FACTURA', negrita: true, tam: 7 },
       { r: 3, c: 3, t: vacio(i.tipo === 'DEVOLUCION' ? i.docOriginalNumero : i.facturaNumero), tam: 7 },
       { r: 3, c: 4, t: 'DEVOLUCIÓN', negrita: true, tam: 7 }, { r: 3, c: 5, t: X(i.tipo === 'DEVOLUCION'), centro: true, negrita: true },

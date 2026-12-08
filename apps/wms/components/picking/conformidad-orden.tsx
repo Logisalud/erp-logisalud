@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, TriangleAlert } from 'lucide-react'
 import { conformarOrdenAccion, designarPickerAccion, lotesParaEditarAccion } from '@/app/acciones-picking'
 import {
-  ETIQUETA_RESULTADO_LINEA, MAX_BULTOS_CONFORMIDAD, RESULTADOS_LINEA, motivoNoPuedeConformar, validarConformidadOrden,
+  ETIQUETA_RESULTADO_LINEA, MAX_BULTOS_CONFORMIDAD, puedeDarConformidad, RESULTADOS_LINEA, motivoNoPuedeConformar, validarConformidadOrden,
   type LineaPickingVista, type LoteEditable, type OrdenPickingVista, type PersonaPicking, type ResultadoLineaConformidad, type ResultadoLineaOrden,
 } from '@/domain/despacho'
 import { mesAnio } from '@/domain/salidas'
@@ -13,6 +13,7 @@ import type { Rol } from '@/domain/tipos'
 import { useAccion } from '../usar-accion'
 import { Aviso } from '../entradas/aviso'
 import { TomaConformidad } from './toma-conformidad'
+import { FotosConformidad } from './fotos-conformidad'
 import { CHIP_NEUTRO, CHIP_OK } from '../estilos-opcion'
 
 interface Decision { resultado: ResultadoLineaOrden; loteId?: string; cantidad?: string; nota?: string }
@@ -120,6 +121,8 @@ export function ConformidadOrden({ orden, roles, personaId, personal, puedeDesig
           </div>
         </section>
       )}
+      <FotosConformidad ordenId={orden.id} fotos={orden.fotosConformidad ?? []} base={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/conformidad/${orden.id}`}
+        puedeSubir={puedeDarConformidad(roles) && orden.pickerId !== personaId && !orden.lineasDetalle.some((l) => l.pickerId === personaId)} />
     </div>
   )
 }

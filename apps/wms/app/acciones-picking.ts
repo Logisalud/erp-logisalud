@@ -3,7 +3,9 @@
 import { exigirContexto } from '@/lib/contexto'
 import { repositorio } from '@/services/repositorio-actual'
 import type { AsignacionLote } from '@/domain/salidas'
-import type { ResultadoLineaConformidad, TipoNoConformidad } from '@/domain/despacho'
+import { MAX_FOTOS_CONFORMIDAD, type ResultadoLineaConformidad, type TipoNoConformidad } from '@/domain/despacho'
+import { validarFoto } from '@/domain/mis-rutas'
+import { guardarArchivo } from '@/services/archivos'
 import type { RepartoBulto } from '@/domain/embalaje'
 import type { ItemChecklist, TipoExclusion } from '@/domain/carga'
 import type { Actor } from '@/services/repositorio'
@@ -80,3 +82,21 @@ export async function verificarDevolucionPickingAccion(salidaId: string) { retur
 /** 0060: «Tomar para conformidad»: mientras la tengas tomada, nadie más da la conformidad; la suelta quien la tomó (o un Jefe, si alguien la dejó tomada). El Jefe no la asigna. */
 export async function tomarParaConformidadAccion(ordenId: string) { return repositorio().tomarParaConformidad(ordenId, await quien()) }
 export async function soltarConformidadAccion(ordenId: string) { return repositorio().soltarConformidad(ordenId, await quien()) }
+
+/** 0081: quien da la conformidad adjunta fotos de la mercadería (una o varias de una vez). Devuelve cuántas se guardaron. */
+export async function registrarFotosConformidadAccion(f: FormData): Promise<{ ok: true; guardadas: number } | { ok: false; mensaje: string }> {
+  const actor = await quien()
+  const ordenId = String(f.get('ordenId') ?? '')
+  const fotos = f.getAll('fotos').filter((x): x is File => x instanceof File && x.size > 0)
+  if (!fotos.length) return { ok: false, mensaje: 'Elige o toma al menos una foto.' }
+  if (fotos.length > MAX_FOTOS_CONFORMIDAD) return { ok: false, mensaje: `Sube hasta ${MAX_FOTOS_CONFORMIDAD} fotos a la vez.` }
+  for (const foto of fotos) { const malo = validarFoto(foto.name, foto.size, foto.type); if (malo) return { ok: false, mensaje: `${foto.name}: ${malo.replace('de la unidad', 'de la mercadería')}` } }
+  let guardadas = 0
+  for (const foto of fotos) {
+    const g = await guardarArchivo('CONFORMIDAD', foto.name, new Uint8Array(await foto.arrayBuffer()), foto.type || 'image/jpeg')
+    const r = await repositorio().registrarFotoConformidad(ordenId, { ref: g.ref, nombre: foto.name, hash: g.hash, bytes: foto.size, tipo: foto.type || undefined }, actor)
+    if (!r.ok) return { ok: false, mensaje: guardadas ? `Se guardaron ${guardadas}; la siguiente no: ${r.mensaje}` : r.mensaje }
+    guardadas += 1
+  }
+  return { ok: true, guardadas }
+}

@@ -1,6 +1,7 @@
 // Formas de datos que las pantallas de Entradas y Calidad leen. Las producen los dos
 // adaptadores (demo y Supabase); no tienen lógica.
 
+import type { AjusteFechaVista } from './ajustes-fecha'
 import type {
   CambioEntrada, Checklist, DatosOrganoleptica, DestinatarioAlerta, Decision, DestinoSugerido, EstadoActa, EstadoLineaSolicitud, EstadoRegistroCompras,
   EstadoSolicitud, PasoSolicitud, RolFirma, TipoAlerta, TipoDocumentoExpediente, TipoIngreso, VerificacionLinea,
@@ -123,6 +124,8 @@ export interface FirmaVista {
   /** Quién capturó la firma (el usuario que atendía al transportista); `nombre` es quién firmó. */
   capturadoPor?: string
   firmadoEn: string
+  /** 0081: si la fecha y hora de la firma se corrigió, la original (lo firmado no cambia). */
+  firmadoEnOriginal?: string
   hash: string
 }
 
@@ -176,6 +179,10 @@ export interface ActaRecepcionVista {
   contenido: ContenidoActaRecepcion
   firmas: FirmaVista[]
   faltan: RolFirma[]
+  /** 0081: correcciones de fecha y hora hechas después de firmar (se muestran con `actaRecepcionConAjustes`). */
+  ajustesFecha?: AjusteFechaVista[]
+  /** 0081: la fecha corregida del acta (la pone `actaRecepcionConAjustes`). */
+  fechaActa?: string
 }
 
 export interface VersionSolicitud {
@@ -262,6 +269,11 @@ export interface OrganolepticaVista {
   decision?: Decision
   decididoPor?: string
   decididoEn?: string
+  /** La firma dibujada de Dirección Técnica con la que se firmó el acta (referencia en el Storage y su huella): va en «Vº Bº Director Técnico». */
+  /** 0081: correcciones de la fecha y hora de la firma de DT; `decididoEnOriginal` la guarda si se corrigió. */
+  ajustesFecha?: AjusteFechaVista[]
+  decididoEnOriginal?: string
+  firmaDt?: { imagenRef?: string; imagenHash?: string }
   observacionDt?: string
   hash?: string
   actaRecepcion?: string

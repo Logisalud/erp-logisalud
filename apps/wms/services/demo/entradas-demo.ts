@@ -36,6 +36,7 @@ import type { ResultadoBusqueda } from '@/domain/panorama'
 import { nombreFirmaDt, puede } from '@/domain/permisos'
 import type { Lote, Saldo, TipoArea } from '@/domain/tipos'
 import { cuarentenaPorDefecto, enRecepcionVencido, PLAZO_EN_RECEPCION_HORAS_DEFECTO, saldoPendienteOc, textoQuitar, validarQuitar } from '@/domain/recepcion'
+import { CAMPOS_POR_ACTA, ETIQUETA_CAMPO_AJUSTE, camposQuePuedeCorregir, validarAjusteFecha, vigentes, type ActaTipoAjuste, type AjusteFechaVista, type CampoAjuste } from '@/domain/ajustes-fecha'
 import { estado, registrar, type ActaDemo, type EstadoDemo, type LineaSolicitudDemo, type LoteRecepcionDemo, type SolicitudDemo } from './estado'
 import { sumarDias } from './datos'
 import { anotar } from './libro'
@@ -1058,6 +1059,37 @@ export class MotorEntradas {
     return { ok: true, actaId: acta.id }
   }
 
+  /** 0081: corrección de fecha y hora de un acta firmada (las mismas reglas que `wms.ajustar_fecha_acta`). */
+  ajustarFechaActa(tipo: ActaTipoAjuste, actaId: string, campo: CampoAjuste, valor: string, motivo: string, actor: Actor): ResultadoAccion {
+    const e = estadoE()
+    if (!CAMPOS_POR_ACTA[tipo]?.includes(campo)) return falla('Ese dato no se corrige en esta acta')
+    if (!camposQuePuedeCorregir(tipo, actor.roles).includes(campo)) return falla(campo === 'FIRMA_DIRECCION_TECNICA' ? 'Solo Dirección Técnica corrige la fecha y hora de su firma' : 'Solo el Jefe de Almacén corrige la fecha y las horas del acta y de su firma')
+    const v = validarAjusteFecha(valor, motivo)
+    if (v) return falla(v)
+    const nuevo = (anterior: string | undefined, lista: { ajustesFecha?: AjusteFechaVista[] }, desde?: string) => {
+      const previo = vigentes(lista.ajustesFecha, desde ? { [campo]: desde } : {})[campo]
+      lista.ajustesFecha = [...(lista.ajustesFecha ?? []), { campo, valor: new Date(valor).toISOString(), anterior: previo?.valor ?? anterior, motivo: motivo.trim(), por: actor.nombre, creadoEn: ahora() }]
+    }
+    if (tipo === 'RECEPCION') {
+      const a = e.actas.find((x) => x.id === actaId)
+      if (!a) return falla('No encontramos esa acta')
+      if (a.estado === 'ANULADA') return falla('El acta está anulada: no se corrige')
+      if (campo === 'FIRMA_JEFE_ALMACEN' || campo === 'FIRMA_DIRECCION_TECNICA') {
+        const f = a.firmas.find((x) => x.rol === (campo === 'FIRMA_JEFE_ALMACEN' ? 'JEFE_ALMACEN' : 'DIRECCION_TECNICA'))
+        if (!f) return falla('Esa firma todavía no está en el acta')
+        nuevo(f.firmadoEn, a, f.firmadoEn)
+      } else nuevo(campo === 'FECHA_ACTA' ? a.firmadaEn ?? a.generadaEn : campo === 'HORA_INICIO' ? a.contenido?.ingreso?.horaInicio : a.contenido?.ingreso?.horaFin, a)
+      registrar(e, actor, 'ajuste_fecha_acta', 'actas_recepcion', a.numero, `${ETIQUETA_CAMPO_AJUSTE[campo]}: ${motivo.trim()}`)
+      return { ok: true }
+    }
+    const o = e.organolepticas.find((x) => x.id === actaId)
+    if (!o) return falla('No encontramos esa acta')
+    if (o.estado !== 'FIRMADA' || !o.decididoEn) return falla('El acta todavía no está firmada por Dirección Técnica')
+    nuevo(o.decididoEn, o)
+    registrar(e, actor, 'ajuste_fecha_acta', 'actas_organolepticas', o.numero, `${ETIQUETA_CAMPO_AJUSTE[campo]}: ${motivo.trim()}`)
+    return { ok: true }
+  }
+
   firmarActa(actaId: string, firma: FirmaEntrada, actor: Actor): ResultadoAccion<{ completa: boolean }> {
     const e = estadoE()
     const a = e.actas.find((x) => x.id === actaId)
@@ -1767,6 +1799,7 @@ export class EntradasDemo {
   async editarRecepcion(solicitudId: string, d: DatosEdicionRecepcion, actor: Actor) { return motor().editarRecepcion(solicitudId, d, actor) }
   async generarActa(solicitudId: string, actor: Actor) { return motor().generarActa(solicitudId, actor) }
   async firmarActa(actaId: string, firma: FirmaEntrada, actor: Actor) { return motor().firmarActa(actaId, firma, actor) }
+  async ajustarFechaActa(tipo: ActaTipoAjuste, actaId: string, campo: CampoAjuste, valor: string, motivo: string, actor: Actor) { return motor().ajustarFechaActa(tipo, actaId, campo, valor, motivo, actor) }
   async anularActa(actaId: string, motivo: string, actor: Actor) { return motor().anularActa(actaId, motivo, actor) }
   async reemitirActa(actaId: string, actor: Actor) { return motor().reemitirActa(actaId, actor) }
   async confirmarIngreso(solicitudId: string, actor: Actor) { return motor().confirmarIngreso(solicitudId, actor) }
