@@ -76,7 +76,7 @@ describe('banderas y lista cerrada', () => {
   it('lo que el plan manda conservar no está entre lo que se borra (y los correlativos se reinician: no se conservan ni se borran)', () => {
     for (const t of ['usuario_roles', 'permisos_rol', 'parametros', 'propietarios', 'posiciones', 'producto_regulatorio', 'documentos_regulatorios', 'reinicios']) { expect(CONSERVAR).toContain(t); expect(BORRAR).not.toContain(t) }
     for (const t of ['correlativos', 'guia_correlativos']) { expect(REINICIAR).toContain(t); expect(CONSERVAR).not.toContain(t); expect(BORRAR).not.toContain(t) }
-    for (const t of ['pedidos_despacho', 'importaciones_pedidos', 'oc_versiones', 'cargas_iniciales', 'acta_firmas', 'ruta_paradas_eventos', 'saldos', 'movimientos']) expect(BORRAR).toContain(t)
+    for (const t of ['pedidos_despacho', 'importaciones_pedidos', 'oc_versiones', 'cargas_iniciales', 'acta_firmas', 'ruta_paradas_eventos', 'ruta_fotos_unidad', 'saldos', 'movimientos']) expect(BORRAR).toContain(t)
   })
 })
 
