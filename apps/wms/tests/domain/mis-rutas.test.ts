@@ -1,7 +1,7 @@
 // Fase 4 · P4: reglas puras de «Mis rutas» (espejo de wms.registrar_evento_parada, migración 0043).
 import { describe, expect, it } from 'vitest'
 import { construirMenu } from '@/domain/menu'
-import { datosParaLsFr, quedoSinEntregar, estadoDeParada, eventosPosibles, motivoNoSePuede, puedeFotografiarPedido, inicioEsMisRutas, puedeVerMisRutas, soloMisRutas, todasResueltas, validarEventoParada, validarFoto, type EventoParadaVista } from '@/domain/mis-rutas'
+import { datosParaLsFr, quedoSinEntregar, estadoDeParada, eventosPosibles, motivoNoSePuede, puedeFotografiarUnidad, armarMotivo, etiquetaDeParada, inicioEsMisRutas, puedeVerMisRutas, soloMisRutas, todasResueltas, validarEventoParada, validarFoto, type EventoParadaVista } from '@/domain/mis-rutas'
 import { puede } from '@/domain/permisos'
 
 const ev = (evento: EventoParadaVista['evento'], extra: Partial<EventoParadaVista> = {}): EventoParadaVista => ({ id: evento, evento, hora: '2026-11-05T15:30:00Z', ...extra })
@@ -65,23 +65,37 @@ describe('estado de la parada y qué se puede marcar', () => {
 })
 
 describe('validaciones', () => {
-  it('entregado pide nombre, DNI de 8 números y foto; los demás, el motivo', () => {
-    expect(validarEventoParada('ENTREGADO', {})).toMatchObject({ recibioNombre: expect.any(String), recibioDocumento: expect.any(String), foto: expect.any(String) })
-    expect(validarEventoParada('ENTREGADO', { recibioNombre: 'María Pérez', recibioDocumento: '1234567', tieneFoto: true })).toEqual({ recibioDocumento: 'El DNI de quien recibió tiene 8 números' })
-    // foto del pedido con la caja abierta: pide la foto; se toma con la ruta liberada o en ruta, no con la parada ya resuelta
-    expect(validarEventoParada('FOTO_PEDIDO', {})).toMatchObject({ foto: expect.stringContaining('caja abierta') })
-    expect(validarEventoParada('FOTO_PEDIDO', { tieneFoto: true })).toEqual({})
-    expect(puedeFotografiarPedido('LIBERADA', 'PENDIENTE')).toBe(true); expect(puedeFotografiarPedido('EN_RUTA', 'LLEGUE')).toBe(true)
-    expect(puedeFotografiarPedido('PLANIFICADA', 'PENDIENTE')).toBe(false); expect(puedeFotografiarPedido('EN_RUTA', 'ENTREGADO')).toBe(false); expect(puedeFotografiarPedido('CERRADA', 'PENDIENTE')).toBe(false)
+  it('entregado pide nombre y DNI de 8 números (sin foto, 0080); los demás, el motivo', () => {
+    expect(validarEventoParada('ENTREGADO', {})).toEqual({ recibioNombre: expect.any(String), recibioDocumento: expect.any(String) })
+    expect(validarEventoParada('ENTREGADO', { recibioNombre: 'María Pérez', recibioDocumento: '1234567' })).toEqual({ recibioDocumento: 'El DNI de quien recibió tiene 8 números' })
+    // ya no hay foto por pedido; una sola foto de la unidad, con la ruta liberada o recién en ruta
+    expect(validarEventoParada('FOTO_PEDIDO', {})).toMatchObject({ foto: expect.stringContaining('foto de la unidad') })
+    expect(puedeFotografiarUnidad('LIBERADA')).toBe(true); expect(puedeFotografiarUnidad('EN_RUTA')).toBe(true)
+    expect(puedeFotografiarUnidad('PLANIFICADA')).toBe(false); expect(puedeFotografiarUnidad('PENDIENTE_CIERRE')).toBe(false); expect(puedeFotografiarUnidad('CERRADA')).toBe(false)
     // conformidad del cliente: sin marcar o «sí» no pide nada más; «no» pide el tipo de diferencia
-    const base = { recibioNombre: 'María Pérez', recibioDocumento: '12345678', tieneFoto: true }
+    const base = { recibioNombre: 'María Pérez', recibioDocumento: '12345678' }
     expect(validarEventoParada('ENTREGADO', base)).toEqual({})
     expect(validarEventoParada('ENTREGADO', { ...base, conforme: true })).toEqual({})
     expect(validarEventoParada('ENTREGADO', { ...base, conforme: false })).toMatchObject({ tipoDiferencia: expect.stringContaining('Elige qué no coincidió') })
     expect(validarEventoParada('ENTREGADO', { ...base, conforme: false, tipoDiferencia: 'LOTE' })).toEqual({})
-    expect(validarEventoParada('ENTREGADO', { recibioNombre: 'María Pérez', recibioDocumento: '12345678', tieneFoto: true })).toEqual({})
+    expect(validarEventoParada('ENTREGADO', { recibioNombre: 'María Pérez', recibioDocumento: '12345678' })).toEqual({})
     for (const e of ['NO_ENTREGADO', 'RECHAZADO', 'INCIDENCIA'] as const) { expect(validarEventoParada(e, { motivo: 'no' }).motivo).toBeTruthy(); expect(validarEventoParada(e, { motivo: 'Cliente ausente' })).toEqual({}) }
     expect(validarEventoParada('LLEGUE', {})).toEqual({})
+  })
+  it('motivo de rechazo o de no entrega: se elige de la lista; «Otro» pide escribirlo', () => {
+    expect(armarMotivo('NO_ENTREGADO', '', '')).toEqual({ error: 'Elige el motivo' })
+    expect(armarMotivo('NO_ENTREGADO', 'Vencimiento corto', '')).toEqual({ error: 'Elige el motivo' })
+    expect(armarMotivo('NO_ENTREGADO', 'Local cerrado', '')).toEqual({ motivo: 'Local cerrado' })
+    expect(armarMotivo('NO_ENTREGADO', 'Local cerrado', 'volver el lunes')).toEqual({ motivo: 'Local cerrado: volver el lunes' })
+    expect(armarMotivo('RECHAZADO', 'Otro', 'no')).toEqual({ error: expect.stringContaining('al menos 5') })
+    expect(armarMotivo('RECHAZADO', 'Otro', 'Pidió otra marca')).toEqual({ motivo: 'Pidió otra marca' })
+    expect(armarMotivo('INCIDENCIA', '', 'Tráfico en la Panamericana')).toEqual({ motivo: 'Tráfico en la Panamericana' })
+  })
+  it('la etiqueta dice «Entregado con diferencia» si el cliente no quedó conforme', () => {
+    expect(etiquetaDeParada({ estado: 'ENTREGADO', eventos: [ev('ENTREGADO', { conforme: false })] })).toBe('Entregado con diferencia')
+    expect(etiquetaDeParada({ estado: 'ENTREGADO', eventos: [ev('ENTREGADO')] })).toBe('Entregado')
+    expect(etiquetaDeParada({ estado: 'RECHAZADO', eventos: [] })).toBe('Rechazado por el cliente')
+    expect(etiquetaDeParada({ estado: 'NO_ENTREGADO', eventos: [] })).toBe('No se pudo entregar')
   })
   it('la foto es una imagen de hasta 10 MB', () => {
     expect(validarFoto('', 0)).toMatch(/Toma o elige/)
@@ -94,7 +108,7 @@ describe('validaciones', () => {
 describe('lo que alimenta el LS-FR.43.03', () => {
   it('entregado: hora de entrega y quién recibió; no entregado: el motivo; las incidencias se suman', () => {
     expect(datosParaLsFr([ev('LLEGUE'), ev('ENTREGADO', { recibioNombre: 'María Pérez', recibioDocumento: '12345678', hora: '2026-11-05T16:00:00Z' })])).toEqual({ horaEntrega: '2026-11-05T16:00:00Z', observaciones: 'Recibió María Pérez (DNI 12345678)' })
-    expect(datosParaLsFr([ev('NO_ENTREGADO', { motivo: 'Local cerrado' }), ev('INCIDENCIA', { motivo: 'Tráfico' })])).toEqual({ horaEntrega: undefined, observaciones: 'No entregado: Local cerrado · Incidencia: Tráfico' })
+    expect(datosParaLsFr([ev('NO_ENTREGADO', { motivo: 'Local cerrado' }), ev('INCIDENCIA', { motivo: 'Tráfico' })])).toEqual({ horaEntrega: undefined, observaciones: 'No se pudo entregar: Local cerrado · Incidencia: Tráfico' })
     expect(datosParaLsFr([])).toEqual({ horaEntrega: undefined, observaciones: undefined })
   })
 })

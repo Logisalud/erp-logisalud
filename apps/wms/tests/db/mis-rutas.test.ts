@@ -17,7 +17,8 @@ const uno = async (sql: string, args: unknown[] = []) => (await q(sql, args))[0]
 const como = <T>(id: string, fn: (c: import('pg').Client) => Promise<T>) => base.como(id, fn)
 const HASH = 'a'.repeat(64)
 const evento = (quien: string, parada: string, ev: string, datos: Record<string, unknown> = {}) => como(quien, async (c) => (await c.query('select wms.registrar_evento_parada($1, $2, $3::jsonb) id', [parada, ev, JSON.stringify(datos)])).rows[0].id as string)
-const entrega = { recibio_nombre: 'María Pérez', recibio_documento: '12345678', foto_ref: 'entregas/abc-foto.jpg', foto_nombre: 'foto.jpg', foto_hash: HASH, foto_bytes: 2048, foto_tipo: 'image/jpeg' }
+const entrega = { recibio_nombre: 'María Pérez', recibio_documento: '12345678' }   // sin foto (0080)
+const foto = { foto_ref: 'entregas/abc-unidad.jpg', foto_nombre: 'unidad.jpg', foto_hash: HASH, foto_bytes: 2048, foto_tipo: 'image/jpeg' }
 const mias = (quien: string) => como(quien, async (c) => (await c.query('select wms.mis_rutas_del_dia() r')).rows[0].r as { id: string; estado: string; paradas: { id: string; cliente: string; eventos: { evento: string }[] }[] }[])
 
 async function persona(rol: string): Promise<string> {
@@ -72,15 +73,14 @@ describe('Mis rutas', () => {
     expect((await falla(como(conductor, (c) => c.query('select wms.ruta_como_la_ve_el_transportista($1)', [ruta])))).code).toBe('42501')
     expect((await falla(como(base.personas.sinRol.id, (c) => c.query('select wms.ruta_como_la_ve_el_transportista($1)', [ruta])))).code).toBe('42501')
   })
-  it('llegué → entregado con quién recibió (nombre y DNI) y la foto; el orden y las reglas se aplican en la base', async () => {
+  it('llegué → entregado con quién recibió (nombre y DNI), sin foto (0080); el orden y las reglas se aplican en la base', async () => {
     expect((await falla(evento(conductor, p1, 'ENTREGADO', entrega))).message).toMatch(/Primero marca «Llegué»/)
     await evento(conductor, p1, 'LLEGUE')
     expect((await falla(evento(conductor, p1, 'LLEGUE'))).message).toMatch(/Ya marcaste/)
     expect((await falla(evento(conductor, p1, 'ENTREGADO', { ...entrega, recibio_documento: '123' }))).message).toMatch(/8 números/)
     expect((await falla(evento(conductor, p1, 'ENTREGADO', { ...entrega, recibio_nombre: '' }))).message).toMatch(/nombre de quien recibió/)
-    expect((await falla(evento(conductor, p1, 'ENTREGADO', { ...entrega, foto_ref: null, foto_hash: null }))).message).toMatch(/foto/)
     await evento(auxiliarT, p1, 'ENTREGADO', entrega)
-    expect((await uno(`select recibio_nombre, recibio_documento, foto_hash, por from wms.ruta_paradas_eventos where parada_id = $1 and evento = 'ENTREGADO'`, [p1]))).toMatchObject({ recibio_nombre: 'María Pérez', recibio_documento: '12345678', foto_hash: HASH, por: auxiliarT })
+    expect((await uno(`select recibio_nombre, recibio_documento, foto_hash, por from wms.ruta_paradas_eventos where parada_id = $1 and evento = 'ENTREGADO'`, [p1]))).toMatchObject({ recibio_nombre: 'María Pérez', recibio_documento: '12345678', foto_hash: null, por: auxiliarT })
     expect((await falla(evento(conductor, p1, 'NO_ENTREGADO', { motivo: 'cliente ausente' }))).message).toMatch(/ya tiene su resultado/)
     await evento(conductor, p1, 'INCIDENCIA', { motivo: 'Tráfico en la avenida' })   // una incidencia se puede anotar siempre
   })
@@ -101,15 +101,23 @@ describe('Mis rutas', () => {
     const vista = (await mias(conductor)).find((r) => r.id === r3)!.paradas.find((p) => p.id === b)!.eventos.find((e) => e.evento === 'ENTREGADO') as unknown as { conforme: boolean; tipo_diferencia: string }
     expect(vista).toMatchObject({ conforme: false, tipo_diferencia: 'LOTE' })
   })
-  it('foto del pedido con la caja abierta (0056): con la ruta liberada o en ruta, con foto y huella; puede haber varias; no es un resultado ni cambia la ruta', async () => {
+  it('una sola foto de la unidad antes de salir (0080): con la ruta liberada o en ruta, con foto y huella; ya no hay foto por pedido; no cambia la ruta', async () => {
     const r4 = (await uno(`insert into wms.rutas (numero, fecha, estado, conductor_id, auxiliar_id, creada_por) values ('RUT-TEST-4', $1, 'LIBERADA', (select id from wms.personal_transporte where usuario_id = $2), (select id from wms.personal_transporte where usuario_id = $3), $4) returning id`, [hoy, conductor, auxiliarT, jt])).id
     const pd = (await uno(`select id from wms.pedidos_despacho limit 1`)).id
     const pf = (await uno(`insert into wms.ruta_paradas (ruta_id, secuencia, pedido_id, pedido_despacho_id, activa) values ($1, 1, 'foto-1', $2, true) returning id`, [r4, pd])).id as string
-    expect((await falla(evento(conductor, pf, 'FOTO_PEDIDO', { foto_nombre: 'x.jpg' }))).message).toMatch(/Falta la foto del pedido/)
-    await evento(conductor, pf, 'FOTO_PEDIDO', entrega)
-    await evento(auxiliarT, pf, 'FOTO_PEDIDO', { ...entrega, foto_hash: 'b'.repeat(64) })
-    expect(Number((await uno(`select count(*)::int n from wms.ruta_paradas_eventos where parada_id = $1 and evento = 'FOTO_PEDIDO' and foto_hash is not null`, [pf])).n)).toBe(2)
-    expect((await falla(evento(ajeno, pf, 'FOTO_PEDIDO', entrega))).code).toBe('42501')
+    expect((await falla(evento(conductor, pf, 'FOTO_PEDIDO', foto))).message).toMatch(/Ya no se toma foto por pedido/)
+    const unidad = (quien: string, datos: object) => como(quien, (c) => c.query('select wms.registrar_foto_unidad($1, $2::jsonb)', [r4, JSON.stringify(datos)]))
+    expect((await falla(unidad(conductor, { foto_nombre: 'x.jpg' }))).message).toMatch(/Falta la foto de la unidad/)
+    await unidad(conductor, foto)
+    await unidad(auxiliarT, { ...foto, foto_hash: 'b'.repeat(64) })
+    expect(Number((await uno(`select count(*)::int n from wms.ruta_fotos_unidad where ruta_id = $1`, [r4])).n)).toBe(2)
+    expect((await falla(unidad(ajeno, foto))).code).toBe('42501')
+    const vista = (await mias(conductor)).find((r) => r.id === r4) as unknown as { fotos_unidad: { foto_nombre: string }[] }
+    expect(vista.fotos_unidad.map((f) => f.foto_nombre)).toEqual(['unidad.jpg', 'unidad.jpg'])
+    expect((await falla(base.admin.query('delete from wms.ruta_fotos_unidad'))).message).toMatch(/solo admite agregar/)
+    await base.admin.query(`update wms.rutas set estado = 'CERRADA' where id = $1`, [r4])
+    expect((await falla(unidad(conductor, foto))).message).toMatch(/antes de salir/)
+    await base.admin.query(`update wms.rutas set estado = 'LIBERADA' where id = $1`, [r4])
     expect((await falla(evento(conductor, pf, 'LLEGUE'))).message).toMatch(/todavía no salió/)   // las entregas siguen pidiendo la ruta en camino
     expect((await uno(`select estado from wms.rutas where id = $1`, [r4])).estado).toBe('LIBERADA')
   })

@@ -342,3 +342,8 @@ Reglas 3, 6 y 7 de Gerencia (28-nov-2026). **(3)** Al firmar Katia el acta organ
 - La llegada elige solo la posición de Recepción y el stock entra ahí con lo que dice la solicitud; la Cuarentena prevista la pone el sistema.
 - Sin verificación línea por línea: la solicitud se corrige (ajustar/quitar) hasta que el acta se emite; con el acta en borrador, el acta se actualiza con el mismo número y las firmas se reinician (`actas_recepcion.ronda`). Emitida, no cambia; tras anularla se corrige (cantidad, lote, vencimiento) y se emite otra con otro número.
 - «Dónde va el proceso y qué sigue» sin botones (solo informativo). Movimientos muestra «Por mover a ubicación final».
+
+## «Mis rutas»: estados claros y una sola foto de la unidad (0080, 2026-12-08)
+- Resultados por parada, según si el cliente vio el pedido: **Entregado completo**, **Entregado con diferencia** (cantidad, descripción, lote o documento), **Rechazado por el cliente** (lo vio y no lo aceptó) y **No se pudo entregar** (no llegó a sus manos). Rechazo y no entrega se eligen de una lista de motivos («Otro» pide escribirlo). «Incidencia» no es un resultado: se anota sin cambiar la parada.
+- Ya no hay foto por pedido ni foto en la entrega. Una sola foto general de la unidad antes de salir (ruta liberada o recién en ruta), sin bloquear nada: `wms.ruta_fotos_unidad` (solo agregar) y `wms.registrar_foto_unidad`.
+- Pruebas: dominio, componente, demo y base (`tests/db/mis-rutas.test.ts`, `aislamiento`). La 0080 se aplica a mano.

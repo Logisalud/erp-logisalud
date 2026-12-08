@@ -2,7 +2,7 @@
 
 import { exigirContexto } from '@/lib/contexto'
 import { repositorio } from '@/services/repositorio-actual'
-import { EVENTOS_PARADA, validarEventoParada, validarFoto, type EventoParada } from '@/domain/mis-rutas'
+import { EVENTOS_PARADA, armarMotivo, validarEventoParada, validarFoto, type EventoParada } from '@/domain/mis-rutas'
 import type { Actor, ResultadoAccion } from '@/services/repositorio'
 import { guardarArchivo } from '@/services/archivos'
 import type { DatosEventoParada } from '@/services/repositorio-mis-rutas'
@@ -15,26 +15,35 @@ const falla = (mensaje: string, errores?: Record<string, string>): ResultadoAcci
 const texto = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 
 /**
- * Lo que marca quien conduce en una parada (llegué, entregado, no entregado, rechazado, incidencia). La foto de la entrega se sube al bucket privado y solo se guarda su referencia
- * y su hash. Las reglas las aplica la base; aquí se valida primero para decir qué falta sin ir y volver.
+ * Lo que marca quien conduce en una parada (llegué, entregado, rechazado por el cliente, no se pudo entregar, incidencia). Sin foto por pedido (0080).
+ * Las reglas las aplica la base; aquí se valida primero para decir qué falta sin ir y volver.
  */
 export async function registrarEventoParadaAccion(f: FormData): Promise<ResultadoAccion<{ retornoPorOriginar: boolean; rutaPendienteDeCierre: boolean }>> {
   const evento = texto(f, 'evento') as EventoParada
   if (!EVENTOS_PARADA.includes(evento)) return falla('Elige qué pasó en esta parada.')
-  const archivo = f.get('foto')
-  const foto = archivo instanceof File && archivo.size > 0 ? archivo : null
-  const datos: DatosEventoParada = { motivo: texto(f, 'motivo') || undefined, recibioNombre: texto(f, 'recibioNombre') || undefined, recibioDocumento: texto(f, 'recibioDocumento') || undefined }
+  let motivo = texto(f, 'motivo') || undefined
+  if (f.has('motivoElegido')) {
+    const m = armarMotivo(evento, texto(f, 'motivoElegido'), texto(f, 'motivo'))
+    if (m.error) return falla(m.error, { motivo: m.error })
+    motivo = m.motivo
+  }
+  const datos: DatosEventoParada = { motivo, recibioNombre: texto(f, 'recibioNombre') || undefined, recibioDocumento: texto(f, 'recibioDocumento') || undefined }
   if (evento === 'ENTREGADO') {
     datos.conforme = texto(f, 'conforme') !== 'NO'
     if (!datos.conforme) { datos.tipoDiferencia = (texto(f, 'tipoDiferencia') || undefined) as DatosEventoParada['tipoDiferencia']; datos.detalleDiferencia = texto(f, 'detalleDiferencia') || undefined }
   }
-  const errores = validarEventoParada(evento, { ...datos, tieneFoto: !!foto })
-  if ((evento === 'ENTREGADO' || evento === 'FOTO_PEDIDO') && foto) { const malo = validarFoto(foto.name, foto.size, foto.type); if (malo) errores.foto = malo }
+  const errores = validarEventoParada(evento, datos)
   const primero = Object.values(errores)[0]
   if (primero) return falla(primero, errores)
-  if ((evento === 'ENTREGADO' || evento === 'FOTO_PEDIDO') && foto) {
-    const g = await guardarArchivo('ENTREGAS', foto.name, new Uint8Array(await foto.arrayBuffer()), foto.type || 'image/jpeg')
-    datos.foto = { ref: g.ref, nombre: foto.name, hash: g.hash, bytes: foto.size, tipo: foto.type || undefined }
-  }
   return repositorio().registrarEventoParada(texto(f, 'paradaId'), evento, datos, await quien())
+}
+
+/** Una foto general de la unidad antes de salir de ruta (0080): se sube al bucket privado y solo se guarda su referencia y su hash. */
+export async function registrarFotoUnidadAccion(f: FormData): Promise<ResultadoAccion<object>> {
+  const archivo = f.get('foto')
+  const foto = archivo instanceof File && archivo.size > 0 ? archivo : null
+  const malo = foto ? validarFoto(foto.name, foto.size, foto.type) : 'Toma la foto de la unidad.'
+  if (malo || !foto) return falla(malo ?? 'Toma la foto de la unidad.', { foto: malo ?? '' })
+  const g = await guardarArchivo('ENTREGAS', foto.name, new Uint8Array(await foto.arrayBuffer()), foto.type || 'image/jpeg')
+  return repositorio().registrarFotoUnidad(texto(f, 'rutaId'), { ref: g.ref, nombre: foto.name, hash: g.hash, bytes: foto.size, tipo: foto.type || undefined }, await quien())
 }

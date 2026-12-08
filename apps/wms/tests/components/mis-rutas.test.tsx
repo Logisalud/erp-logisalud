@@ -8,14 +8,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const refrescar = vi.hoisted(() => vi.fn())
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: refrescar, push: () => {} }) }))
-const acc = vi.hoisted(() => ({ registrarEventoParadaAccion: vi.fn() }))
+const acc = vi.hoisted(() => ({ registrarEventoParadaAccion: vi.fn(), registrarFotoUnidadAccion: vi.fn() }))
 vi.mock('@/app/acciones-mis-rutas', () => acc)
 import { MisRutas } from '@/components/mis-rutas/mis-rutas'
 import type { ParadaMia, RutaMia } from '@/domain/mis-rutas'
 
 const parada = (n: number, p: Partial<ParadaMia> = {}): ParadaMia => ({ id: `p${n}`, secuencia: n, cliente: `Botica ${n} SAC`, direccion: `Av. Prueba ${n}`, distrito: 'Lima', pedidoNumero: `PED-${n}`, unidades: 30, eventos: [], estado: 'PENDIENTE', ...p })
 const ruta = (p: Partial<RutaMia> = {}): RutaMia => ({ id: 'r1', numero: 'RUT-2026-00001', fecha: '2026-11-05', estado: 'EN_RUTA', vehiculo: 'ABC-123', conductor: 'Luis Quispe', auxiliar: 'Ana Ríos', paradas: [parada(1), parada(2)], puedeMarcar: true, ...p })
-beforeEach(() => { acc.registrarEventoParadaAccion.mockReset(); refrescar.mockReset(); acc.registrarEventoParadaAccion.mockResolvedValue({ ok: true, retornoPorOriginar: false, rutaPendienteDeCierre: false }) })
+beforeEach(() => { acc.registrarEventoParadaAccion.mockReset(); acc.registrarFotoUnidadAccion.mockReset(); refrescar.mockReset(); acc.registrarEventoParadaAccion.mockResolvedValue({ ok: true, retornoPorOriginar: false, rutaPendienteDeCierre: false }) })
 
 describe('Mis rutas (celular)', () => {
   it('siempre dice «PILOTO, no reemplaza el proceso actual»', () => {
@@ -56,63 +56,76 @@ describe('Mis rutas (celular)', () => {
     await waitFor(() => expect(screen.getByTestId('parada-exito')).toHaveTextContent('llegaste'))
     expect(refrescar).toHaveBeenCalled()
   })
-  it('«Entregado» pide nombre, DNI y foto; si la base dice que falta algo, se ve junto al campo; si todo va bien, confirma', async () => {
+  it('«Entregado completo» pide nombre y DNI (sin foto); si la base dice que falta algo, se ve junto al campo; si todo va bien, confirma', async () => {
     acc.registrarEventoParadaAccion.mockResolvedValueOnce({ ok: false, mensaje: 'El DNI de quien recibió tiene 8 números', errores: { recibioDocumento: 'El DNI de quien recibió tiene 8 números' } })
     render(<MisRutas rutas={[ruta({ paradas: [parada(1, { estado: 'LLEGUE' })] })]} />)
+    expect(screen.getByTestId('parada-ENTREGADO')).toHaveTextContent('Entregado completo')
     await userEvent.click(screen.getByTestId('parada-ENTREGADO'))
-    expect(screen.getByTestId('recibio-nombre')).toBeInTheDocument(); expect(screen.getByTestId('recibio-dni')).toBeInTheDocument(); expect(screen.getByTestId('foto-entrega')).toHaveAttribute('capture', 'environment')
+    expect(screen.getByTestId('ayuda-resultado')).toHaveTextContent('recibió todo')
+    expect(screen.getByTestId('recibio-nombre')).toBeInTheDocument(); expect(screen.getByTestId('recibio-dni')).toBeInTheDocument()
+    expect(screen.queryByTestId('foto-entrega')).toBeNull(); expect(screen.queryByTestId('tipo-diferencia')).toBeNull()
     await userEvent.type(screen.getByTestId('recibio-nombre'), 'María Pérez')
     await userEvent.type(screen.getByTestId('recibio-dni'), '123')
     await userEvent.click(screen.getByTestId('parada-confirmar'))
     await waitFor(() => expect(screen.getByTestId('parada-error')).toHaveTextContent('8 números'))
     await userEvent.clear(screen.getByTestId('recibio-dni')); await userEvent.type(screen.getByTestId('recibio-dni'), '12345678')
-    await userEvent.upload(screen.getByTestId('foto-entrega'), new File([new Uint8Array(10)], 'foto.jpg', { type: 'image/jpeg' }))
     await userEvent.click(screen.getByTestId('parada-confirmar'))
-    await waitFor(() => expect(screen.getByTestId('parada-exito')).toHaveTextContent('Entrega registrada con su foto'))
+    await waitFor(() => expect(screen.getByTestId('parada-exito')).toHaveTextContent('Entrega registrada'))
     const f = acc.registrarEventoParadaAccion.mock.calls[1][0] as FormData
-    expect(f.get('recibioNombre')).toBe('María Pérez'); expect(f.get('recibioDocumento')).toBe('12345678'); expect(f.get('foto')).toBeTruthy()
+    expect(f.get('evento')).toBe('ENTREGADO'); expect(f.get('conforme')).toBe('SI'); expect(f.get('recibioNombre')).toBe('María Pérez'); expect(f.get('recibioDocumento')).toBe('12345678'); expect(f.get('foto')).toBeNull()
   })
-  it('«Entregado»: la conformidad del cliente viene en «Sí»; con «No» pide qué no coincidió y lo manda con la entrega', async () => {
+  it('«Entregado con diferencia» es su propio botón: pide qué no coincidió y lo manda como entrega no conforme', async () => {
     render(<MisRutas rutas={[ruta({ paradas: [parada(1, { estado: 'LLEGUE' })] })]} />)
-    await userEvent.click(screen.getByTestId('parada-ENTREGADO'))
-    expect(screen.getByTestId('conforme-si')).toBeChecked(); expect(screen.queryByTestId('tipo-diferencia')).toBeNull()
-    await userEvent.click(screen.getByTestId('conforme-no'))
-    expect(screen.getByTestId('tipo-diferencia')).toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('parada-ENTREGADO_DIFERENCIA'))
     await userEvent.selectOptions(screen.getByTestId('tipo-diferencia'), 'LOTE')
     await userEvent.type(screen.getByTestId('detalle-diferencia'), 'Llegó otro lote')
     await userEvent.type(screen.getByTestId('recibio-nombre'), 'María Pérez'); await userEvent.type(screen.getByTestId('recibio-dni'), '12345678')
-    await userEvent.upload(screen.getByTestId('foto-entrega'), new File([new Uint8Array(10)], 'foto.jpg', { type: 'image/jpeg' }))
     await userEvent.click(screen.getByTestId('parada-confirmar'))
     await waitFor(() => expect(acc.registrarEventoParadaAccion).toHaveBeenCalled())
     const f = acc.registrarEventoParadaAccion.mock.calls[0][0] as FormData
-    expect(f.get('conforme')).toBe('NO'); expect(f.get('tipoDiferencia')).toBe('LOTE'); expect(f.get('detalleDiferencia')).toBe('Llegó otro lote')
+    expect(f.get('evento')).toBe('ENTREGADO'); expect(f.get('conforme')).toBe('NO'); expect(f.get('tipoDiferencia')).toBe('LOTE'); expect(f.get('detalleDiferencia')).toBe('Llegó otro lote')
   })
-  it('foto del pedido con la caja abierta: se ofrece con la ruta liberada (al cargar), pide la foto y la manda; con la ruta aún planificada no se ofrece', async () => {
-    const { unmount } = render(<MisRutas rutas={[ruta({ estado: 'LIBERADA', puedeMarcar: false, paradas: [parada(1)] })]} />)
-    expect(screen.getByTestId('foto-pedido')).toHaveTextContent('Foto del pedido con la caja abierta')
-    expect(screen.queryByTestId('parada-LLEGUE')).toBeNull()   // todavía no salió: solo la foto
-    acc.registrarEventoParadaAccion.mockResolvedValueOnce({ ok: false, mensaje: 'Falta la foto del pedido con la caja abierta', errores: { foto: 'Falta la foto del pedido con la caja abierta' } })
-    await userEvent.click(screen.getByTestId('parada-FOTO_PEDIDO'))
-    await userEvent.click(screen.getByTestId('parada-confirmar'))
-    await waitFor(() => expect(screen.getByTestId('parada-error')).toHaveTextContent('Falta la foto'))   // la acción dice si falta la foto
-    await userEvent.upload(screen.getByTestId('foto-pedido-archivo'), new File([new Uint8Array(10)], 'caja.jpg', { type: 'image/jpeg' }))
-    await userEvent.click(screen.getByTestId('parada-confirmar'))
-    await waitFor(() => expect(screen.getByTestId('parada-exito')).toHaveTextContent('Foto del pedido guardada'))
-    const f = acc.registrarEventoParadaAccion.mock.calls.at(-1)![0] as FormData
-    expect(f.get('evento')).toBe('FOTO_PEDIDO'); expect(f.get('foto')).toBeTruthy()
+  it('la parada entregada con diferencia lo dice en su estado', () => {
+    render(<MisRutas rutas={[ruta({ paradas: [parada(1, { estado: 'ENTREGADO', eventos: [{ id: 'e', evento: 'ENTREGADO', hora: '2026-11-05T15:00:00Z', recibioNombre: 'Ana', recibioDocumento: '12345678', conforme: false, tipoDiferencia: 'CANTIDAD' }] })] })]} />)
+    expect(screen.getByTestId('mi-parada-estado')).toHaveTextContent('Entregado con diferencia')
+  })
+  it('ya no hay foto por pedido: una sola foto de la unidad en la ruta liberada o en ruta; se sube al elegirla', async () => {
+    acc.registrarFotoUnidadAccion.mockResolvedValueOnce({ ok: true })
+    const { unmount } = render(<MisRutas rutas={[ruta({ estado: 'LIBERADA', puedeMarcar: false, paradas: [parada(1), parada(2)] })]} />)
+    expect(screen.queryByTestId('foto-pedido')).toBeNull(); expect(screen.queryByTestId('parada-FOTO_PEDIDO')).toBeNull()
+    expect(screen.getAllByTestId('foto-unidad')).toHaveLength(1)
+    expect(screen.getByTestId('foto-unidad')).toHaveAttribute('data-tomada', 'no')
+    expect(screen.getByTestId('foto-unidad-archivo')).toHaveAttribute('capture', 'environment')
+    await userEvent.upload(screen.getByTestId('foto-unidad-archivo'), new File([new Uint8Array(10)], 'unidad.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(screen.getByTestId('foto-unidad-exito')).toHaveTextContent('Foto de la unidad guardada'))
+    const f = acc.registrarFotoUnidadAccion.mock.calls[0][0] as FormData
+    expect(f.get('rutaId')).toBe('r1'); expect(f.get('foto')).toBeTruthy()
     unmount()
-    render(<MisRutas rutas={[ruta({ estado: 'PLANIFICADA' as never, puedeMarcar: false, paradas: [parada(1)] })]} />)
-    expect(screen.queryByTestId('foto-pedido')).toBeNull()
+    const { unmount: u2 } = render(<MisRutas rutas={[ruta({ fotosUnidad: [{ id: 'f', hora: '2026-11-05T12:42:00Z', fotoNombre: 'unidad.jpg' }] })]} />)
+    expect(screen.getByTestId('foto-unidad-tomada')).toHaveTextContent('Foto de la unidad tomada a las')
+    u2()
+    render(<MisRutas rutas={[ruta({ estado: 'PENDIENTE_CIERRE' })]} />)
+    expect(screen.queryByTestId('foto-unidad')).toBeNull()
   })
-  it('«Rechazado» y «No entregado» piden el motivo y avisan que el Jefe de Transporte registra el retorno', async () => {
+  it('«Rechazado por el cliente» y «No se pudo entregar» piden elegir el motivo y avisan que el Jefe de Transporte registra el retorno', async () => {
     acc.registrarEventoParadaAccion.mockResolvedValueOnce({ ok: true, retornoPorOriginar: true, rutaPendienteDeCierre: false })
     render(<MisRutas rutas={[ruta({ paradas: [parada(1, { estado: 'LLEGUE' })] })]} />)
+    expect(screen.getByTestId('parada-RECHAZADO')).toHaveTextContent('Rechazado por el cliente'); expect(screen.getByTestId('parada-NO_ENTREGADO')).toHaveTextContent('No se pudo entregar')
     await userEvent.click(screen.getByTestId('parada-RECHAZADO'))
+    expect(screen.getByTestId('ayuda-resultado')).toHaveTextContent('vio el pedido y no lo aceptó')
     expect(screen.getByTestId('form-RECHAZADO')).toHaveTextContent('Jefe de Transporte')
-    await userEvent.type(screen.getByTestId('motivo-parada'), 'El cliente no aceptó el pedido')
+    await userEvent.click(screen.getByLabelText('Vencimiento corto'))
+    await userEvent.type(screen.getByTestId('motivo-parada'), 'vence en marzo')
     await userEvent.click(screen.getByTestId('parada-confirmar'))
     await waitFor(() => expect(screen.getByTestId('parada-exito')).toHaveTextContent('Jefe de Transporte'))
-    expect((acc.registrarEventoParadaAccion.mock.calls[0][0] as FormData).get('motivo')).toBe('El cliente no aceptó el pedido')
+    const f = acc.registrarEventoParadaAccion.mock.calls[0][0] as FormData
+    expect(f.get('evento')).toBe('RECHAZADO'); expect(f.get('motivoElegido')).toBe('Vencimiento corto'); expect(f.get('motivo')).toBe('vence en marzo')
+  })
+  it('«No se pudo entregar» trae sus propios motivos', async () => {
+    render(<MisRutas rutas={[ruta({ paradas: [parada(1)] })]} />)
+    await userEvent.click(screen.getByTestId('parada-NO_ENTREGADO'))
+    expect(screen.getByTestId('ayuda-resultado')).toHaveTextContent('no llegó a manos del cliente')
+    expect(screen.getByTestId('motivos-parada')).toHaveTextContent('Local cerrado'); expect(screen.getByTestId('motivos-parada')).not.toHaveTextContent('Vencimiento corto')
   })
   it('si la acción se cae (sin señal) se dice y no se pierde lo escrito', async () => {
     acc.registrarEventoParadaAccion.mockRejectedValueOnce(new Error('red'))
