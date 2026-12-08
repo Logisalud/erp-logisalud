@@ -1,14 +1,46 @@
-// «Mis rutas» (Fase 4 · P4; S9 y S10): el conductor y el auxiliar de transporte ven sus rutas del día en el celular y marcan, por parada, llegué, entregado (con quién recibió y la
-// foto), no entregado, rechazado e incidencia. Puro: lo usan la demo, las acciones y la pantalla. La base (`wms.registrar_evento_parada`, migración 0043) aplica las mismas reglas y manda.
+// «Mis rutas» (Fase 4 · P4; S9 y S10): el conductor y el auxiliar de transporte ven sus rutas del día en el celular, toman UNA foto de la unidad antes de salir (0080) y marcan,
+// por parada, llegué y el resultado: entregado (completo o con diferencia), rechazado por el cliente o no se pudo entregar; además, incidencias. Puro: lo usan la demo, las acciones y la pantalla. La base (`wms.registrar_evento_parada`, migración 0043) aplica las mismas reglas y manda.
 import { puede } from './permisos'
 import type { EstadoRuta } from './rutas'
 import type { Rol } from './tipos'
 
 export type EventoParada = 'LLEGUE' | 'ENTREGADO' | 'NO_ENTREGADO' | 'RECHAZADO' | 'INCIDENCIA' | 'FOTO_PEDIDO'
-export const EVENTOS_PARADA: readonly EventoParada[] = ['LLEGUE', 'ENTREGADO', 'NO_ENTREGADO', 'RECHAZADO', 'INCIDENCIA', 'FOTO_PEDIDO']
-export const ETIQUETA_EVENTO: Record<EventoParada, string> = { LLEGUE: 'Llegué', ENTREGADO: 'Entregado', NO_ENTREGADO: 'No entregado', RECHAZADO: 'Rechazado', INCIDENCIA: 'Incidencia', FOTO_PEDIDO: 'Foto del pedido' }
+/** Lo que se registra hoy (FOTO_PEDIDO solo queda en el historial: desde la 0080 no se toma foto por pedido). */
+export const EVENTOS_PARADA: readonly EventoParada[] = ['LLEGUE', 'ENTREGADO', 'NO_ENTREGADO', 'RECHAZADO', 'INCIDENCIA']
+export const ETIQUETA_EVENTO: Record<EventoParada, string> = { LLEGUE: 'Llegué', ENTREGADO: 'Entregado', NO_ENTREGADO: 'No se pudo entregar', RECHAZADO: 'Rechazado por el cliente', INCIDENCIA: 'Incidencia', FOTO_PEDIDO: 'Foto del pedido' }
 export type EstadoParadaMia = 'PENDIENTE' | 'LLEGUE' | 'ENTREGADO' | 'NO_ENTREGADO' | 'RECHAZADO'
-export const ETIQUETA_ESTADO_PARADA: Record<EstadoParadaMia, string> = { PENDIENTE: 'Por visitar', LLEGUE: 'Llegué', ENTREGADO: 'Entregado', NO_ENTREGADO: 'No entregado', RECHAZADO: 'Rechazado' }
+export const ETIQUETA_ESTADO_PARADA: Record<EstadoParadaMia, string> = { PENDIENTE: 'Por visitar', LLEGUE: 'Llegué', ENTREGADO: 'Entregado', NO_ENTREGADO: 'No se pudo entregar', RECHAZADO: 'Rechazado por el cliente' }
+/**
+ * Los resultados de una parada, en palabras del transportista. La pregunta que los separa: ¿el cliente vio el pedido?
+ * - Entregado: lo recibió (completo, o con una diferencia de cantidad, producto, lote o documento que se anota).
+ * - Rechazado por el cliente: lo vio y no lo aceptó (todo). Vuelve al almacén como devolución.
+ * - No se pudo entregar: no llegó a sus manos (cerrado, ausente, dirección, horario, tiempo). Vuelve al almacén y se reprograma.
+ */
+export const AYUDA_RESULTADO: Record<'ENTREGADO' | 'ENTREGADO_DIFERENCIA' | 'RECHAZADO' | 'NO_ENTREGADO', string> = {
+  ENTREGADO: 'El cliente recibió todo, conforme.',
+  ENTREGADO_DIFERENCIA: 'El cliente recibió, pero algo no coincidió (cantidad, producto, lote o documento).',
+  RECHAZADO: 'El cliente vio el pedido y no lo aceptó.',
+  NO_ENTREGADO: 'El pedido no llegó a manos del cliente.',
+}
+/** Motivos de un vistazo (el transportista elige uno; «Otro» pide escribirlo). */
+export const MOTIVOS_RESULTADO: Record<'RECHAZADO' | 'NO_ENTREGADO', readonly string[]> = {
+  RECHAZADO: ['No hizo este pedido', 'Producto o lote equivocado', 'Vencimiento corto', 'Empaque dañado', 'Precio o forma de pago', 'Otro'],
+  NO_ENTREGADO: ['Local cerrado', 'Cliente ausente o no recibe', 'Dirección no ubicada', 'Fuera de su horario', 'No alcanzó el tiempo', 'Otro'],
+}
+/** Arma el motivo que se guarda: el elegido y, si lo hay, el detalle («Local cerrado: volver el lunes»). «Otro» exige el detalle. */
+export function armarMotivo(evento: EventoParada, elegido: string, detalle: string): { motivo?: string; error?: string } {
+  const d = detalle.trim()
+  if (evento !== 'RECHAZADO' && evento !== 'NO_ENTREGADO') return { motivo: d || undefined }
+  const e = elegido.trim()
+  if (!MOTIVOS_RESULTADO[evento].includes(e)) return { error: 'Elige el motivo' }
+  if (e === 'Otro') return d.length >= 5 ? { motivo: d } : { error: 'Cuéntanos qué pasó (al menos 5 letras)' }
+  return { motivo: d ? `${e}: ${d}` : e }
+}
+/** La etiqueta del resultado de una parada, con la diferencia si la hubo. */
+export function etiquetaDeParada(p: Pick<ParadaMia, 'estado' | 'eventos'>): string {
+  if (p.estado === 'ENTREGADO' && p.eventos.some((e) => e.evento === 'ENTREGADO' && e.conforme === false)) return 'Entregado con diferencia'
+  return ETIQUETA_ESTADO_PARADA[p.estado]
+}
 
 /** La conformidad del cliente en la entrega (formato CONFORMIDAD): si no quedó conforme, qué no coincidió. */
 export type TipoDiferenciaEntrega = 'CANTIDAD' | 'DESCRIPCION' | 'LOTE' | 'DOCUMENTO'
@@ -24,7 +56,7 @@ export const soloMisRutas = (roles: readonly Rol[]) => puedeVerMisRutas(roles) &
  */
 export const inicioEsMisRutas = (roles: readonly Rol[]) => puedeVerMisRutas(roles) && !roles.some((r) => !['conductor', 'auxiliar_transporte', 'auxiliar'].includes(r))
 
-export const TEXTO_PILOTO_MIS_RUTAS = 'PILOTO: esto no reemplaza el proceso actual. Sigue llenando el formato en papel y entregando con la guía firmada; lo que marques aquí es de prueba y se borra el 1 de diciembre.'
+export const TEXTO_PILOTO_MIS_RUTAS = 'Sigue entregando con la guía firmada y llenando el formato en papel; lo que marques aquí acompaña al proceso, no lo reemplaza.'
 
 export interface EventoParadaVista { id: string; evento: EventoParada; motivo?: string; recibioNombre?: string; recibioDocumento?: string; fotoNombre?: string; hora: string; conforme?: boolean; tipoDiferencia?: TipoDiferenciaEntrega; detalleDiferencia?: string }
 export interface ParadaMia {
@@ -34,7 +66,8 @@ export interface ParadaMia {
   eventos: EventoParadaVista[]
   estado: EstadoParadaMia
 }
-export interface RutaMia { id: string; numero: string; fecha: string; estado: EstadoRuta; vehiculo?: string; conductor?: string; auxiliar?: string; paradas: ParadaMia[]; puedeMarcar: boolean }
+export interface FotoUnidadVista { id: string; hora: string; fotoNombre?: string }
+export interface RutaMia { id: string; numero: string; fecha: string; estado: EstadoRuta; vehiculo?: string; conductor?: string; auxiliar?: string; paradas: ParadaMia[]; puedeMarcar: boolean; fotosUnidad?: FotoUnidadVista[] }
 
 const TERMINALES: readonly EventoParada[] = ['ENTREGADO', 'NO_ENTREGADO', 'RECHAZADO']
 export const esTerminal = (e: EventoParada) => TERMINALES.includes(e)
@@ -46,9 +79,9 @@ export function estadoDeParada(eventos: readonly Pick<EventoParadaVista, 'evento
   return eventos.some((e) => e.evento === 'LLEGUE') ? 'LLEGUE' : 'PENDIENTE'
 }
 
-/** La foto del pedido con la caja abierta se toma al cargar la unidad (ruta liberada) —o ya en ruta—, antes de cargarlo. Quien carga la toma; no es un resultado de la parada. */
-export const RUTA_PERMITE_FOTO_PEDIDO: readonly EstadoRuta[] = ['LIBERADA', 'EN_RUTA']
-export const puedeFotografiarPedido = (estadoRuta: EstadoRuta, estadoParada: EstadoParadaMia) => RUTA_PERMITE_FOTO_PEDIDO.includes(estadoRuta) && !esTerminal(estadoParada as EventoParada)
+/** Una sola foto general de la unidad, antes de salir de ruta (0080): con la ruta liberada o recién en ruta. No bloquea nada. Ya no hay foto por pedido. */
+export const RUTA_PERMITE_FOTO_UNIDAD: readonly EstadoRuta[] = ['LIBERADA', 'EN_RUTA']
+export const puedeFotografiarUnidad = (estadoRuta: EstadoRuta) => RUTA_PERMITE_FOTO_UNIDAD.includes(estadoRuta)
 
 /** Las entregas se registran con la ruta en camino. */
 export const RUTA_PERMITE_MARCAR: readonly EstadoRuta[] = ['EN_RUTA', 'PENDIENTE_CIERRE']
@@ -63,22 +96,21 @@ export function eventosPosibles(estado: EstadoParadaMia, rutaPuedeMarcar: boolea
 
 export const MAXIMO_FOTO_BYTES = 10 * 1024 * 1024
 export function validarFoto(nombre: string, bytes: number, tipo?: string): string | null {
-  if (!nombre.trim() || bytes <= 0) return 'Toma o elige la foto de la entrega.'
+  if (!nombre.trim() || bytes <= 0) return 'Toma o elige la foto de la unidad.'
   if (!/\.(jpe?g|png|webp|heic)$/i.test(nombre) && !(tipo ?? '').startsWith('image/')) return 'La foto debe ser una imagen (JPG, PNG o WEBP).'
   if (bytes > MAXIMO_FOTO_BYTES) return 'La foto pesa más de 10 MB: toma otra con menos calidad.'
   return null
 }
 
-export interface DatosEvento { motivo?: string; recibioNombre?: string; recibioDocumento?: string; tieneFoto?: boolean; conforme?: boolean; tipoDiferencia?: string }
+export interface DatosEvento { motivo?: string; recibioNombre?: string; recibioDocumento?: string; conforme?: boolean; tipoDiferencia?: string }
 /** Errores por campo, con los mismos textos que la base. Vacío = vale. */
 export function validarEventoParada(evento: EventoParada, d: DatosEvento): Record<string, string> {
   const e: Record<string, string> = {}
   if (evento === 'FOTO_PEDIDO') {
-    if (!d.tieneFoto) e.foto = 'Falta la foto del pedido con la caja abierta'
+    e.foto = 'Ya no se toma foto por pedido: toma una sola foto de la unidad antes de salir'
   } else if (evento === 'ENTREGADO') {
     if ((d.recibioNombre ?? '').trim().length < 3) e.recibioNombre = 'Escribe el nombre de quien recibió'
     if (!/^\d{8}$/.test((d.recibioDocumento ?? '').trim())) e.recibioDocumento = 'El DNI de quien recibió tiene 8 números'
-    if (!d.tieneFoto) e.foto = 'Falta la foto de la entrega'
     if (d.conforme === false && !TIPOS_DIFERENCIA_ENTREGA.includes(d.tipoDiferencia as TipoDiferenciaEntrega)) e.tipoDiferencia = 'Elige qué no coincidió: cantidad, descripción, lote o documento'
   } else if (evento === 'NO_ENTREGADO' || evento === 'RECHAZADO' || evento === 'INCIDENCIA') {
     if ((d.motivo ?? '').trim().length < 5) e.motivo = 'Cuéntanos el motivo (al menos 5 letras)'

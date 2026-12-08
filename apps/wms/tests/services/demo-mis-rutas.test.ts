@@ -1,4 +1,4 @@
-// Fase 4 · P4: «Mis rutas» en la demo, de punta a punta: ruta del día → llegué → entregado con foto → no entregado/rechazado (aviso al Jefe) → ruta pendiente de cierre → LS-FR.43.03.
+// Fase 4 · P4: «Mis rutas» en la demo, de punta a punta: ruta del día → llegué → entregado (sin foto, 0080) → no entregado/rechazado (aviso al Jefe) → ruta pendiente de cierre → LS-FR.43.03.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { sumarDiasISO } from '@/domain/operacion'
 import { RepositorioDemo } from '@/services/demo/repositorio-demo'
@@ -44,19 +44,24 @@ describe('mis rutas (demo)', () => {
     expect(await repo.misRutas(JT)).toEqual([])
     expect(await repo.misRutas(COND, sumarDiasISO((await repo.panoramaRutas()).hoy, 5))).toEqual([])
   })
-  it('llegué → entregado con quién recibió (nombre y DNI) y la foto; las reglas de orden y de datos se aplican', async () => {
+  it('llegué → entregado con quién recibió (nombre y DNI), sin foto; las reglas de orden y de datos se aplican', async () => {
     await rutaEnRuta()
     const [p1] = (await repo.misRutas(COND))[0].paradas
+    // una sola foto de la unidad (0080): la toma quien va en la ruta; otro no
+    const rutaId = (await repo.misRutas(COND))[0].id
+    expect(await repo.registrarFotoUnidad(rutaId, foto, OTRO)).toMatchObject({ ok: false })
+    exito(await repo.registrarFotoUnidad(rutaId, foto, COND))
+    expect((await repo.misRutas(COND))[0].fotosUnidad).toEqual([expect.objectContaining({ fotoNombre: 'foto.jpg' })])
     expect(await repo.registrarEventoParada(p1.id, 'ENTREGADO', { recibioNombre: 'María Pérez', recibioDocumento: '12345678', foto }, COND)).toMatchObject({ ok: false, mensaje: expect.stringContaining('Primero marca «Llegué»') })
     exito(await repo.registrarEventoParada(p1.id, 'LLEGUE', {}, COND))
     expect(await repo.registrarEventoParada(p1.id, 'LLEGUE', {}, AUXT)).toMatchObject({ ok: false, mensaje: expect.stringContaining('Ya marcaste') })
     expect(await repo.registrarEventoParada(p1.id, 'ENTREGADO', { recibioNombre: 'María Pérez', recibioDocumento: '123', foto }, COND)).toMatchObject({ ok: false, mensaje: expect.stringContaining('8 números') })
-    expect(await repo.registrarEventoParada(p1.id, 'ENTREGADO', { recibioNombre: 'María Pérez', recibioDocumento: '12345678' }, COND)).toMatchObject({ ok: false, mensaje: expect.stringContaining('foto') })
-    exito(await repo.registrarEventoParada(p1.id, 'ENTREGADO', { recibioNombre: 'María Pérez', recibioDocumento: '12345678', foto }, AUXT))
+    expect(await repo.registrarEventoParada(p1.id, 'FOTO_PEDIDO', { foto }, COND)).toMatchObject({ ok: false, mensaje: expect.stringContaining('foto de la unidad') })
+    exito(await repo.registrarEventoParada(p1.id, 'ENTREGADO', { recibioNombre: 'María Pérez', recibioDocumento: '12345678' }, AUXT))
     const [despues] = (await repo.misRutas(COND))[0].paradas
     expect(despues.estado).toBe('ENTREGADO')
     expect(despues.eventos.map((e) => e.evento)).toEqual(['LLEGUE', 'ENTREGADO'])
-    expect(despues.eventos[1]).toMatchObject({ recibioNombre: 'María Pérez', recibioDocumento: '12345678', fotoNombre: 'foto.jpg' })
+    expect(despues.eventos[1]).toMatchObject({ recibioNombre: 'María Pérez', recibioDocumento: '12345678' })
     expect(await repo.registrarEventoParada(p1.id, 'NO_ENTREGADO', { motivo: 'cliente ausente' }, COND)).toMatchObject({ ok: false, mensaje: expect.stringContaining('ya tiene su resultado') })
     exito(await repo.registrarEventoParada(p1.id, 'INCIDENCIA', { motivo: 'Tráfico en la avenida' }, COND))
   })
@@ -79,7 +84,7 @@ describe('mis rutas (demo)', () => {
     expect(alertas).toHaveLength(1)
     expect(alertas.every((a) => a.destinatario === 'jefe_transporte' && /Origina el retorno/.test(a.mensaje))).toBe(true)
     // el Jefe de Transporte cierra como siempre: el registro del formato ya trae lo que se marcó
-    expect((await repo.registroLsFr(id))!.filas.map((f) => f.observaciones).join(' | ')).toContain('Rechazado: El cliente no aceptó el pedido')
+    expect((await repo.registroLsFr(id))!.filas.map((f) => f.observaciones).join(' | ')).toContain('Rechazado por el cliente: El cliente no aceptó el pedido')
   })
   it('no entregado sin haber llegado también vale (cliente ausente) y avisa igual', async () => {
     await rutaEnRuta()
