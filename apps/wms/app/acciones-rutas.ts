@@ -48,11 +48,13 @@ async function datosCierre(f: FormData): Promise<{ datos: DatosCierreRuta } | { 
   const tempMin = leerTemperatura(texto(f, 'tempMin')); const tempMax = leerTemperatura(texto(f, 'tempMax'))
   const errores = validarCierre({ tempMin, tempMax })
   const archivo = archivoDe(f)
-  if (!archivo) errores.archivo = 'Adjunta el archivo que descargaste del data logger.'
-  else { const malo = validarArchivoLogger({ nombre: archivo.name, bytes: archivo.size }); if (malo) errores.archivo = malo }
+  // 0078: el archivo del data logger es opcional (por ahora la temperatura se anota a mano)
+  if (archivo) { const malo = validarArchivoLogger({ nombre: archivo.name, bytes: archivo.size }); if (malo) errores.archivo = malo }
   if (Object.keys(errores).length) return { error: falla('Revisa los campos marcados.', errores) }
-  const g = await guardarArchivo('DATA_LOGGER', archivo!.name, new Uint8Array(await archivo!.arrayBuffer()), archivo!.type || 'application/octet-stream')
-  return { datos: { tempMin: tempMin!, tempMax: tempMax!, observaciones: texto(f, 'observaciones') || undefined, archivo: { ref: g.ref, nombre: archivo!.name, hash: g.hash, bytes: archivo!.size, tipo: archivo!.type || undefined } } }
+  const base = { tempMin: tempMin!, tempMax: tempMax!, observaciones: texto(f, 'observaciones') || undefined }
+  if (!archivo) return { datos: base }
+  const g = await guardarArchivo('DATA_LOGGER', archivo.name, new Uint8Array(await archivo.arrayBuffer()), archivo.type || 'application/octet-stream')
+  return { datos: { ...base, archivo: { ref: g.ref, nombre: archivo.name, hash: g.hash, bytes: archivo.size, tipo: archivo.type || undefined } } }
 }
 
 /** Lo que pasó con las lecturas del archivo del data logger al cerrar o corregir: se guardaron (con su cruce) o no se pudieron leer (y por qué). */
@@ -63,7 +65,7 @@ export type ResultadoLogger =
 /** Lee el archivo del cierre y guarda sus lecturas. Si no se puede leer o guardar, el cierre sigue valiendo: se dice por qué y se puede anotar a mano. */
 async function guardarLecturas(f: FormData, d: DatosCierreRuta, actor: Actor): Promise<ResultadoLogger> {
   const archivo = archivoDe(f)
-  if (!archivo) return { estado: 'NO_LEIDO', motivo: 'Sin archivo.' }
+  if (!archivo || !d.archivo) return { estado: 'NO_LEIDO', motivo: 'Sin archivo.' }
   const lectura = leerInforme(archivo.name, archivo.type, Buffer.from(await archivo.arrayBuffer()))
   if (!lectura.ok) return { estado: 'NO_LEIDO', motivo: lectura.mensaje }
   const r = await repositorio().importarLecturasLogger(texto(f, 'rutaId'), lectura.informe, { nombre: d.archivo.nombre, hash: d.archivo.hash, ref: d.archivo.ref }, actor)

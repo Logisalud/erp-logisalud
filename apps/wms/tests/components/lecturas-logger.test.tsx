@@ -94,7 +94,7 @@ describe('lecturas del data logger guardadas', () => {
 
 describe('cierre de la ruta con el archivo del data logger', () => {
   const ruta: RutaVista = { id: 'r1', numero: 'RUT-2026-00001', fecha: '2026-10-19', estado: 'EN_RUTA', version: 1, paradas: [], versiones: [] } as unknown as RutaVista
-  const registro = () => armarRegistroLsFr(ruta)
+  const registro = () => armarRegistroLsFr(ruta, undefined, { dataLogger: true })
 
   it('al elegir el archivo se lee, se muestra lo encontrado y se llenan la mínima y la máxima', async () => {
     const inf = { formato: 'PDF' as const, modelo: 'RC-61', intervaloMin: 5, avisos: [], lecturas: lecturas([22, 23.5, 24.1]) }
@@ -104,7 +104,7 @@ describe('cierre de la ruta con el archivo del data logger', () => {
     expect(await screen.findByTestId('logger-leido-ok')).toHaveTextContent('Leímos 3 lecturas')
     expect(screen.getByTestId('cierre-min')).toHaveValue('22,0')
     expect(screen.getByTestId('cierre-max')).toHaveValue('24,1')
-    expect(screen.getByTestId('ayuda-temperatura')).toHaveTextContent('El límite en ruta es 24,9 °C, siempre')
+    expect(screen.getByTestId('ayuda-temperatura')).toHaveTextContent('Límite en ruta: 24,9 °C')
   })
 
   it('con lecturas sobre el límite avisa antes de cerrar a quién se va a alertar', async () => {

@@ -86,6 +86,7 @@ export function PanelLsFr({ ruta, registro, puedeCerrar = false, puedeRegistrar 
   const cerrada = ruta.estado === 'CERRADA'
   const sinEscaneo = motivoNoSeEscanea(ruta.estado)
   const sinCierre = motivoNoSeCierra(ruta.estado)
+  const dataLogger = registro?.dataLogger ?? false
   const { min, max } = registro.tempRango
 
   // La ventana se abre en el clic (así el navegador no la bloquea) y se llena cuando la impresión quedó registrada.
@@ -217,13 +218,13 @@ export function PanelLsFr({ ruta, registro, puedeCerrar = false, puedeRegistrar 
         {cerrada && cierreActual ? (
           <div className="space-y-2 text-sm text-gray-700">
             <p data-testid="cierre-datos">Mínima <strong className="tabular font-medium text-gray-900">{cierreActual.tempMin.toFixed(1).replace('.', ',')} °C</strong> · máxima <strong className="tabular font-medium text-gray-900">{cierreActual.tempMax.toFixed(1).replace('.', ',')} °C</strong> · la cerró {cierreActual.cerradoPor} el {formatoFechaHora(cierreActual.cerradoEn)}.
-              {' '}Archivo del data logger: <Link href={`/rutas/${ruta.id}/archivo/data-logger`} target="_blank" className="font-medium text-green-800 underline" data-testid="cierre-archivo">{cierreActual.archivoNombre}</Link> ({tamanoLegible(cierreActual.archivoBytes)}).</p>
+              {cierreActual.archivoNombre && <>{' '}Archivo del data logger: <Link href={`/rutas/${ruta.id}/archivo/data-logger`} target="_blank" className="font-medium text-green-800 underline" data-testid="cierre-archivo">{cierreActual.archivoNombre}</Link>{cierreActual.archivoBytes ? ` (${tamanoLegible(cierreActual.archivoBytes)})` : ''}.</>}</p>
             {cierreActual.fueraDeRango && <p className="flex items-start gap-2 text-amber-950" data-testid="cierre-fuera-de-rango"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />La temperatura salió del rango del formato ({min} °C – {max} °C). Queda marcado en el cierre y en el PDF; Dirección Técnica decide qué se hace.</p>}
             {cierreActual.observaciones && <p>Observaciones: {cierreActual.observaciones}</p>}
             {puedeCerrar && !corrigiendo && <button type="button" className="btn-secondary btn-sm" onClick={() => setCorrigiendo(true)} data-testid="corregir-cierre">Corregir el cierre</button>}
             {corrigiendo && (
               <form onSubmit={alCorregir} className="space-y-3 rounded-md border border-gray-200 bg-gray-50 p-3" data-testid="form-correccion">
-                <FormularioCierre prefijo="corr" errores={errCorreccion} valores={{ min: cierreActual.tempMin, max: cierreActual.tempMax }} />
+                <FormularioCierre prefijo="corr" errores={errCorreccion} conArchivo={dataLogger} valores={{ min: cierreActual.tempMin, max: cierreActual.tempMax }} />
                 <Campo id="corr-motivo" etiqueta="¿Por qué corriges el cierre?" error={errCorreccion.motivo}><input id="corr-motivo" name="motivo" className="campo" autoComplete="off" required data-testid="corr-motivo" /></Campo>
                 {correccion.mensaje?.tipo === 'error' && !correccion.mensaje.errores && <Aviso tipo="error">{correccion.mensaje.texto}</Aviso>}
                 <div className="flex flex-wrap gap-2"><button type="submit" className="btn-primary" disabled={correccion.pendiente} data-testid="corr-guardar">{correccion.pendiente ? 'Guardando…' : 'Guardar la corrección'}</button><button type="button" className="btn-secondary" onClick={() => setCorrigiendo(false)}>Cancelar</button></div>
@@ -236,16 +237,16 @@ export function PanelLsFr({ ruta, registro, puedeCerrar = false, puedeRegistrar 
                 <ul className="space-y-1 pl-1">{registro.cierres.filter((x) => !x.vigente).map((x) => <li key={x.version}>Versión {x.version}: {textoTemperatura(x.tempMin, x.tempMax)} · <Link href={`/rutas/${ruta.id}/archivo/data-logger?v=${x.version}`} target="_blank" className="font-medium text-green-800 underline">{x.archivoNombre}</Link> · {x.cerradoPor} · {formatoFechaHora(x.cerradoEn)}</li>)}</ul>
               </details>
             )}
-            <PanelLecturasLogger rutaId={ruta.id} logger={registro.logger ?? []} fechaRuta={ruta.fecha} puedeImportar={puedeCerrar} cerrada sinSalir={false} />
+            {dataLogger && <PanelLecturasLogger rutaId={ruta.id} logger={registro.logger ?? []} fechaRuta={ruta.fecha} puedeImportar={puedeCerrar} cerrada sinSalir={false} />}
           </div>
         ) : sinCierre ? (
-          <p className="text-sm text-gray-700" data-testid="cierre-aun-no">Se cierra cuando la unidad salió: ahí adjuntas el informe del data logger (Elitech RC-61, PDF o CSV), lo leemos por ti y revisas la temperatura mínima y la máxima.</p>
+          <p className="text-sm text-gray-700" data-testid="cierre-aun-no">Se cierra cuando la unidad sale.</p>
         ) : !puedeCerrar ? (
-          <p className="text-sm text-gray-700" data-testid="cierre-solo-jt">La unidad ya salió. La ruta la cierra el Jefe de Transporte, con el archivo del data logger y la temperatura mínima y máxima.</p>
+          <p className="text-sm text-gray-700" data-testid="cierre-solo-jt">La ruta la cierra el Jefe de Transporte con la temperatura mínima y máxima.</p>
         ) : (
           <form onSubmit={alCerrar} className="space-y-3" data-testid="form-cierre">
-            <p className="text-sm text-gray-700">La unidad ya salió. Descarga el informe del data logger (Elitech RC-61, PDF o CSV) y súbelo aquí tal cual: lo leemos, llenamos la mínima y la máxima y avisamos si pasó el límite de 24,9 °C. Si no se puede leer, anótalas a mano.</p>
-            <FormularioCierre prefijo="cierre" errores={errCierre} />
+            <p className="text-sm text-gray-700">{dataLogger ? 'Sube el informe del data logger (Elitech RC-61, PDF o CSV): llenamos la mínima y la máxima. Si no se lee, anótalas a mano.' : 'Anota la temperatura mínima y máxima del viaje.'}</p>
+            <FormularioCierre prefijo="cierre" errores={errCierre} conArchivo={dataLogger} />
             {cierre.mensaje?.tipo === 'error' && !cierre.mensaje.errores && <Aviso tipo="error" testid="cierre-error">{cierre.mensaje.texto}</Aviso>}
             <button type="submit" className="btn-primary" disabled={cierre.pendiente} data-testid="cerrar-ruta"><CheckCircle2 className="h-5 w-5" aria-hidden />{cierre.pendiente ? 'Cerrando…' : 'Cerrar la ruta'}</button>
           </form>
@@ -269,7 +270,7 @@ export function PanelLsFr({ ruta, registro, puedeCerrar = false, puedeRegistrar 
  * Archivo del data logger, mínima, máxima y observaciones (los usan el cierre y su corrección). Al elegir el archivo (PDF o CSV del RC-61) se lee en el servidor, se muestra lo que
  * se encontró y se llenan la mínima y la máxima; siguen siendo editables. Si no se puede leer, se anotan a mano.
  */
-function FormularioCierre({ prefijo, errores, valores }: { prefijo: string; errores: Record<string, string>; valores?: { min: number; max: number } }) {
+function FormularioCierre({ prefijo, errores, valores, conArchivo = false }: { prefijo: string; errores: Record<string, string>; valores?: { min: number; max: number }; conArchivo?: boolean }) {
   const [min, setMin] = useState(valores ? String(valores.min).replace('.', ',') : '')
   const [max, setMax] = useState(valores ? String(valores.max).replace('.', ',') : '')
   const [lectura, setLectura] = useState<{ estado: 'leyendo' } | { estado: 'ok'; resumen: ResumenLeido } | { estado: 'no'; mensaje: string } | null>(null)
@@ -285,14 +286,14 @@ function FormularioCierre({ prefijo, errores, valores }: { prefijo: string; erro
   }
   return (
     <>
-      <Campo id={`${prefijo}-archivo`} etiqueta="Archivo del data logger" ayuda="(PDF o CSV del Elitech RC-61, tal cual lo descargaste, hasta 10 MB)" error={errores.archivo}>
-        <input id={`${prefijo}-archivo`} name="archivo" type="file" className="campo" required aria-invalid={!!errores.archivo} onChange={(e) => void leer(e.target.files?.[0])} data-testid={`${prefijo}-archivo`} />
+      {conArchivo && <><Campo id={`${prefijo}-archivo`} etiqueta="Archivo del data logger" ayuda="(PDF o CSV del Elitech RC-61, tal cual lo descargaste, hasta 10 MB)" error={errores.archivo}>
+        <input id={`${prefijo}-archivo`} name="archivo" type="file" className="campo" aria-invalid={!!errores.archivo} onChange={(e) => void leer(e.target.files?.[0])} data-testid={`${prefijo}-archivo`} />
       </Campo>
       <div aria-live="polite" data-testid={`${prefijo}-lectura`}>
         {lectura?.estado === 'leyendo' && <p className="flex items-center gap-2 text-sm text-gray-700" data-testid={`${prefijo}-leyendo`}><Clock className="h-4 w-4" aria-hidden />Leyendo el archivo…</p>}
         {lectura?.estado === 'ok' && <ResumenLecturaLeida resumen={lectura.resumen} />}
         {lectura?.estado === 'no' && <Aviso tipo="info" testid={`${prefijo}-no-leido`}><p>{lectura.mensaje}</p><p className="mt-1">Puedes cerrar la ruta igual: anota la mínima y la máxima a mano y guardamos el archivo tal cual.</p></Aviso>}
-      </div>
+      </div></>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Campo id={`${prefijo}-min`} etiqueta="Temperatura mínima (°C)" error={errores.tempMin}>
           <input id={`${prefijo}-min`} name="tempMin" inputMode="decimal" autoComplete="off" placeholder="17,5" value={min} onChange={(e) => setMin(e.target.value)} className="campo tabular" required aria-invalid={!!errores.tempMin} data-testid={`${prefijo}-min`} />

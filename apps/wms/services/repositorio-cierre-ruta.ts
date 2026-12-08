@@ -8,8 +8,8 @@ export interface DatosCierreRuta {
   tempMin: number
   tempMax: number
   observaciones?: string
-  /** El archivo que se descargó del data logger (Elitech RC-61), tal cual. */
-  archivo: ArchivoGuardado
+  /** El archivo que se descargó del data logger (Elitech RC-61), tal cual. Opcional desde la 0078: la temperatura se anota a mano. */
+  archivo?: ArchivoGuardado
 }
 
 /** OS-7: cierre de ruta (data logger, mínima y máxima), impresión registrada y escaneo firmado del LS-FR.43.03. */

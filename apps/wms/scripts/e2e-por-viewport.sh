@@ -31,7 +31,7 @@ done
 servir() {
   cleanup
   sleep 1
-  WMS_DEMO_LOCAL=1 WMS_DEMO_DATOS=sintetico WMS_DEMO_EJEMPLOS="$2" WMS_DEMO_GUIA_MODO="${3:-WMS}" WMS_DEMO_MODO_PILOTO="${4:-0}" WMS_DEMO_SEGUIMIENTO="${5:-0}" PORT="$1" setsid npx next start -p "$1" >/dev/null 2>&1 &
+  WMS_DEMO_LOCAL=1 WMS_DEMO_DATOS=sintetico WMS_DEMO_RUTA_SIN_ORDEN=1 WMS_DEMO_DATA_LOGGER=1 WMS_DEMO_EJEMPLOS="$2" WMS_DEMO_GUIA_MODO="${3:-WMS}" WMS_DEMO_MODO_PILOTO="${4:-0}" WMS_DEMO_SEGUIMIENTO="${5:-0}" PORT="$1" setsid npx next start -p "$1" >/dev/null 2>&1 &
   echo $! > "$PID_FILE"
   until curl -s -o /dev/null "http://localhost:${1}/wms/login"; do sleep 1; done
 }

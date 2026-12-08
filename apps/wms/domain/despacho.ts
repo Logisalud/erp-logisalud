@@ -120,6 +120,8 @@ export interface SalidaResumen {
   ordenNumero?: string
   /** N.° de la guía de remisión vigente y documentos exigidos que faltan o están vencidos (S6b). */
   guia?: string
+  /** La pre-guía reservada (número sin enviar a Nubefact todavía): Arlette ya puede facturar con él; falta la ruta y el envío. */
+  preGuia?: string
   documentosFaltantes?: number
   /** Lo que marcó el conductor en «Mis rutas» para este pedido (solo cuando la orden ya salió): entregado, o no entregado/rechazado. */
   resultadoEntrega?: 'ENTREGADA' | 'NO_ENTREGADA'
@@ -307,9 +309,9 @@ export function siguientePaso(l: Pick<LineaPickingVista, 'picking'>[]): 'PICKEAR
   return l.some((x) => x.picking === 'PENDIENTE') ? 'PICKEAR' : 'LISTA'
 }
 
-export function filtrarSalidas(salidas: readonly SalidaResumen[], f: { q: string; etapa?: '' | EtapaSalida; estado?: '' | EstadoOrden }): SalidaResumen[] {
+export function filtrarSalidas(salidas: readonly SalidaResumen[], f: { q: string; etapa?: '' | EtapaSalida; estado?: '' | EstadoOrden; soloPreGuia?: boolean }): SalidaResumen[] {
   const q = normalizar(f.q.trim())
-  return salidas.filter((s) => (!f.etapa || s.etapa === f.etapa) && (!f.estado || estadoDeOrden(s) === f.estado) && (!q || q.split(/\s+/).every((t) => normalizar(`${s.numero} ${s.pedidoNumero ?? ''} ${s.cliente ?? ''} ${s.rutaNumero ?? ''} ${s.ordenNumero ?? ''} ${s.guia ?? ''}`).includes(t))))
+  return salidas.filter((s) => (!f.soloPreGuia || (!!s.preGuia && !s.guia)) && (!f.etapa || s.etapa === f.etapa) && (!f.estado || estadoDeOrden(s) === f.estado) && (!q || q.split(/\s+/).every((t) => normalizar(`${s.numero} ${s.pedidoNumero ?? ''} ${s.cliente ?? ''} ${s.rutaNumero ?? ''} ${s.ordenNumero ?? ''} ${s.guia ?? ''} ${s.preGuia ?? ''}`).includes(t))))
 }
 
 /** ¿Quién puede dar la conformidad de la orden? Otra persona, no quien hizo el picking (espejo de la base). Sin picker indicado todavía no hay conformidad. */

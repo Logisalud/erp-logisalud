@@ -78,8 +78,9 @@ export interface CierreRutaVista {
   tempMin: number
   tempMax: number
   fueraDeRango: boolean
-  archivoNombre: string
-  archivoBytes: number
+  /** Sin archivo desde la 0078 (la temperatura se anota a mano). */
+  archivoNombre?: string
+  archivoBytes?: number
   archivoTipo?: string
   observaciones?: string
   motivo?: string
@@ -114,6 +115,8 @@ export interface ExtrasLsFr {
   cierres?: CierreRutaVista[]
   /** SB-C: lecturas importadas del informe del data logger (la más nueva primero). */
   logger?: LecturasLoggerVista[]
+  /** 0078: subir el informe del data logger está APAGADO (parámetro `data_logger_activo` = NO): la temperatura se anota a mano. */
+  dataLogger?: boolean
 }
 
 export interface FilaLsFr {
@@ -159,6 +162,8 @@ export interface RegistroLsFrVista {
   cierres: CierreRutaVista[]
   /** SB-C: las lecturas del data logger importadas para esta ruta (la más nueva primero; solo la vigente trae las lecturas). */
   logger?: LecturasLoggerVista[]
+  /** 0078: subir el informe del data logger está APAGADO (parámetro `data_logger_activo` = NO): la temperatura se anota a mano. */
+  dataLogger?: boolean
   conservacionAnios: number
   /** Rango de temperatura del formato. */
   tempRango: { min: number; max: number }
@@ -213,7 +218,7 @@ export function armarRegistroLsFr(ruta: RutaVista, params: ParametrosLsFr = PARA
     estado: ruta.registroLsFr ?? 'BASE', fecha: ruta.fecha, usuario: extras.usuario ?? ruta.creadaPor, placa: ruta.vehiculo?.placa, conductor: extras.conductorEnDocumentos ?? ruta.conductor?.nombre,
     conductorReal: extras.conductorEnDocumentos && extras.conductorEnDocumentos !== ruta.conductor?.nombre ? ruta.conductor?.nombre : undefined, auxiliar: ruta.auxiliar?.nombre,
     horaSalida: extras.horaSalida, horaLlegada: extras.horaLlegada, filas, paginas: Math.max(1, Math.ceil(filas.length / params.filasPorPagina)), filasPorPagina: params.filasPorPagina, pendientes: params.pendientes,
-    impresiones: extras.impresiones ?? [], escaneos: extras.escaneos ?? [], cierres: extras.cierres ?? [], logger: extras.logger ?? [], conservacionAnios: params.conservacionAnios,
+    impresiones: extras.impresiones ?? [], escaneos: extras.escaneos ?? [], cierres: extras.cierres ?? [], logger: extras.logger ?? [], dataLogger: extras.dataLogger ?? false, conservacionAnios: params.conservacionAnios,
     tempRango: { min: params.tempMin, max: params.tempMax },
   }
 }

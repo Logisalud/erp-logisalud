@@ -273,7 +273,7 @@ export function textoAlertaTemperatura(numeroRuta: string, maxima: number, limit
 }
 
 export const AYUDA_TEMPERATURA_RUTA =
-  `El límite en ruta es ${String(LIMITE_TEMPERATURA_RUTA_C).replace('.', ',')} °C, siempre. Si el data logger lo supera, avisamos a Dirección Técnica y al Jefe de Transporte. Qué se hace con la mercadería lo decide Dirección Técnica: todavía no está definido y por eso la ruta no se bloquea.`
+  `Límite en ruta: ${String(LIMITE_TEMPERATURA_RUTA_C).replace('.', ',')} °C. Si se pasa, avisamos a Dirección Técnica y al Jefe de Transporte.`
 
 /** Lo que se muestra al leer el archivo, antes de guardar nada (y lo que viaja de la acción del servidor a la pantalla). */
 export interface ResumenLeido {

@@ -114,7 +114,7 @@ export function EditorRuta({ ruta, panorama, registro = null, soloLectura = fals
   }, { exito: 'Ruta confirmada: ya nació su registro LS-FR.43.03.' })
   const cancelar = () => ejecutar(() => cancelarRutaAccion(ruta.id, motivoCancelar), { refrescar: false, alExito: () => router.push('/rutas') })
 
-  const porAgregar = panorama.pedidos.filter((p) => !paradas.some((x) => x.pedidoId === p.pedidoId))
+  const porAgregar = panorama.pedidos.filter((p) => p.conOrden !== false && !paradas.some((x) => x.pedidoId === p.pedidoId))
   const distritos = distritosDePedidos(porAgregar)
   const disponibles = filtrarYOrdenarPorDistrito(filtrarPedidosPlanificables(porAgregar, q), distritoFiltro, ordenDistrito)
   const ordenesDisponibles = filtrarOrdenesPlanificables(panorama.ordenes.filter((o) => !paradas.some((x) => clavePlanParada(x) === o.clave)), q)
@@ -259,7 +259,7 @@ export function EditorRuta({ ruta, panorama, registro = null, soloLectura = fals
             </select>
           </div>
         </div>
-        {disponibles.length === 0 ? <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-sm text-gray-700" data-testid="sin-disponibles">No hay más pedidos para agregar.</p> : (
+        {disponibles.length === 0 ? <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-sm text-gray-700" data-testid="sin-disponibles">No hay más pedidos con orden de salida para agregar. Un pedido entra a la ruta cuando ya tiene su orden (y, mejor, su conformidad).</p> : (
           <ul className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200 bg-white" data-testid="lista-disponibles">
             {disponibles.map((p) => {
               const bloqueo = motivoBloqueo(p)

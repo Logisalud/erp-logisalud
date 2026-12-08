@@ -540,7 +540,8 @@ export class DocumentacionDemo extends DocumentosDemo implements RepositorioDocu
       const fin = evs.filter((x) => ['ENTREGADO', 'NO_ENTREGADO', 'RECHAZADO'].includes(x.evento)).pop()   // vale el último
       if (fin) resultadoEntrega = fin.evento === 'ENTREGADO' ? 'ENTREGADA' : 'NO_ENTREGADA'
     }
-    return { ...base, etapa, guia: guia?.numero, documentosFaltantes: faltantes, faltaGuiaVigente: this.faltaGuiaVigente(e, s) || undefined, resultadoEntrega }
+    const pre = guia ? undefined : this.numeracionDe(e, 'TTT1')?.numeros.find((x) => x.salidaId === s.id && x.preGuia && x.estado === 'RESERVADO')
+    return { ...base, etapa, guia: guia?.numero, preGuia: pre ? numeroDePreGuia('TTT1', pre.numero) : undefined, documentosFaltantes: faltantes, faltaGuiaVigente: this.faltaGuiaVigente(e, s) || undefined, resultadoEntrega }
   }
 
   /** El formato LS-FR.43.03 toma el N.° de guía de lo registrado (nada se copia: se lee de la guía vigente de cada pedido). */

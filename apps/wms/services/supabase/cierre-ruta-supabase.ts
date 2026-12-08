@@ -19,13 +19,14 @@ const sch = () => crearClienteServidor().schema('wms')
 export class CierreRutaSupabase extends BajasSupabase implements RepositorioCierreRuta {
   /** USUARIO del formato (quien preparó la ruta), las impresiones, el escaneo firmado y el cierre con su data logger. */
   protected override async extrasLsFr(rutaId: string): Promise<ExtrasLsFr> {
-    const [base, { data: ruta }, { data: imp }, { data: esc }, { data: cie }, logger] = await Promise.all([
+    const [base, { data: ruta }, { data: imp }, { data: esc }, { data: cie }, logger, { data: par }] = await Promise.all([
       super.extrasLsFr(rutaId),
       sch().from('rutas').select('creada_por').eq('id', rutaId).maybeSingle(),
       sch().from('ls_fr_impresiones').select('por, en, antes_de_salir').eq('ruta_id', rutaId).order('en', { ascending: false }),
       sch().from('ls_fr_escaneos').select('*').eq('ruta_id', rutaId).order('version', { ascending: false }),
       sch().from('ruta_cierres').select('*').eq('ruta_id', rutaId).order('version', { ascending: false }),
       this.lecturasLogger(rutaId),
+      sch().from('parametros').select('valor').eq('clave', 'data_logger_activo').maybeSingle(),
     ])
     const filasImp = (imp ?? []) as Fila[]; const filasEsc = (esc ?? []) as Fila[]; const filasCie = (cie ?? []) as Fila[]
     const nombres = await nombresDe([s((ruta as Fila | null)?.creada_por), ...filasImp.map((x) => s(x.por)), ...filasEsc.map((x) => s(x.subido_por)), ...filasCie.map((x) => s(x.cerrado_por))])
@@ -36,11 +37,11 @@ export class CierreRutaSupabase extends BajasSupabase implements RepositorioCier
       conservarHasta: dia(x.conservar_hasta), motivo: s(x.motivo), vigente: Boolean(x.vigente),
     }))
     const cierres: CierreRutaVista[] = filasCie.map((x) => ({
-      version: Number(x.version), tempMin: Number(x.temp_min), tempMax: Number(x.temp_max), fueraDeRango: Boolean(x.fuera_de_rango), archivoNombre: String(x.archivo_nombre),
+      version: Number(x.version), tempMin: Number(x.temp_min), tempMax: Number(x.temp_max), fueraDeRango: Boolean(x.fuera_de_rango), archivoNombre: x.archivo_nombre ? String(x.archivo_nombre) : undefined,
       archivoBytes: Number(x.archivo_bytes), archivoTipo: s(x.archivo_tipo), observaciones: s(x.observaciones), motivo: s(x.motivo), cerradoPor: nom(x.cerrado_por), cerradoEn: String(x.cerrado_en),
       vigente: Boolean(x.vigente),
     }))
-    return { ...base, usuario: (ruta as Fila | null)?.creada_por ? nom((ruta as Fila).creada_por) : undefined, impresiones, escaneos, cierres, logger }
+    return { ...base, usuario: (ruta as Fila | null)?.creada_por ? nom((ruta as Fila).creada_por) : undefined, impresiones, escaneos, cierres, logger, dataLogger: String((par as Fila | null)?.valor ?? 'NO').toUpperCase() === 'SI' }
   }
 
   async registrarImpresionLsFr(rutaId: string, _actor: Actor): Promise<ResultadoAccion<{ impresiones: number }>> {
@@ -57,8 +58,8 @@ export class CierreRutaSupabase extends BajasSupabase implements RepositorioCier
 
   async cerrarRuta(rutaId: string, d: DatosCierreRuta, _actor: Actor): Promise<ResultadoAccion<{ fueraDeRango: boolean }>> {
     const { error } = await rpc('cerrar_ruta', {
-      p_ruta: rutaId, p_temp_min: d.tempMin, p_temp_max: d.tempMax, p_archivo_ref: d.archivo.ref, p_archivo_nombre: d.archivo.nombre, p_archivo_hash: d.archivo.hash,
-      p_archivo_bytes: d.archivo.bytes, p_archivo_tipo: d.archivo.tipo ?? null, p_observaciones: d.observaciones?.trim() || null,
+      p_ruta: rutaId, p_temp_min: d.tempMin, p_temp_max: d.tempMax, p_archivo_ref: d.archivo?.ref ?? null, p_archivo_nombre: d.archivo?.nombre ?? null, p_archivo_hash: d.archivo?.hash ?? null,
+      p_archivo_bytes: d.archivo?.bytes ?? null, p_archivo_tipo: d.archivo?.tipo ?? null, p_observaciones: d.observaciones?.trim() || null,
     })
     if (error) return mal(error)
     const { data } = await sch().from('ruta_cierres').select('fuera_de_rango').eq('ruta_id', rutaId).eq('vigente', true).maybeSingle()
@@ -67,8 +68,8 @@ export class CierreRutaSupabase extends BajasSupabase implements RepositorioCier
 
   async corregirCierreRuta(rutaId: string, d: DatosCierreRuta, motivo: string, _actor: Actor): Promise<ResultadoAccion<{ version: number; fueraDeRango: boolean }>> {
     const { error } = await rpc('corregir_cierre_ruta', {
-      p_ruta: rutaId, p_temp_min: d.tempMin, p_temp_max: d.tempMax, p_archivo_ref: d.archivo.ref, p_archivo_nombre: d.archivo.nombre, p_archivo_hash: d.archivo.hash,
-      p_archivo_bytes: d.archivo.bytes, p_motivo: motivo, p_archivo_tipo: d.archivo.tipo ?? null,
+      p_ruta: rutaId, p_temp_min: d.tempMin, p_temp_max: d.tempMax, p_archivo_ref: d.archivo?.ref ?? null, p_archivo_nombre: d.archivo?.nombre ?? null, p_archivo_hash: d.archivo?.hash ?? null,
+      p_archivo_bytes: d.archivo?.bytes ?? null, p_motivo: motivo, p_archivo_tipo: d.archivo?.tipo ?? null,
     })
     if (error) return mal(error)
     const { data } = await sch().from('ruta_cierres').select('version, fuera_de_rango').eq('ruta_id', rutaId).eq('vigente', true).maybeSingle()
