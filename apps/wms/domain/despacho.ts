@@ -252,7 +252,13 @@ export interface OrdenPickingVista extends OrdenPickingResumen {
   /** Los bultos que registró la conformidad (cuando ya se dio). */
   bultosConformidad?: number
   ajustes: AjusteConformidadVista[]
+  /** 0081: fotos de la mercadería que adjuntó quien dio la conformidad. */
+  fotosConformidad?: FotoConformidadVista[]
 }
+
+export interface FotoConformidadVista { id: string; nombre: string; por: string; creadoEn: string; bytes?: number }
+/** 0081: cuántas fotos se suben de una vez. */
+export const MAX_FOTOS_CONFORMIDAD = 10
 
 // ── Conformidad de toda la orden (OS-2) ──────────────────────────────────────────────────────────────
 export const RESULTADOS_LINEA = ['CONFORME', 'OTRO_LOTE', 'MENOS', 'NO_ENCONTRADO'] as const

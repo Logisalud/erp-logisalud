@@ -279,6 +279,8 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     'mis_rutas_del_dia', 'registrar_evento_parada',
     // «Mis rutas»: una sola foto de la unidad (0080)
     'registrar_foto_unidad',
+    'ajustar_fecha_acta',
+    'registrar_foto_conformidad',
     // Fase 4 · P6 (0045)
     'sincronizar_ocs_si_toca',
     // Fase 4 · P9 (0047): las dos consultas del cliente también las ve `anon` (ver el test de seguimiento)

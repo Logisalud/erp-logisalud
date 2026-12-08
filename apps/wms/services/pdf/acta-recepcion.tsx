@@ -7,6 +7,7 @@ import { textoVencimiento, formatoFecha, formatoFechaHora } from '@/domain/fecha
 import { actaRecepcionEsBorrador } from '@/domain/borrador-documento'
 import { LOGO_FORMATO } from '../pdf-logo-formato'
 import { MarcaBorrador } from './marca-borrador'
+import { actaRecepcionConAjustes, notaAjustes } from '@/domain/ajustes-fecha'
 
 // Acta de Recepción de Productos — formato controlado LS-FR.03.05 (A4 horizontal), calcado del .docx oficial:
 // mismo encabezado (logo, título, Cod. POE, Cod. Formato, vigencia), mismas cuatro tablas con sus celdas, textos, orden y proporciones, y el mismo pie.
@@ -54,7 +55,9 @@ const vacio = (v?: string | number | null) => (v === undefined || v === null ? '
 /** Líneas que ocupa un texto en una celda (Helvetica 8 pt ≈ 4,4 pt por letra) para que la fila crezca y no se corte. */
 const lineas = (texto: string, anchoPt: number) => Math.max(1, Math.ceil((texto.length * 4.4) / Math.max(20, anchoPt - 8)))
 
-function ActaPdf({ acta, imagenes = {} }: { acta: ActaRecepcionVista; imagenes?: Record<string, string> }) {
+function ActaPdf({ acta: original, imagenes = {} }: { acta: ActaRecepcionVista; imagenes?: Record<string, string> }) {
+  const acta = actaRecepcionConAjustes(original)   // 0081: con las correcciones de fecha y hora
+  const nota = notaAjustes(acta.ajustesFecha)
   const c = acta.contenido
   const i = c.ingreso
   const v = i.verificaciones ?? {}
@@ -64,7 +67,7 @@ function ActaPdf({ acta, imagenes = {} }: { acta: ActaRecepcionVista; imagenes?:
   const X = (b: boolean) => (b ? 'X' : '')
   const esCompra = i.tipo === 'COMPRA_LOCAL'
   const contraparte = [i.contraparteNombre, i.contraparteRuc ? `RUC ${i.contraparteRuc}` : ''].filter(Boolean).join(' · ')
-  const fechaActa = fechaDe(acta.firmadaEn ?? acta.generadaEn)
+  const fechaActa = fechaDe(acta.fechaActa ?? acta.firmadaEn ?? acta.generadaEn)
 
   // ── Encabezado (tabla del header del .docx: 4141 | 7150 | 1387 | 2582) ──
   const encabezado: Celda[] = [
@@ -211,6 +214,7 @@ function ActaPdf({ acta, imagenes = {} }: { acta: ActaRecepcionVista; imagenes?:
         <View style={s.pie} fixed>
           <Text style={{ fontFamily: 'Helvetica-BoldOblique', fontSize: 9 }}>Este documento no puede ser reproducido ni fotocopiado sin autorización de LOGISSA S.A.C.</Text>
           <Text style={{ fontSize: 5.5, marginTop: 2 }}>Acta {acta.numero} · {acta.estado === 'FIRMADA' ? `firmada electrónicamente el ${formatoFechaHora(acta.firmadaEn)}` : acta.estado === 'BORRADOR' ? 'borrador, pendiente de firmas' : acta.estado.toLowerCase()} · huella SHA-256 {acta.hash}</Text>
+          {nota ? <Text style={{ fontSize: 5.5, marginTop: 1 }}>{nota}</Text> : null}
         </View>
       </Page>
     </Document>

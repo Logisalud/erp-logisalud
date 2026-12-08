@@ -10,6 +10,7 @@ import { seApartaDeFefo, type AsignacionLote } from '@/domain/salidas'
 import type { ClienteManual } from '@/domain/salida-manual'
 import type { Actor, ResultadoAccion } from '../repositorio'
 import type { RepositorioPicking } from '../repositorio-picking'
+import type { ArchivoGuardado } from '../repositorio-cierre-ruta'
 import { ReservasSupabase } from './reservas-supabase'
 import { nombresDe } from './entradas-supabase'
 import { mensajeHumano, rpc, s, traerTodo, type Fila } from './util'
@@ -218,7 +219,10 @@ export class PickingSupabase extends ReservasSupabase implements RepositorioPick
     const sal = c.salidas.find((x) => String(x.id) === String(o.salida_id))
     const { data: aj } = await sch().from('ajustes_conformidad').select('*').eq('orden_id', id).order('en')
     const ajf = (aj ?? []) as Fila[]
-    const nombresAj = await nombresDe([...ajf.map((a) => String(a.por)), s(o.picker_id)].filter((x): x is string => !!x))
+    // 0081: las fotos de la conformidad (vacío si la 0081 aún no está aplicada)
+    const { data: fc } = await sch().from('conformidad_fotos').select('id, foto_nombre, foto_bytes, por, creado_en').eq('orden_id', id).order('creado_en')
+    const fotos = (fc ?? []) as Fila[]
+    const nombresAj = await nombresDe([...ajf.map((a) => String(a.por)), ...fotos.map((f) => String(f.por)), s(o.picker_id)].filter((x): x is string => !!x))
     const ajustes: AjusteConformidadVista[] = ajf.map((a) => ({
       ordenLineaId: String(a.orden_linea_id), tipo: String(a.tipo) as AjusteConformidadVista['tipo'], loteAntes: s(c.lotes.get(String(a.lote_antes_id))?.codigo), loteDespues: s(c.lotes.get(String(a.lote_despues_id))?.codigo),
       cantidadAntes: Number(a.cantidad_antes), cantidadDespues: Number(a.cantidad_despues), nota: s(a.nota), por: nombresAj.get(String(a.por)) ?? 'Usuario', en: String(a.en),
@@ -226,7 +230,19 @@ export class PickingSupabase extends ReservasSupabase implements RepositorioPick
     return {
       ...this.resumenOrden(c, o), conformidadTomadaNombre: o.conformidad_tomada_por ? ((await nombresDe([String(o.conformidad_tomada_por)])).get(String(o.conformidad_tomada_por)) ?? 'otra persona') : undefined, picker: o.picker_id ? nombresAj.get(String(o.picker_id)) : undefined, salidaId: String(o.salida_id), generadaPor: nombres.get(String(o.generada_por)) ?? 'Usuario', lineasDetalle,
       requiereEmbalaje: sal?.requiere_embalaje !== false, bultosConformidad: sal?.bultos_conformidad == null ? undefined : Number(sal.bultos_conformidad), ajustes,
+      fotosConformidad: fotos.map((f) => ({ id: String(f.id), nombre: String(f.foto_nombre ?? 'foto'), bytes: f.foto_bytes == null ? undefined : Number(f.foto_bytes), por: nombresAj.get(String(f.por)) ?? 'Usuario', creadoEn: String(f.creado_en) })),
     }
+  }
+
+  async registrarFotoConformidad(ordenId: string, f: ArchivoGuardado, _actor: Actor): Promise<ResultadoAccion> {
+    const { error } = await rpc('registrar_foto_conformidad', { p_orden: ordenId, p_datos: { foto_ref: f.ref, foto_nombre: f.nombre, foto_hash: f.hash, foto_bytes: f.bytes, foto_tipo: f.tipo ?? null } })
+    return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true }
+  }
+
+  async fotoConformidad(ordenId: string, fotoId: string): Promise<{ ref: string; hash: string; nombre: string; tipo?: string } | null> {
+    const { data } = await sch().from('conformidad_fotos').select('foto_ref, foto_hash, foto_nombre, foto_tipo').eq('orden_id', ordenId).eq('id', fotoId).maybeSingle()
+    const f = data as Fila | null
+    return f ? { ref: String(f.foto_ref), hash: String(f.foto_hash), nombre: String(f.foto_nombre ?? 'foto'), tipo: s(f.foto_tipo) } : null
   }
 
   async registrarPicking(ordenLineaId: string, resultado: 'PICKEADA' | 'DISCREPANCIA', nota: string | undefined, _actor: Actor): Promise<ResultadoAccion> {

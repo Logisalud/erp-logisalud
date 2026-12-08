@@ -2,12 +2,15 @@
 // Dónde va cada dato en la hoja OFICIAL (la plantilla .xlsx que entregó Sebas). Es una función pura: el Excel y el PDF llenan exactamente las mismas celdas.
 import { ETIQUETA_DECISION, type Respuesta } from './entradas'
 import type { OrganolepticaVista } from './entradas-vistas'
+import { organolepticaConAjustes } from './ajustes-fecha'
 import { formatoFecha, formatoFechaHora, textoVencimiento } from './fechas'
 
 /** Lo que la solicitud sabe y el acta no: el proveedor o cliente y la cantidad pedida. */
 export interface ExtraActaOrganoleptica {
   contraparte?: string
   cantidadPedida?: number
+  /** La firma dibujada de Dirección Técnica (PNG ya leído y con su huella verificada). */
+  firmaDtPng?: Uint8Array
 }
 export interface ValorCelda {
   texto: string
@@ -109,7 +112,7 @@ export function valoresActaOrganoleptica(a: OrganolepticaVista, extra: ExtraActa
 
   // Dirección Técnica
   if (a.decision) {
-    poner('D42', formatoFechaHora(a.decididoEn))
+    poner('D42', formatoFechaHora(organolepticaConAjustes(a).decididoEn))   // 0081: con la corrección de DT, si la hay
     v.P40 = { texto: `${a.decididoPor ?? ''} · ${ETIQUETA_DECISION[a.decision]}`, centro: true }
   }
   return v

@@ -35,6 +35,12 @@ export async function hojaActaOrganoleptica(a: OrganolepticaVista, extra: ExtraA
     if (centro) celda.font = { ...(celda.font ?? {}), bold: true }
   }
 
+  // La firma dibujada de Dirección Técnica, sobre «Vº Bº DIRECTOR TECNICO» (P45:V45): entre el nombre (P40) y esa línea.
+  if (extra.firmaDtPng) {
+    const id = wb.addImage({ buffer: Buffer.from(extra.firmaDtPng) as unknown as ExcelJS.Buffer, extension: 'png' })
+    ws.addImage(id, { tl: { col: 15, row: 40 }, br: { col: 22, row: 44 }, editAs: 'oneCell' } as unknown as ExcelJS.ImageRange)
+  }
+
   // Estados de control que el formato no tiene: la marca de borrador va fuera de la tabla, en la fila 1, y el número y la huella, en el pie de impresión.
   if (organolepticaEsBorrador(a)) {
     ws.getCell('B1').value = MARCA_BORRADOR

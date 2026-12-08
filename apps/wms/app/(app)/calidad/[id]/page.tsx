@@ -11,6 +11,8 @@ import { PanelFormato } from '@/components/calidad/panel-formato'
 import { puedeObservar, puedeRegistrarDictamenCliente } from '@/domain/liberacion'
 import { puedeRenombrarProducto } from '@/domain/productos'
 import { puedeEditarRegulatorio } from '@/domain/permisos'
+import { camposQuePuedeCorregir, organolepticaConAjustes } from '@/domain/ajustes-fecha'
+import { CorregirFechas } from '@/components/entradas/corregir-fechas'
 
 export const metadata = { title: 'Acta organoléptica — WMS LOGISALUD' }
 
@@ -18,9 +20,11 @@ export default async function ActaOrganoleptica({ params }: { params: { id: stri
   const ctx = await exigirContexto()
   const repo = repositorio()
   const id = decodeURIComponent(params.id)
-  const [acta, panorama, versiones, miFirma] = await Promise.all([repo.obtenerOrganoleptica(id), repo.panorama(), repo.versionesFormato('ACTA_ORGANOLEPTICA'),
+  const [original, panorama, versiones, miFirma] = await Promise.all([repo.obtenerOrganoleptica(id), repo.panorama(), repo.versionesFormato('ACTA_ORGANOLEPTICA'),
     repo.miFirma({ id: ctx.usuario.id, nombre: ctx.usuario.nombre, roles: ctx.roles })])
-  if (!acta) notFound()
+  if (!original) notFound()
+  const acta = organolepticaConAjustes(original)   // 0081: la hora de la firma de DT, con su corrección si la hay
+  const corregibles = acta.estado === 'FIRMADA' && camposQuePuedeCorregir('ORGANOLEPTICA', ctx.roles).length ? [{ campo: 'FIRMA_DIRECCION_TECNICA' as const, actual: acta.decididoEn }] : []
   const puedeEditar = ctx.roles.some((r) => r === 'asistente_dt' || r === 'direccion_tecnica' || r === 'admin_wms')
   const puedeDecidir = ctx.roles.includes('direccion_tecnica')
   const prefijo = process.env.NEXT_PUBLIC_BASE_PATH ?? ''
@@ -35,7 +39,7 @@ export default async function ActaOrganoleptica({ params }: { params: { id: stri
       <PanelFormato formato="ACTA_ORGANOLEPTICA" versiones={versiones} puedeAprobar={ctx.roles.includes('direccion_tecnica')} />
       <FormOrganoleptica key={`${acta.id}-${acta.estado}`} acta={acta} puedeEditar={puedeEditar} puedeDecidir={puedeDecidir} hoy={panorama.hoy} base={`${prefijo}/calidad/${acta.id}`} puedeRenombrar={puedeRenombrarProducto(ctx.roles)} puedeEditarFicha={puedeEditarRegulatorio(ctx.roles)}
         miFirma={puedeDecidir ? { nombre: ctx.usuario.nombre, tiene: !!miFirma, huella: miFirma?.imagenHash, prefijo } : undefined}
-        liberacion={<PanelLiberacion acta={acta} puedeObservar={puedeObservar(ctx.roles, !!acta.esDeCliente)} puedeDictaminar={puedeRegistrarDictamenCliente(ctx.roles)} soyAsistente={!ctx.roles.includes('direccion_tecnica')} />} />
+        liberacion={<>{(corregibles.length > 0 || !!acta.ajustesFecha?.length) && <CorregirFechas tipo="ORGANOLEPTICA" actaId={acta.id} datos={corregibles} ajustes={acta.ajustesFecha} />}<PanelLiberacion acta={acta} puedeObservar={puedeObservar(ctx.roles, !!acta.esDeCliente)} puedeDictaminar={puedeRegistrarDictamenCliente(ctx.roles)} soyAsistente={!ctx.roles.includes('direccion_tecnica')} /></>} />
     </div>
   )
 }

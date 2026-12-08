@@ -1,3 +1,4 @@
+import type { ArchivoGuardado } from './repositorio-cierre-ruta'
 import type { AsignacionLote } from '@/domain/salidas'
 import type { CambioFefoPersona, LoteEditable, OrdenPickingResumen, OrdenPickingVista, PersonaPicking, ReemplazoVista, ResultadoLineaConformidad, SalidaResumen, SalidaVista, TipoNoConformidad } from '@/domain/despacho'
 import type { Actor, ResultadoAccion } from './repositorio'
@@ -31,6 +32,10 @@ export interface RepositorioPicking {
    * La conformidad de TODA la orden, de una vez (la da otra persona, no quien picó): «Conforme» con un click o, por línea, otro lote, menos cantidad o no encontrado; registra el N.° de bultos
    * (caja master). Al conformar, el stock pasa a Despacho. Todo o nada.
    */
+  /** 0081: quien da la conformidad adjunta fotos de la mercadería (solo se agregan; no se borran). */
+  registrarFotoConformidad(ordenId: string, foto: ArchivoGuardado, actor: Actor): Promise<ResultadoAccion>
+  /** 0081: la referencia de una foto de la conformidad, para mostrarla. */
+  fotoConformidad(ordenId: string, fotoId: string): Promise<{ ref: string; hash: string; nombre: string; tipo?: string } | null>
   conformarOrden(ordenId: string, lineas: ResultadoLineaConformidad[], bultos: number, nota: string | undefined, actor: Actor): Promise<ResultadoAccion<{ unidades: number; bultos: number; ajustes: number; requiereEmbalaje: boolean }>>
   /** (Por línea, desde el celular.) Conforme: las unidades pasan del rack a Despacho. */
   darConformidad(ordenLineaId: string, resultado: 'CONFORME' | 'OBSERVADA', nota: string | undefined, tipo: TipoNoConformidad | undefined, actor: Actor): Promise<ResultadoAccion>

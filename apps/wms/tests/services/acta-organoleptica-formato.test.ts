@@ -103,3 +103,18 @@ describe('el PDF dibuja esa misma hoja', () => {
     expect(texto).not.toContain('Leyenda:')
   })
 })
+
+describe('firma de Dirección Técnica (8-dic-2026)', () => {
+  // PNG de 1×1 (transparente): basta para ver que la firma entra a la hoja y al PDF
+  const PNG = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'))
+  it('con la firma dibujada, la hoja lleva la imagen sobre «Vº Bº DIRECTOR TECNICO» y el PDF la dibuja; sin firma, no hay imagen', async () => {
+    const { hojaActaOrganoleptica } = await import('@/services/formatos/acta-organoleptica-hoja')
+    const conFirma = (await hojaActaOrganoleptica({ ...base(), decision: 'APROBADO', decididoPor: 'Katia Zapata', decididoEn: '2026-12-07T19:33:00Z' }, { firmaDtPng: PNG })).worksheets[0]
+    const sinFirma = (await hojaActaOrganoleptica(base())).worksheets[0].getImages().length   // la plantilla ya trae el logo
+    const imgs = conFirma.getImages()
+    expect(imgs).toHaveLength(sinFirma + 1)
+    expect((imgs.at(-1)!.range as unknown as { tl: { nativeCol: number; nativeRow: number } }).tl).toMatchObject({ nativeCol: 15, nativeRow: 40 })
+    const pdf = await renderActaOrganoleptica({ ...base(), decision: 'APROBADO', decididoPor: 'Katia Zapata', decididoEn: '2026-12-07T19:33:00Z' }, { firmaDtPng: PNG })
+    expect(pdf.toString('latin1')).toMatch(/\/Subtype\s*\/Image/)
+  })
+})

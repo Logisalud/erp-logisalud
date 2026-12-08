@@ -6,6 +6,7 @@ import { modoDemoActivo } from '@/lib/demo'
 import { COOKIE_ROL_DEMO, personaDemoDesdeCookie } from '@/lib/sesion-demo'
 import { repositorio } from '@/services/repositorio-actual'
 import { buscar } from '@/domain/panorama'
+import { limaAIso, type ActaTipoAjuste, type CampoAjuste } from '@/domain/ajustes-fecha'
 import type { CambioEntrada, Decision, DestinoSugerido, EntradaSolicitud } from '@/domain/entradas'
 import type { DatosRegulatorios } from '@/domain/productos'
 import type { CampoFicha } from '@/domain/regulatorio'
@@ -155,4 +156,11 @@ export async function corregirVencimientoLoteAccion(loteId: string, fecha: strin
 }
 export async function aprobarVersionFormatoAccion(formato: FormatoControlado, version: number): Promise<ResultadoAccion> {
   return repositorio().aprobarVersionFormato(formato, version, await quien())
+}
+
+/** 0081: corrige la fecha o la hora de un acta ya firmada (recepción u organoléptica); queda el registro con el valor anterior y el motivo. */
+export async function ajustarFechaActaAccion(tipo: ActaTipoAjuste, actaId: string, campo: CampoAjuste, valorLocal: string, motivo: string): Promise<ResultadoAccion> {
+  const valor = limaAIso(valorLocal)
+  if (!valor) return { ok: false, mensaje: 'Escribe la fecha y la hora correctas' }
+  return repositorio().ajustarFechaActa(tipo, actaId, campo, valor, motivo, await quien())
 }

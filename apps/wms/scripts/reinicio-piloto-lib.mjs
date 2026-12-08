@@ -22,7 +22,7 @@ export const BORRAR = [
   'importaciones_pedidos', 'ingreso_lotes', 'ingresos', 'inspecciones_unidad', 'lote_vencimiento_cambios', 'lotes', 'ls_fr_escaneos', 'ls_fr_impresiones', 'movimientos', 'observaciones_conformidad', 'observaciones_liberacion',
   'oc_versiones', 'ordenes_baja', 'ordenes_baja_evaluaciones', 'ordenes_baja_lineas', 'ordenes_baja_sustentos', 'ordenes_movimiento', 'ordenes_movimiento_lineas', 'ordenes_picking', 'ordenes_picking_lineas',
   'partidas', 'pedidos_despacho', 'programacion_conteos', 'quiebres_stock', 'registros_ls_fr_43_03', 'reservas', 'reservas_lote', 'revision_focos', 'revision_pendientes', 'revisiones_diarias', 'ruta_cierres',
-  'ruta_logger_importes', 'ruta_logger_lecturas', 'respuestas_entrega', 'seguimiento_intentos', 'seguimiento_tokens', 'enlaces_stock_cliente', 'ruta_paradas', 'ruta_paradas_eventos', 'ruta_fotos_unidad', 'ruta_versiones', 'rutas', 'saldos', 'salida_lineas', 'salida_movimientos', 'salidas', 'solicitud_ingreso_cambios',
+  'ruta_logger_importes', 'ruta_logger_lecturas', 'respuestas_entrega', 'seguimiento_intentos', 'seguimiento_tokens', 'enlaces_stock_cliente', 'ruta_paradas', 'ruta_paradas_eventos', 'ruta_fotos_unidad', 'actas_ajustes_fecha', 'conformidad_fotos', 'ruta_versiones', 'rutas', 'saldos', 'salida_lineas', 'salida_movimientos', 'salidas', 'solicitud_ingreso_cambios',
   'solicitud_ingreso_lineas', 'solicitud_ingreso_versiones', 'solicitudes_ingreso',
   'acta_transportista', // de qué transportista del maestro salió la firma de un acta (0072): se va con las actas
   'tareas_traslado', // 0073: tareas «Mover a su ubicación definitiva»: se van con los lotes y las actas

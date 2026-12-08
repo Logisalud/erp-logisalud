@@ -7,6 +7,7 @@ import {
   type TipoIngreso,
 } from '@/domain/entradas'
 import { tiposDeDiferencia } from '@/domain/entradas-vistas'
+import { validarAjusteFecha, type ActaTipoAjuste, type AjusteFechaVista, type CampoAjuste } from '@/domain/ajustes-fecha'
 import type {
   ActaRecepcionVista, AlertaVista, BloqueFisico, CambioVista, ColaDT, DatosEdicionRecepcion, DatosOrganolepticaGuardar, DatosVerificacion,
   ExpedienteVista, FirmaEntrada, LineaSolicitudVista, OcPendiente, OrganolepticaVista, PosicionDestino, ResumenExpediente,
@@ -60,6 +61,12 @@ async function leerOpcional(tabla: string, orden: readonly string[] = []): Promi
   try { return await traerTodo(tabla, 'wms', '*', orden) } catch { return [] }
 }
 
+/** 0081: las correcciones de fecha y hora de un acta, con el nombre de quien corrigió. */
+function ajustesDe(c: Pick<Carga, 'ajustesFecha' | 'nombres'>, tipo: 'RECEPCION' | 'ORGANOLEPTICA', id: unknown): AjusteFechaVista[] | undefined {
+  const a = c.ajustesFecha.filter((x) => x.acta_tipo === tipo && String(x.acta_id) === String(id))
+  return a.length ? a.map((x) => ({ campo: x.campo as AjusteFechaVista['campo'], valor: String(x.valor), anterior: s(x.anterior), motivo: String(x.motivo), por: c.nombres.get(String(x.por)) ?? 'Usuario', creadoEn: String(x.creado_en) })) : undefined
+}
+
 interface Carga {
   solicitudes: Fila[]
   lineas: Fila[]
@@ -85,6 +92,8 @@ interface Carga {
   nombres: Map<string, string>
   /** 0070: saldos que esperan en Recepción (pocas filas: lo recibido que espera su acta). */
   enRecepcion: Fila[]
+  /** 0081: correcciones de fecha y hora de las actas (vacío si la 0081 aún no está aplicada). */
+  ajustesFecha: Fila[]
 }
 
 async function cargar(): Promise<Carga> {
@@ -101,6 +110,7 @@ async function cargar(): Promise<Carga> {
       traerTodo('observaciones_liberacion', 'wms', '*', ['registrada_en']), traerTodo('dictamenes_cliente', 'wms', '*', ['registrado_en']),
       traerTodo('proveedores_config', 'wms'), traerTodo('formatos_versiones', 'wms'),
     ])
+  const ajustesFecha = await leerOpcional('actas_ajustes_fecha', ['creado_en'])
   // 0075: de un acta de recepción solo cuentan las firmas de su ronda vigente (las anteriores se reiniciaron al corregir la solicitud).
   const rondaActa = new Map(actas.map((a) => [String(a.id), Number(a.ronda ?? 1)]))
   const firmasVigentes = firmas.filter((f) => f.acta_tipo !== 'RECEPCION' || Number(f.ronda ?? 1) === (rondaActa.get(String(f.acta_id)) ?? 1))
@@ -113,7 +123,7 @@ async function cargar(): Promise<Carga> {
   const nombres = await nombresDe([
     ...solicitudes.map((r) => s(r.creado_por)), ...solicitudes.map((r) => s(r.autorizado_por)), ...versiones.map((r) => s(r.editado_por)),
     ...cambios.map((r) => s(r.usuario)), ...firmas.map((r) => s(r.registrado_por)), ...organolepticas.map((r) => s(r.decidido_por)), ...alertas.map((r) => s(r.atendida_por)),
-    ...observaciones.flatMap((r) => [s(r.registrada_por), s(r.cerrada_por)]), ...dictamenes.flatMap((r) => [s(r.registrado_por), s(r.confirmado_por), s(r.anulado_por)]),
+    ...observaciones.flatMap((r) => [s(r.registrada_por), s(r.cerrada_por)]), ...dictamenes.flatMap((r) => [s(r.registrado_por), s(r.confirmado_por), s(r.anulado_por)]), ...ajustesFecha.map((r) => s(r.por)),
   ])
   const idsRecepcion = posiciones.filter((p) => p.tipo_area === 'RECEPCION').map((p) => String(p.id))
   let enRecepcion: Fila[] = []
@@ -121,7 +131,7 @@ async function cargar(): Promise<Carga> {
     const { data } = await crearClienteServidor().schema('wms').from('saldos').select('posicion_id, procedencia_id, cantidad, actualizado_en').in('posicion_id', idsRecepcion).gt('cantidad', 0)
     enRecepcion = (data ?? []) as Fila[]
   }
-  return { solicitudes, lineas, cambios, versiones, ingresos, lotesIngreso, lotes, posiciones, productos, regulatorio, propietarios, actas, firmas: firmasVigentes, organolepticas, alertas, observaciones, dictamenes, proveedoresConfig, formatos, salidasNumero, nombres, enRecepcion }
+  return { solicitudes, lineas, cambios, versiones, ingresos, lotesIngreso, lotes, posiciones, productos, regulatorio, propietarios, actas, firmas: firmasVigentes, organolepticas, alertas, observaciones, dictamenes, proveedoresConfig, formatos, salidasNumero, nombres, enRecepcion, ajustesFecha }
 }
 
 /** Una alerta se refiere a una solicitud directamente o a través de su ingreso. */
@@ -200,7 +210,8 @@ function armarOrganolepticas(c: Carga, campos: readonly CampoFicha[] = CAMPOS_FI
         conclusion: (o.conclusion ?? null) as OrganolepticaVista['datos']['conclusion'],
       },
       decision: (o.decision ?? undefined) as Decision | undefined, decididoPor: o.decidido_por ? c.nombres.get(String(o.decidido_por)) ?? 'Dirección Técnica' : undefined,
-      decididoEn: s(o.decidido_en), observacionDt: s(o.observacion_dt), hash: s(o.hash_contenido),
+      decididoEn: s(o.decidido_en), observacionDt: s(o.observacion_dt), hash: s(o.hash_contenido), ajustesFecha: ajustesDe(c, 'ORGANOLEPTICA', o.id),
+      firmaDt: (() => { const f = c.firmas.find((x) => x.acta_tipo === 'ORGANOLEPTICA' && String(x.acta_id) === String(o.id) && x.rol_firma === 'DIRECCION_TECNICA'); return f ? { imagenRef: s(f.imagen_ref), imagenHash: s(f.imagen_hash) } : undefined })(),
       actaRecepcion: s(actaPorIngreso.get(String(o.ingreso_id))?.numero), creadaEn: String(o.creado_en),
     }
   })
@@ -269,6 +280,7 @@ function armarDetalle(c: Carga, sol: Fila, bloque: BloqueFisico[], facturadas: M
       anuladaEn: s(a.anulada_en), motivoAnulacion: s(a.motivo_anulacion), contenido: camel(a.contenido) as ActaRecepcionVista['contenido'],
       firmas: f.map((x) => ({ rol: x.rol_firma as ActaRecepcionVista['firmas'][number]['rol'], nombre: String(x.nombre), dni: s(x.dni), placa: s(x.placa), imagen: s(x.imagen_firma), imagenRef: s(x.imagen_ref), imagenHash: s(x.imagen_hash), capturadoPor: nombres.get(String(x.registrado_por)) ?? 'Usuario', firmadoEn: String(x.firmado_en), hash: String(x.hash_contenido) })),
       faltan: ROLES_FIRMA.filter((r) => !hechas.has(r)),
+      ajustesFecha: ajustesDe(c, 'RECEPCION', a.id),
     }
   }).reverse()
   const vigente = actasIng.find((a) => a.estado !== 'ANULADA')
@@ -510,6 +522,13 @@ export class EntradasSupabase {
     if (!ingreso) return { ok: false, mensaje: MENSAJE_SIN_RECEPCION }
     const { data, error } = await rpc('generar_acta_recepcion', { p_ingreso: ingreso })
     return error ? mal(error) : { ok: true, actaId: String(data) }
+  }
+
+  async ajustarFechaActa(tipo: ActaTipoAjuste, actaId: string, campo: CampoAjuste, valor: string, motivo: string, _actor: Actor): Promise<ResultadoAccion> {
+    const v = validarAjusteFecha(valor, motivo)
+    if (v) return { ok: false, mensaje: v }
+    const { error } = await rpc('ajustar_fecha_acta', { p_tipo: tipo, p_acta: actaId, p_campo: campo, p_valor: valor, p_motivo: motivo.trim() })
+    return error ? mal(error) : { ok: true }
   }
 
   async firmarActa(actaId: string, firma: FirmaEntrada, actor: Actor): Promise<ResultadoAccion<{ completa: boolean }>> {

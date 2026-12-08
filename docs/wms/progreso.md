@@ -347,3 +347,10 @@ Reglas 3, 6 y 7 de Gerencia (28-nov-2026). **(3)** Al firmar Katia el acta organ
 - Resultados por parada, según si el cliente vio el pedido: **Entregado completo**, **Entregado con diferencia** (cantidad, descripción, lote o documento), **Rechazado por el cliente** (lo vio y no lo aceptó) y **No se pudo entregar** (no llegó a sus manos). Rechazo y no entrega se eligen de una lista de motivos («Otro» pide escribirlo). «Incidencia» no es un resultado: se anota sin cambiar la parada.
 - Ya no hay foto por pedido ni foto en la entrega. Una sola foto general de la unidad antes de salir (ruta liberada o recién en ruta), sin bloquear nada: `wms.ruta_fotos_unidad` (solo agregar) y `wms.registrar_foto_unidad`.
 - Pruebas: dominio, componente, demo y base (`tests/db/mis-rutas.test.ts`, `aislamiento`). La 0080 se aplica a mano.
+
+## Firma de DT en el acta organoléptica, corrección de fecha y hora en las actas y fotos de la conformidad (0081, 2026-12-08)
+- La firma dibujada de Dirección Técnica aparece en el acta organoléptica (Excel y PDF del formato LS-FR.55.02), sobre «Vº Bº DIRECTOR TÉCNICO», si su huella coincide.
+- **Corregir fecha y hora sin tocar lo firmado** (`wms.actas_ajustes_fecha`, solo agregar; `wms.ajustar_fecha_acta`): en el acta de recepción el Jefe de Almacén corrige la fecha del acta, la hora de inicio, la hora final y la hora de SU firma; Dirección Técnica, la de SU firma (también en la organoléptica). Motivo obligatorio, no futuras, no anuladas. La pantalla, el PDF y el Excel muestran la última corrección; el pie del PDF dice qué se corrigió, quién y por qué. Una corrección de una firma vieja (el acta se volvió a firmar) ya no cuenta.
+- **Fotos de la conformidad** (`wms.conformidad_fotos`, solo agregar; `wms.registrar_foto_conformidad`): quien da la conformidad (no quien picó) adjunta las fotos que quiera; se suben de a una y se ven en la orden.
+- Pendiente: el formato de la solicitud de ingreso (falta que Sebas lo envíe).
+- Pruebas: dominio, componentes, demo y base (`tests/db/correccion-fechas-actas.test.ts`, `orden-salida`, `aislamiento`, `reinicio-piloto`). La 0081 se aplica a mano.

@@ -1,3 +1,4 @@
+import type { ActaTipoAjuste, CampoAjuste } from '@/domain/ajustes-fecha'
 import type { CambioRegulatorio, EventoAuditoria, Rol } from '@/domain/tipos'
 import type { Panorama } from '@/domain/panorama'
 import type { RepositorioOperacion } from './repositorio-operacion'
@@ -89,6 +90,8 @@ export interface Repositorio extends RepositorioInventario, RepositorioOperacion
   anularActa(actaId: string, motivo: string, actor: Actor): Promise<ResultadoAccion>
   reemitirActa(actaId: string, actor: Actor): Promise<ResultadoAccion<{ actaId: string }>>
   confirmarIngreso(solicitudId: string, actor: Actor): Promise<ResultadoAccion>
+  /** 0081: corrige la fecha o la hora de un acta ya firmada (recepción u organoléptica) sin tocar lo firmado: queda una fila con el valor anterior y el motivo. */
+  ajustarFechaActa(tipo: ActaTipoAjuste, actaId: string, campo: CampoAjuste, valor: string, motivo: string, actor: Actor): Promise<ResultadoAccion>
 
   // ── Calidad ─────────────────────────────────────────────────────────────
   obtenerOrganoleptica(id: string): Promise<OrganolepticaVista | null>
