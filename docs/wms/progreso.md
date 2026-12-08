@@ -354,3 +354,9 @@ Reglas 3, 6 y 7 de Gerencia (28-nov-2026). **(3)** Al firmar Katia el acta organ
 - **Fotos de la conformidad** (`wms.conformidad_fotos`, solo agregar; `wms.registrar_foto_conformidad`): quien da la conformidad (no quien picó) adjunta las fotos que quiera; se suben de a una y se ven en la orden.
 - Pendiente: el formato de la solicitud de ingreso (falta que Sebas lo envíe).
 - Pruebas: dominio, componentes, demo y base (`tests/db/correccion-fechas-actas.test.ts`, `orden-salida`, `aislamiento`, `reinicio-piloto`). La 0081 se aplica a mano.
+
+## Solo Dirección Técnica cambia la fecha y hora de las actas, sin marcas (0082, 2026-12-08)
+- Pedido de Sebas: solo DT cambia la fecha y hora; ya no el Jefe de Almacén. DT cambia la fecha del acta de recepción, las horas de inicio y fin y la hora de TODAS las firmas (transportista, responsable de conteo, Jefe de Almacén y la suya), y la de su firma en la organoléptica. El Administrador cuenta como DT en el piloto (0074).
+- Sin rastro visible: la pantalla, el PDF y el Excel muestran la fecha y hora nuevas sin «(corregida)», sin pie de corrección y sin lista de «Fecha y hora corregidas». El bloque «Cambiar fecha y hora» solo lo ve DT.
+- El registro interno sigue en la base (`wms.actas_ajustes_fecha`, solo agregar, y `wms.audit_events`), por la regla «nada se borra ni se oculta»; no se muestra en las actas.
+- La 0082 se aplica a mano.

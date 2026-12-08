@@ -7,7 +7,7 @@ import { textoVencimiento, formatoFecha, formatoFechaHora } from '@/domain/fecha
 import { actaRecepcionEsBorrador } from '@/domain/borrador-documento'
 import { LOGO_FORMATO } from '../pdf-logo-formato'
 import { MarcaBorrador } from './marca-borrador'
-import { actaRecepcionConAjustes, notaAjustes } from '@/domain/ajustes-fecha'
+import { actaRecepcionConAjustes } from '@/domain/ajustes-fecha'
 
 // Acta de Recepción de Productos — formato controlado LS-FR.03.05 (A4 horizontal), calcado del .docx oficial:
 // mismo encabezado (logo, título, Cod. POE, Cod. Formato, vigencia), mismas cuatro tablas con sus celdas, textos, orden y proporciones, y el mismo pie.
@@ -57,7 +57,6 @@ const lineas = (texto: string, anchoPt: number) => Math.max(1, Math.ceil((texto.
 
 function ActaPdf({ acta: original, imagenes = {} }: { acta: ActaRecepcionVista; imagenes?: Record<string, string> }) {
   const acta = actaRecepcionConAjustes(original)   // 0081: con las correcciones de fecha y hora
-  const nota = notaAjustes(acta.ajustesFecha)
   const c = acta.contenido
   const i = c.ingreso
   const v = i.verificaciones ?? {}
@@ -214,7 +213,6 @@ function ActaPdf({ acta: original, imagenes = {} }: { acta: ActaRecepcionVista; 
         <View style={s.pie} fixed>
           <Text style={{ fontFamily: 'Helvetica-BoldOblique', fontSize: 9 }}>Este documento no puede ser reproducido ni fotocopiado sin autorización de LOGISSA S.A.C.</Text>
           <Text style={{ fontSize: 5.5, marginTop: 2 }}>Acta {acta.numero} · {acta.estado === 'FIRMADA' ? `firmada electrónicamente el ${formatoFechaHora(acta.firmadaEn)}` : acta.estado === 'BORRADOR' ? 'borrador, pendiente de firmas' : acta.estado.toLowerCase()} · huella SHA-256 {acta.hash}</Text>
-          {nota ? <Text style={{ fontSize: 5.5, marginTop: 1 }}>{nota}</Text> : null}
         </View>
       </Page>
     </Document>

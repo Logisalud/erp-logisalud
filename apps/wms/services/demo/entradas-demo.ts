@@ -1059,11 +1059,11 @@ export class MotorEntradas {
     return { ok: true, actaId: acta.id }
   }
 
-  /** 0081: corrección de fecha y hora de un acta firmada (las mismas reglas que `wms.ajustar_fecha_acta`). */
+  /** 0081/0082: corrección de fecha y hora de un acta firmada, solo DT (las mismas reglas que `wms.ajustar_fecha_acta`). */
   ajustarFechaActa(tipo: ActaTipoAjuste, actaId: string, campo: CampoAjuste, valor: string, motivo: string, actor: Actor): ResultadoAccion {
     const e = estadoE()
     if (!CAMPOS_POR_ACTA[tipo]?.includes(campo)) return falla('Ese dato no se corrige en esta acta')
-    if (!camposQuePuedeCorregir(tipo, actor.roles).includes(campo)) return falla(campo === 'FIRMA_DIRECCION_TECNICA' ? 'Solo Dirección Técnica corrige la fecha y hora de su firma' : 'Solo el Jefe de Almacén corrige la fecha y las horas del acta y de su firma')
+    if (!camposQuePuedeCorregir(tipo, actor.roles).includes(campo)) return falla('Solo Dirección Técnica cambia la fecha y hora de las actas')
     const v = validarAjusteFecha(valor, motivo)
     if (v) return falla(v)
     const nuevo = (anterior: string | undefined, lista: { ajustesFecha?: AjusteFechaVista[] }, desde?: string) => {
@@ -1074,8 +1074,8 @@ export class MotorEntradas {
       const a = e.actas.find((x) => x.id === actaId)
       if (!a) return falla('No encontramos esa acta')
       if (a.estado === 'ANULADA') return falla('El acta está anulada: no se corrige')
-      if (campo === 'FIRMA_JEFE_ALMACEN' || campo === 'FIRMA_DIRECCION_TECNICA') {
-        const f = a.firmas.find((x) => x.rol === (campo === 'FIRMA_JEFE_ALMACEN' ? 'JEFE_ALMACEN' : 'DIRECCION_TECNICA'))
+      if (campo.startsWith('FIRMA_')) {
+        const f = a.firmas.find((x) => x.rol === campo.slice('FIRMA_'.length))
         if (!f) return falla('Esa firma todavía no está en el acta')
         nuevo(f.firmadoEn, a, f.firmadoEn)
       } else nuevo(campo === 'FECHA_ACTA' ? a.firmadaEn ?? a.generadaEn : campo === 'HORA_INICIO' ? a.contenido?.ingreso?.horaInicio : a.contenido?.ingreso?.horaFin, a)

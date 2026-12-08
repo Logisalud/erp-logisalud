@@ -1,15 +1,15 @@
 // 0081 · Corrección de fecha y hora de las actas: quién corrige qué, validación y cómo se muestra el acta.
 import { describe, expect, it } from 'vitest'
-import { actaRecepcionConAjustes, camposQuePuedeCorregir, isoALima, limaAIso, notaAjustes, organolepticaConAjustes, validarAjusteFecha, vigentes, type AjusteFechaVista } from '@/domain/ajustes-fecha'
+import { actaRecepcionConAjustes, camposQuePuedeCorregir, isoALima, limaAIso, organolepticaConAjustes, validarAjusteFecha, vigentes, type AjusteFechaVista } from '@/domain/ajustes-fecha'
 import type { ActaRecepcionVista, OrganolepticaVista } from '@/domain/entradas-vistas'
 
 const aj = (campo: AjusteFechaVista['campo'], valor: string, creadoEn: string): AjusteFechaVista => ({ campo, valor, motivo: 'Se firmó en papel', por: 'Charlie', creadoEn })
 
 describe('quién corrige qué', () => {
-  it('DT solo su firma; el Jefe de Almacén lo demás del acta de recepción; el Administrador todo', () => {
-    expect(camposQuePuedeCorregir('RECEPCION', ['direccion_tecnica'])).toEqual(['FIRMA_DIRECCION_TECNICA'])
-    expect(camposQuePuedeCorregir('RECEPCION', ['jefe_almacen'])).toEqual(['FECHA_ACTA', 'HORA_INICIO', 'HORA_FIN', 'FIRMA_JEFE_ALMACEN'])
-    expect(camposQuePuedeCorregir('RECEPCION', ['admin_wms'])).toHaveLength(5)
+  it('0082: solo DT (y el Administrador, que cuenta como DT): la fecha, las horas y todas las firmas', () => {
+    expect(camposQuePuedeCorregir('RECEPCION', ['direccion_tecnica'])).toEqual(['FECHA_ACTA', 'HORA_INICIO', 'HORA_FIN', 'FIRMA_TRANSPORTISTA', 'FIRMA_RESPONSABLE_CONTEO', 'FIRMA_JEFE_ALMACEN', 'FIRMA_DIRECCION_TECNICA'])
+    expect(camposQuePuedeCorregir('RECEPCION', ['jefe_almacen'])).toEqual([])
+    expect(camposQuePuedeCorregir('RECEPCION', ['admin_wms'])).toHaveLength(7)
     expect(camposQuePuedeCorregir('ORGANOLEPTICA', ['jefe_almacen'])).toEqual([])
     expect(camposQuePuedeCorregir('ORGANOLEPTICA', ['direccion_tecnica'])).toEqual(['FIRMA_DIRECCION_TECNICA'])
     expect(camposQuePuedeCorregir('RECEPCION', ['auxiliar', 'asistente_dt'])).toEqual([])
@@ -48,10 +48,11 @@ describe('cómo se muestra el acta', () => {
     const dt = v.firmas.find((f) => f.rol === 'DIRECCION_TECNICA')!
     expect(dt).toMatchObject({ firmadoEn: '2026-12-08T14:45:00Z', firmadoEnOriginal: '2026-12-08T16:00:00Z' })
     expect(v.firmas.find((f) => f.rol === 'JEFE_ALMACEN')!.firmadoEnOriginal).toBeUndefined()
+    const jefe = actaRecepcionConAjustes({ ...acta, ajustesFecha: [aj('FIRMA_JEFE_ALMACEN', '2026-12-08T14:20:00Z', '2026-12-08T17:00:00Z')] })
+    expect(jefe.firmas.find((f) => f.rol === 'JEFE_ALMACEN')!.firmadoEn).toBe('2026-12-08T14:20:00Z')
     expect(v.fechaActa).toBe('2026-12-07T15:00:00Z')
     expect(v.contenido.ingreso).toMatchObject({ horaInicio: '2026-12-08T13:00:00Z', horaFin: '2026-12-08T13:50:00Z' })
     expect(acta.firmas[1].firmadoEn).toBe('2026-12-08T16:00:00Z')   // no toca el original
-    expect(notaAjustes(v.ajustesFecha)).toMatch(/Corregido después de firmar/)
   })
   it('una corrección de una firma anterior (el acta se volvió a firmar) ya no cuenta', () => {
     expect(vigentes([aj('FIRMA_JEFE_ALMACEN', '2026-12-08T10:00:00Z', '2026-12-08T11:00:00Z')], { FIRMA_JEFE_ALMACEN: '2026-12-08T15:00:00Z' }).FIRMA_JEFE_ALMACEN).toBeUndefined()
