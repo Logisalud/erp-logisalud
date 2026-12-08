@@ -39,15 +39,17 @@ export function FotosConformidad({ ordenId, fotos, puedeSubir, base }: { ordenId
   return (
     <section className="space-y-3 rounded-xl border border-gray-200 bg-white p-4" aria-labelledby="fotos-conformidad" data-testid="fotos-conformidad">
       <div>
-        <h2 id="fotos-conformidad" className="flex items-center gap-1.5 font-medium text-gray-900"><Camera className="h-5 w-5" aria-hidden />Fotos de la mercadería</h2>
+        <h2 id="fotos-conformidad" className="flex items-center gap-1.5 font-medium text-gray-900"><Camera className="h-5 w-5" aria-hidden />Fotos de la mercadería{fotos.length > 0 && <span className="tabular text-sm font-normal text-gray-600">({fotos.length})</span>}</h2>
         <p className="text-sm text-gray-600">{puedeSubir ? 'Adjunta fotos de lo que revisaste (cajas, rótulos, lotes). Quedan guardadas con la conformidad.' : 'Las fotos que adjuntó quien dio la conformidad.'}</p>
       </div>
       {puedeSubir && (
         <div>
-          <label className={`btn-secondary min-h-12 cursor-pointer ${subiendo ? 'pointer-events-none opacity-60' : ''}`} htmlFor={`fc-${ordenId}`}>
-            <ImagePlus className="h-5 w-5" aria-hidden />{subiendo ?? (fotos.length ? 'Agregar más fotos' : 'Tomar o elegir fotos')}
+          {/* El input va antes que el rótulo para que el foco del teclado se vea en el botón (peer-focus-visible). */}
+          <input id={`fc-${ordenId}`} type="file" accept="image/*" multiple className="peer sr-only" disabled={!!subiendo} onChange={(e) => { void subir(e.target.files); e.target.value = '' }} data-testid="fotos-conformidad-archivo" />
+          <label className={`btn-secondary min-h-12 cursor-pointer max-sm:w-full peer-focus-visible:shadow-[0_0_0_3px_rgb(74_188_194_/_0.45)] ${subiendo ? 'pointer-events-none opacity-60' : ''}`} htmlFor={`fc-${ordenId}`}>
+            <ImagePlus className="h-5 w-5" aria-hidden /><span aria-live="polite">{subiendo ?? (fotos.length ? 'Agregar más fotos' : 'Tomar o elegir fotos')}</span>
           </label>
-          <input id={`fc-${ordenId}`} type="file" accept="image/*" multiple className="sr-only" disabled={!!subiendo} onChange={(e) => { void subir(e.target.files); e.target.value = '' }} data-testid="fotos-conformidad-archivo" />
+          <p className="mt-1 text-xs text-gray-600">Puedes elegir varias a la vez (hasta {MAX_FOTOS_CONFORMIDAD}); cada una hasta 10 MB.</p>
         </div>
       )}
       {error && <Aviso tipo="error" testid="fotos-conformidad-error">{error}</Aviso>}
