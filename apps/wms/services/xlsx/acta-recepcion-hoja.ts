@@ -5,7 +5,6 @@ import { PIE_FORMATO, modeloActaRecepcion, type CeldaFormato, type TablaFormato 
 import type { ActaRecepcionVista } from '@/domain/entradas-vistas'
 import { formatoFechaHora } from '@/domain/fechas'
 import { LOGO_FORMATO } from '../pdf-logo-formato'
-import { notaAjustes } from '@/domain/ajustes-fecha'
 
 // Acta de Recepción de Productos en Excel: el formato oficial LS-FR.03.05 (el mismo modelo que dibuja el PDF). Las cinco tablas tienen cuadrículas de columnas distintas; en la hoja
 // se unen en una sola, con celdas combinadas, para que cada celda quede donde está en el formato. Anchos y alturas salen de la rejilla del .docx (twips).
@@ -86,6 +85,6 @@ export async function hojaActaRecepcion(acta: ActaRecepcionVista): Promise<Excel
   pie.value = PIE_FORMATO
   pie.font = { name: 'Arial', size: 9, bold: true, italic: true }
   pie.alignment = { horizontal: 'center', vertical: 'middle' }
-  ws.headerFooter = { ...(ws.headerFooter ?? {}), oddFooter: `&L&7Acta ${acta.numero} · ${acta.estado === 'FIRMADA' ? `firmada electrónicamente el ${formatoFechaHora(acta.firmadaEn)}` : acta.estado === 'BORRADOR' ? 'borrador, pendiente de firmas' : acta.estado.toLowerCase()} · huella SHA-256 ${acta.hash}${((n) => (n ? ` · ${n}` : ''))(notaAjustes(acta.ajustesFecha))}` }
+  ws.headerFooter = { ...(ws.headerFooter ?? {}), oddFooter: `&L&7Acta ${acta.numero} · ${acta.estado === 'FIRMADA' ? `firmada electrónicamente el ${formatoFechaHora(acta.firmadaEn)}` : acta.estado === 'BORRADOR' ? 'borrador, pendiente de firmas' : acta.estado.toLowerCase()} · huella SHA-256 ${acta.hash}` }
   return wb
 }

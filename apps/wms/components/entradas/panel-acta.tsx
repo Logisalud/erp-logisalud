@@ -21,7 +21,7 @@ import { SelectorTransportista } from './selector-transportista'
 import { CorregirFechas, type DatoCorregible } from './corregir-fechas'
 import { actaRecepcionConAjustes, camposQuePuedeCorregir } from '@/domain/ajustes-fecha'
 
-/** 0081: lo que esta persona puede corregir del acta: la fecha y las horas, con el acta emitida; la hora de cada firma, cuando esa firma ya está. */
+/** 0081/0082: lo que Dirección Técnica puede corregir del acta: la fecha y las horas, con el acta firmada; la hora de cada firma, cuando esa firma ya está. */
 function datosCorregibles(acta: ActaRecepcionVista, roles: Rol[]): DatoCorregible[] {
   if (acta.estado === 'ANULADA') return []
   const i = acta.contenido?.ingreso
@@ -31,8 +31,7 @@ function datosCorregibles(acta: ActaRecepcionVista, roles: Rol[]): DatoCorregibl
       case 'FECHA_ACTA': return acta.estado === 'FIRMADA' ? [{ campo, actual: acta.fechaActa ?? acta.firmadaEn ?? acta.generadaEn }] : []
       case 'HORA_INICIO': return acta.estado === 'FIRMADA' ? [{ campo, actual: i?.horaInicio }] : []
       case 'HORA_FIN': return acta.estado === 'FIRMADA' ? [{ campo, actual: i?.horaFin }] : []
-      case 'FIRMA_JEFE_ALMACEN': return firma('JEFE_ALMACEN') ? [{ campo, actual: firma('JEFE_ALMACEN') }] : []
-      case 'FIRMA_DIRECCION_TECNICA': return firma('DIRECCION_TECNICA') ? [{ campo, actual: firma('DIRECCION_TECNICA') }] : []
+      default: { const rol = campo.slice('FIRMA_'.length) as RolFirma; return firma(rol) ? [{ campo, actual: firma(rol) }] : [] }
     }
   })
 }
@@ -82,7 +81,7 @@ function FilaFirma({ acta, rol, roles, placa, base, toca, miFirma }: { acta: Act
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium text-gray-900">{ETIQUETA_ROL_FIRMA[rol]}</p>
-          {f ? <p className="text-sm text-gray-600">{f.nombre}{f.dni ? ` · DNI ${f.dni}` : ''}{f.placa ? ` · ${f.placa}` : ''} · {formatoFechaHora(f.firmadoEn)}{f.firmadoEnOriginal ? ' (corregida)' : ''}</p>
+          {f ? <p className="text-sm text-gray-600">{f.nombre}{f.dni ? ` · DNI ${f.dni}` : ''}{f.placa ? ` · ${f.placa}` : ''} · {formatoFechaHora(f.firmadoEn)}</p>
             : <p className="text-sm text-gray-600">{rol === 'TRANSPORTISTA' ? 'Firma en pantalla, con nombre, DNI y placa.' : 'Firma desde tu celular o tu PC, con tu usuario.'}</p>}
           {f?.capturadoPor && rol === 'TRANSPORTISTA' && <p className="text-xs text-gray-600" data-testid="capturado-por">Registró: {f.capturadoPor}</p>}
         </div>
@@ -147,7 +146,7 @@ export function PanelActa({ solicitud, roles, motivoSinActa, base, miFirma }: { 
           <ul className="divide-y divide-gray-100" aria-label="Firmas del acta">
             {ROLES_FIRMA.map((r) => <FilaFirma key={r} acta={vigente} rol={r} roles={roles} placa={ingreso.placa} base={base} toca={vigente.estado === 'BORRADOR' ? siguienteEnFirmar(vigente.firmas.map((x) => x.rol)) : null} miFirma={miFirma} />)}
           </ul>
-          <CorregirFechas tipo="RECEPCION" actaId={vigente.id} datos={datosCorregibles(vigente, roles)} ajustes={vigente.ajustesFecha} />
+          <CorregirFechas tipo="RECEPCION" actaId={vigente.id} datos={datosCorregibles(vigente, roles)} />
 
           {vigente.estado === 'FIRMADA' && !ingreso.confirmado && (
             <div className="space-y-3 rounded-lg border border-teal-200 bg-teal-50 p-4">

@@ -1,10 +1,11 @@
-// 0081 · Corrección de fecha y hora en actas ya firmadas (Sebas, 8-dic-2026).
-// Lo firmado no se toca: cada corrección es una fila aparte (valor anterior, nuevo, motivo, quién y cuándo) y el acta se MUESTRA con la última de cada dato.
+// 0081/0082 · Corrección de fecha y hora en actas ya firmadas (Sebas, 8-dic-2026).
+// Solo Dirección Técnica corrige (la fecha y horas del acta y la hora de TODAS las firmas). Lo firmado no se toca: cada corrección es una fila aparte
+// (valor anterior, nuevo, motivo, quién y cuándo, solo en la base) y el acta se MUESTRA con la última de cada dato, sin ninguna marca de corrección.
 import type { ActaRecepcionVista, OrganolepticaVista } from './entradas-vistas'
 import type { Rol } from './tipos'
 
 export type ActaTipoAjuste = 'RECEPCION' | 'ORGANOLEPTICA'
-export type CampoAjuste = 'FECHA_ACTA' | 'HORA_INICIO' | 'HORA_FIN' | 'FIRMA_JEFE_ALMACEN' | 'FIRMA_DIRECCION_TECNICA'
+export type CampoAjuste = 'FECHA_ACTA' | 'HORA_INICIO' | 'HORA_FIN' | 'FIRMA_TRANSPORTISTA' | 'FIRMA_RESPONSABLE_CONTEO' | 'FIRMA_JEFE_ALMACEN' | 'FIRMA_DIRECCION_TECNICA'
 
 export interface AjusteFechaVista {
   campo: CampoAjuste
@@ -19,22 +20,24 @@ export const ETIQUETA_CAMPO_AJUSTE: Record<CampoAjuste, string> = {
   FECHA_ACTA: 'Fecha del acta',
   HORA_INICIO: 'Hora de inicio',
   HORA_FIN: 'Hora final',
-  FIRMA_JEFE_ALMACEN: 'Fecha y hora de la firma del Jefe de Almacén',
-  FIRMA_DIRECCION_TECNICA: 'Fecha y hora de la firma de Dirección Técnica',
+  FIRMA_TRANSPORTISTA: 'Firma del transportista',
+  FIRMA_RESPONSABLE_CONTEO: 'Firma del responsable de conteo',
+  FIRMA_JEFE_ALMACEN: 'Firma del Jefe de Almacén',
+  FIRMA_DIRECCION_TECNICA: 'Firma de Dirección Técnica',
 }
 
 export const CAMPOS_POR_ACTA: Record<ActaTipoAjuste, CampoAjuste[]> = {
-  RECEPCION: ['FECHA_ACTA', 'HORA_INICIO', 'HORA_FIN', 'FIRMA_JEFE_ALMACEN', 'FIRMA_DIRECCION_TECNICA'],
+  RECEPCION: ['FECHA_ACTA', 'HORA_INICIO', 'HORA_FIN', 'FIRMA_TRANSPORTISTA', 'FIRMA_RESPONSABLE_CONTEO', 'FIRMA_JEFE_ALMACEN', 'FIRMA_DIRECCION_TECNICA'],
   ORGANOLEPTICA: ['FIRMA_DIRECCION_TECNICA'],
 }
 
-/** Quién corrige qué: Dirección Técnica, la hora de su firma; el Jefe de Almacén, lo demás del acta de recepción. El Administrador cuenta como los dos (como en la base). */
+/** 0082: solo Dirección Técnica corrige (todo). El Administrador cuenta como DT en el piloto (0074), como en la base. */
 export function camposQuePuedeCorregir(tipo: ActaTipoAjuste, roles: readonly Rol[]): CampoAjuste[] {
-  const admin = roles.includes('admin_wms')
-  const dt = admin || roles.includes('direccion_tecnica')
-  const jefe = admin || roles.includes('jefe_almacen')
-  return CAMPOS_POR_ACTA[tipo].filter((c) => (c === 'FIRMA_DIRECCION_TECNICA' ? dt : jefe))
+  return roles.includes('admin_wms') || roles.includes('direccion_tecnica') ? [...CAMPOS_POR_ACTA[tipo]] : []
 }
+
+/** El dato de la firma de cada rol del acta de recepción. */
+export const campoDeFirma = (rol: string): CampoAjuste | undefined => (CAMPOS_POR_ACTA.RECEPCION as string[]).includes(`FIRMA_${rol}`) ? (`FIRMA_${rol}` as CampoAjuste) : undefined
 
 export const MOTIVO_MINIMO = 5
 
@@ -73,10 +76,10 @@ export function vigentes(ajustes: readonly AjusteFechaVista[] = [], desde: Parti
 /** El acta de recepción como se muestra (pantalla, PDF y Excel): con la última corrección de cada dato. `fechaActa` es la fecha que va en el encabezado. */
 export function actaRecepcionConAjustes<T extends ActaRecepcionVista>(acta: T): T & { fechaActa?: string } {
   if (!acta.ajustesFecha?.length) return acta
-  const firmaJefe = acta.firmas.find((f) => f.rol === 'JEFE_ALMACEN')
-  const firmaDt = acta.firmas.find((f) => f.rol === 'DIRECCION_TECNICA')
-  const v = vigentes(acta.ajustesFecha, { FIRMA_JEFE_ALMACEN: firmaJefe?.firmadoEnOriginal ?? firmaJefe?.firmadoEn, FIRMA_DIRECCION_TECNICA: firmaDt?.firmadoEnOriginal ?? firmaDt?.firmadoEn })
-  const firma = (rol: string) => (rol === 'JEFE_ALMACEN' ? v.FIRMA_JEFE_ALMACEN : rol === 'DIRECCION_TECNICA' ? v.FIRMA_DIRECCION_TECNICA : undefined)
+  const desde: Partial<Record<CampoAjuste, string>> = {}
+  for (const f of acta.firmas) { const c = campoDeFirma(f.rol); if (c) desde[c] = f.firmadoEnOriginal ?? f.firmadoEn }
+  const v = vigentes(acta.ajustesFecha, desde)
+  const firma = (rol: string) => { const c = campoDeFirma(rol); return c ? v[c] : undefined }
   return {
     ...acta,
     fechaActa: v.FECHA_ACTA?.valor ?? acta.fechaActa,
@@ -92,11 +95,4 @@ export function actaRecepcionConAjustes<T extends ActaRecepcionVista>(acta: T): 
 export function organolepticaConAjustes<T extends OrganolepticaVista>(o: T): T {
   const a = vigentes(o.ajustesFecha).FIRMA_DIRECCION_TECNICA
   return a ? { ...o, decididoEn: a.valor, decididoEnOriginal: o.decididoEnOriginal ?? o.decididoEn } : o
-}
-
-/** Nota corta para el pie del PDF: «Fecha y hora corregidas: … (motivo)». */
-export function notaAjustes(ajustes?: readonly AjusteFechaVista[]): string | null {
-  const v = Object.values(vigentes(ajustes))
-  if (!v.length) return null
-  return `Corregido después de firmar (queda el registro): ${v.map((a) => `${ETIQUETA_CAMPO_AJUSTE[a.campo].toLowerCase()} por ${a.por} — ${a.motivo}`).join('; ')}.`
 }

@@ -39,7 +39,7 @@ export default async function ActaOrganoleptica({ params }: { params: { id: stri
       <PanelFormato formato="ACTA_ORGANOLEPTICA" versiones={versiones} puedeAprobar={ctx.roles.includes('direccion_tecnica')} />
       <FormOrganoleptica key={`${acta.id}-${acta.estado}`} acta={acta} puedeEditar={puedeEditar} puedeDecidir={puedeDecidir} hoy={panorama.hoy} base={`${prefijo}/calidad/${acta.id}`} puedeRenombrar={puedeRenombrarProducto(ctx.roles)} puedeEditarFicha={puedeEditarRegulatorio(ctx.roles)}
         miFirma={puedeDecidir ? { nombre: ctx.usuario.nombre, tiene: !!miFirma, huella: miFirma?.imagenHash, prefijo } : undefined}
-        liberacion={<>{(corregibles.length > 0 || !!acta.ajustesFecha?.length) && <CorregirFechas tipo="ORGANOLEPTICA" actaId={acta.id} datos={corregibles} ajustes={acta.ajustesFecha} />}<PanelLiberacion acta={acta} puedeObservar={puedeObservar(ctx.roles, !!acta.esDeCliente)} puedeDictaminar={puedeRegistrarDictamenCliente(ctx.roles)} soyAsistente={!ctx.roles.includes('direccion_tecnica')} /></>} />
+        liberacion={<>{corregibles.length > 0 && <CorregirFechas tipo="ORGANOLEPTICA" actaId={acta.id} datos={corregibles} />}<PanelLiberacion acta={acta} puedeObservar={puedeObservar(ctx.roles, !!acta.esDeCliente)} puedeDictaminar={puedeRegistrarDictamenCliente(ctx.roles)} soyAsistente={!ctx.roles.includes('direccion_tecnica')} /></>} />
     </div>
   )
 }

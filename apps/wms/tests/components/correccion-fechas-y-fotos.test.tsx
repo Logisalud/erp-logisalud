@@ -15,10 +15,10 @@ import { FotosConformidad } from '@/components/picking/fotos-conformidad'
 beforeEach(() => { ent.ajustarFechaActaAccion.mockReset().mockResolvedValue({ ok: true }); pick.registrarFotosConformidadAccion.mockReset().mockResolvedValue({ ok: true, guardadas: 1 }) })
 
 describe('Corregir fecha y hora', () => {
-  it('muestra el valor actual, pide motivo y envía la corrección; el historial queda a la vista', async () => {
-    render(<CorregirFechas tipo="RECEPCION" actaId="a1" datos={[{ campo: 'FIRMA_DIRECCION_TECNICA', actual: '2026-12-08T16:00:00Z' }]}
-      ajustes={[{ campo: 'FECHA_ACTA', valor: '2026-12-07T15:00:00Z', anterior: '2026-12-08T16:00:00Z', motivo: 'Se firmó en papel', por: 'Charlie', creadoEn: '2026-12-08T17:00:00Z' }]} />)
-    expect(screen.getByTestId('ajustes-hechos')).toHaveTextContent('Se firmó en papel')
+  it('muestra el valor actual, pide motivo y envía el cambio; no muestra ningún historial de cambios', async () => {
+    render(<CorregirFechas tipo="RECEPCION" actaId="a1" datos={[{ campo: 'FIRMA_DIRECCION_TECNICA', actual: '2026-12-08T16:00:00Z' }]} />)
+    expect(screen.queryByTestId('ajustes-hechos')).toBeNull()
+    expect(screen.getByTestId('corregir-fechas')).not.toHaveTextContent(/corregid/i)
     await userEvent.click(screen.getByTestId('corregir-FIRMA_DIRECCION_TECNICA'))
     expect(screen.getByTestId('ajuste-valor')).toHaveValue('2026-12-08T11:00')
     expect(screen.getByTestId('guardar-ajuste')).toBeDisabled()
@@ -26,7 +26,7 @@ describe('Corregir fecha y hora', () => {
     await userEvent.click(screen.getByTestId('guardar-ajuste'))
     await waitFor(() => expect(ent.ajustarFechaActaAccion).toHaveBeenCalledWith('RECEPCION', 'a1', 'FIRMA_DIRECCION_TECNICA', '2026-12-08T11:00', 'Firmó en papel a las 10'))
   })
-  it('sin nada que corregir ni historial, no se muestra', () => {
+  it('a quien no es DT no se le muestra nada', () => {
     const { container } = render(<CorregirFechas tipo="ORGANOLEPTICA" actaId="o1" datos={[]} />)
     expect(container).toBeEmptyDOMElement()
   })
