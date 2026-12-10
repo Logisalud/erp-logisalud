@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 
 export type Columna<T> = {
   clave: string;
@@ -26,6 +26,12 @@ type Props<T> = {
   filaFinal?: T;
   // Orden por defecto al montar (clave de una columna con valorOrden).
   ordenInicial?: { clave: string; dir: 'asc' | 'desc' };
+  // Detalle que se abre DEBAJO de su propia fila (ej. las facturas de un
+  // cliente). Devolver null/undefined para las filas cerradas. Va dentro de
+  // la misma tabla a propósito: un detalle renderizado aparte, después del
+  // <table>, queda a cientos de filas de distancia del cliente que se
+  // clickeó y el usuario no lo encuentra — pasó en Fases de cobranza.
+  filaExpandida?: (fila: T) => React.ReactNode;
 };
 
 const ALINEACION: Record<string, string> = { left: 'text-left', right: 'text-right', center: 'text-center' };
@@ -35,7 +41,7 @@ const ALINEACION: Record<string, string> = { left: 'text-left', right: 'text-rig
 // hover y opción de destacar (ej. el cliente que cruza el 80% del Pareto) o
 // atenuar (ej. muestra pequeña). Ordenable por columna si esa columna trae
 // `valorOrden`; la fila fija (`filaFinal`, ej. "Total empresa") no se mueve.
-export function DataTable<T>({ columnas, filas, claveFila, onClickFila, filaDestacada, filaAtenuada, vacio, maxAltura, filaFinal, ordenInicial }: Props<T>) {
+export function DataTable<T>({ columnas, filas, claveFila, onClickFila, filaDestacada, filaAtenuada, vacio, maxAltura, filaFinal, ordenInicial, filaExpandida }: Props<T>) {
   const [orden, setOrden] = useState(ordenInicial ?? null);
 
   if (filas.length === 0 && !filaFinal) {
@@ -74,19 +80,30 @@ export function DataTable<T>({ columnas, filas, claveFila, onClickFila, filaDest
           </tr>
         </thead>
         <tbody className="divide-y divide-ink-100">
-          {filasOrdenadas.map(fila => (
-            <tr
-              key={claveFila(fila)}
-              onClick={onClickFila ? () => onClickFila(fila) : undefined}
-              className={`${onClickFila ? 'cursor-pointer hover:bg-brand-green-50/40' : ''} ${filaDestacada?.(fila) ? 'bg-amber-50/60' : ''} ${filaAtenuada?.(fila) ? 'opacity-50' : ''}`}
-            >
-              {columnas.map(c => (
-                <td key={c.clave} className={`px-3 py-2.5 text-ink-700 ${ALINEACION[c.align ?? 'left']}`}>
-                  {c.render(fila)}
-                </td>
-              ))}
-            </tr>
-          ))}
+          {filasOrdenadas.map(fila => {
+            const detalle = filaExpandida?.(fila);
+            return (
+              <Fragment key={claveFila(fila)}>
+                <tr
+                  onClick={onClickFila ? () => onClickFila(fila) : undefined}
+                  className={`${onClickFila ? 'cursor-pointer hover:bg-brand-green-50/40' : ''} ${filaDestacada?.(fila) ? 'bg-amber-50/60' : ''} ${filaAtenuada?.(fila) ? 'opacity-50' : ''}`}
+                >
+                  {columnas.map(c => (
+                    <td key={c.clave} className={`px-3 py-2.5 text-ink-700 ${ALINEACION[c.align ?? 'left']}`}>
+                      {c.render(fila)}
+                    </td>
+                  ))}
+                </tr>
+                {detalle && (
+                  <tr>
+                    <td colSpan={columnas.length} className="bg-ink-50/60 px-3 py-3">
+                      {detalle}
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
           {filaFinal && (
             <tr key={claveFila(filaFinal)} className="bg-ink-50 font-semibold">
               {columnas.map(c => (

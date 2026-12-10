@@ -14,6 +14,17 @@ const FASE_SEMAFORO: Record<NumeroFase, Semaforo> = {
   0: 'ok', 1: 'alerta', 2: 'alerta', 3: 'riesgo', 4: 'critico',
 };
 
+/**
+ * Normaliza un comprobante para buscarlo: sin acentos, sin espacios ni
+ * guiones, en minúsculas. Así "FFF1-1034", "fff1 1034" y "1034" encuentran
+ * la misma factura — nadie se acuerda del formato exacto de la serie.
+ */
+function normalizar(texto: string) {
+  return texto
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 function hoyLima() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
 }
@@ -22,6 +33,7 @@ export default function FasesCobranza() {
   const [fechaCorte, setFechaCorte] = useState(hoyLima());
   const [vendedor, setVendedor] = useState('');
   const [faseSeleccionada, setFaseSeleccionada] = useState<NumeroFase | null>(null);
+  const [busqueda, setBusqueda] = useState('');
   const [expandido, setExpandido] = useState<Set<string>>(new Set());
   const [reporte, setReporte] = useState<ReporteFasesCobranza | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -44,10 +56,32 @@ export default function FasesCobranza() {
     return `/api/exportar/fases-cobranza?${p.toString()}`;
   }, [fechaCorte]);
 
+  const q = normalizar(busqueda);
+
   const clientesMostrados = useMemo(() => {
     if (!reporte) return [];
-    return faseSeleccionada === null ? reporte.clientes : reporte.clientes.filter(c => c.fase === faseSeleccionada);
-  }, [reporte, faseSeleccionada]);
+    const porFase = faseSeleccionada === null
+      ? reporte.clientes
+      : reporte.clientes.filter(c => c.fase === faseSeleccionada);
+    if (!q) return porFase;
+    // Busca en comprobante, razón social y RUC: se escribe el número de
+    // factura que trae el cliente por teléfono y aparece quién la debe.
+    return porFase.filter(c =>
+      normalizar(c.razonSocial).includes(q) ||
+      c.clienteRuc.includes(q) ||
+      c.facturas.some(f => normalizar(f.comprobante).includes(q))
+    );
+  }, [reporte, faseSeleccionada, q]);
+
+  // Con una búsqueda activa el detalle se abre solo: si buscaste una
+  // factura, lo que querés ver es esa factura, no el nombre del cliente.
+  function estaExpandido(c: ClienteFase) {
+    return expandido.has(c.clienteRuc) || (q !== '' && c.facturas.some(f => normalizar(f.comprobante).includes(q)));
+  }
+
+  function esFacturaBuscada(f: FacturaCobranza) {
+    return q !== '' && normalizar(f.comprobante).includes(q);
+  }
 
   function toggleExpandido(ruc: string) {
     setExpandido(prev => {
@@ -60,7 +94,7 @@ export default function FasesCobranza() {
   const columnasClientes: Columna<ClienteFase>[] = [
     {
       clave: 'expand', titulo: '', anchoClase: 'w-8',
-      render: c => (expandido.has(c.clienteRuc) ? <ChevronDown size={14} /> : <ChevronRight size={14} />),
+      render: c => (estaExpandido(c) ? <ChevronDown size={14} /> : <ChevronRight size={14} />),
     },
     { clave: 'cliente', titulo: 'Cliente', render: c => <span className="font-medium text-ink-900">{c.razonSocial}</span> },
     { clave: 'ruc', titulo: 'RUC', render: c => <span className="font-mono text-xs">{c.clienteRuc}</span> },
@@ -107,6 +141,10 @@ export default function FasesCobranza() {
           <input type="text" value={vendedor} onChange={e => setVendedor(e.target.value)} placeholder="Buscar vendedor…"
             className="rounded-ds-input border border-ink-300 px-2.5 py-1.5 text-sm font-poppins" />
         </FilterField>
+        <FilterField label="Factura o cliente">
+          <input type="text" value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="N° de factura, RUC o razón social…"
+            className="w-64 rounded-ds-input border border-ink-300 px-2.5 py-1.5 text-sm font-poppins" />
+        </FilterField>
       </FilterBar>
 
       {cargando ? (
@@ -150,17 +188,21 @@ export default function FasesCobranza() {
             filas={clientesMostrados}
             claveFila={c => c.clienteRuc}
             onClickFila={c => toggleExpandido(c.clienteRuc)}
-            vacio={<EstadoVacio titulo="No hay clientes en esta fase" />}
+            vacio={<EstadoVacio titulo={q ? `Ninguna factura ni cliente coincide con "${busqueda}"` : 'No hay clientes en esta fase'} />}
+            filaExpandida={c => estaExpandido(c) ? (
+              <div>
+                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-500 font-poppins">
+                  Facturas de {c.razonSocial}
+                </p>
+                <DataTable
+                  columnas={columnasFacturas}
+                  filas={c.facturas}
+                  claveFila={f => f.documentoId}
+                  filaDestacada={esFacturaBuscada}
+                />
+              </div>
+            ) : null}
           />
-
-          {clientesMostrados.filter(c => expandido.has(c.clienteRuc)).map(c => (
-            <div key={c.clienteRuc} className="mb-4 ml-4 mt-2 rounded-ds-card border border-ink-100 bg-ink-50/40 p-3">
-              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-500 font-poppins">
-                Facturas de {c.razonSocial}
-              </p>
-              <DataTable columnas={columnasFacturas} filas={c.facturas} claveFila={f => f.documentoId} />
-            </div>
-          ))}
         </>
       )}
     </main>
