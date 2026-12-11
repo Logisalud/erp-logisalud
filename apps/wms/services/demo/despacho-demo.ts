@@ -366,7 +366,7 @@ export class DespachoDemo extends PedidosDemo implements RepositorioRutas {
       const lineas = s.lineas.filter((l) => l.estado !== 'CANCELADA')
       return {
         id: p.id, secuencia: p.secuencia, clave: claveDeParada(p), origen: 'ORDEN', salidaId: s.id, tipoOrden: s.tipo, pedidoNumero: s.pedidoNumero ?? s.numero, cliente: cm?.razonSocial ?? '', ruc: cm?.ruc,
-        direccion: cm?.direccion, lineas: lineas.length, unidades: lineas.reduce((t, l) => t + l.cantidad, 0), salidaNumero: s.numero, stock, excepcionCorte: p.excepcionCorte, motivoExcepcion: p.motivoExcepcion,
+        direccion: cm?.direccion, lineas: lineas.length, unidades: lineas.reduce((t, l) => t + l.cantidad, 0), salidaNumero: s.numero, bultos: s.bultosConformidad, stock, excepcionCorte: p.excepcionCorte, motivoExcepcion: p.motivoExcepcion,
       }
     }
     const f = fila!
@@ -374,7 +374,7 @@ export class DespachoDemo extends PedidosDemo implements RepositorioRutas {
     return {
       id: p.id, secuencia: p.secuencia, clave: claveDeParada(p), origen: 'PEDIDO', pedidoId: f.snapshot.pedidoId, salidaId: s?.id, tipoOrden: s?.tipo, pedidoNumero: f.snapshot.numero, cliente: c.nombre, ruc: c.ruc, direccion: c.direccion, distrito: c.distrito,
       ventanaCita: c.ventanaCita, telefono: c.telefono, vendedor: f.snapshot.vendedor, condicionPago: f.snapshot.condicionPago, lineas: f.snapshot.lineas.length, unidades: f.snapshot.lineas.reduce((t, l) => t + l.cantidad, 0),
-      salidaNumero: s?.numero, stock, excepcionCorte: p.excepcionCorte, motivoExcepcion: p.motivoExcepcion,
+      salidaNumero: s?.numero, bultos: s?.bultosConformidad, stock, excepcionCorte: p.excepcionCorte, motivoExcepcion: p.motivoExcepcion,
     }
   }
 

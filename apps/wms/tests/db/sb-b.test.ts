@@ -115,6 +115,7 @@ describe('numeración atómica de las guías (serie TTT1)', () => {
     expect((await falla(rpc(jt, `select wms.confirmar_correlativo_guia('TTT1', 0, null) r`))).message).toMatch(/entero de 1 a 99 999 999/)
     expect((await falla(rpc(jt, `select wms.confirmar_correlativo_guia('XXX9', 10, null) r`))).message).toMatch(/no está configurada/)
     // 0083: en el piloto el correlativo real no se confirma (pasó en producción: dejó la serie «confirmada» y «Emitir guía» fallaba)
+    await uno(`update wms.parametros set valor = 'si' where clave = 'modo_piloto' returning valor`)
     expect((await falla(rpc(jt, `select wms.confirmar_correlativo_guia('TTT1', 3000, null) r`))).message).toMatch(/Estamos en el piloto: el correlativo real/)
     expect(await uno(`select confirmado from wms.guia_correlativos where serie = 'TTT1'`)).toMatchObject({ confirmado: false })
     await uno(`update wms.parametros set valor = 'no' where clave = 'modo_piloto' returning valor`)

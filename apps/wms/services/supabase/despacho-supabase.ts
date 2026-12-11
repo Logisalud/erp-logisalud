@@ -42,7 +42,7 @@ export class DespachoSupabase extends PedidosSupabase implements RepositorioRuta
     const [rutas, paradas, versiones, vehiculos, personal, pedidos, salidas, lineas, registros, prods, exclusiones, guiasVivas] = await Promise.all([
       traerTodo('rutas', 'wms', '*', ['fecha']), traerTodo('ruta_paradas', 'wms', '*'), traerTodo('ruta_versiones', 'wms', '*', ['version']),
       traerTodo('vehiculos', 'wms', '*', ['placa']), traerTodo('personal_transporte', 'wms', '*', ['nombre']),
-      traerTodo('pedidos_despacho', 'wms', '*', ['fecha']), traerTodo('salidas', 'wms', 'id, numero, tipo, origen, estado, pedido_numero, cliente_manual, creada_en'), traerTodo('salida_lineas', 'wms', 'id, salida_id, estado, cantidad'),
+      traerTodo('pedidos_despacho', 'wms', '*', ['fecha']), traerTodo('salidas', 'wms', 'id, numero, tipo, origen, estado, pedido_numero, cliente_manual, creada_en, bultos_conformidad'), traerTodo('salida_lineas', 'wms', 'id, salida_id, estado, cantidad'),
       traerTodo('registros_ls_fr_43_03', 'wms', 'id, ruta_id, estado'), traerTodo('productos', 'catalogo', 'codigo'), traerTodo('carga_exclusiones', 'wms', 'id, ruta_id, salida_id, tipo, motivo'), traerTodo('guias_remision', 'wms', 'id, salida_id, estado'),
     ])
     const exclusionDe = new Map(exclusiones.map((x) => [`${x.ruta_id}:${x.salida_id}`, { tipo: String(x.tipo ?? 'FUERA') as 'FUERA' | 'ANULADO' | 'REPROGRAMADO', motivo: String(x.motivo) }]))
@@ -67,7 +67,7 @@ export class DespachoSupabase extends PedidosSupabase implements RepositorioRuta
         const ls = lineasDe(salidaId!)
         return {
           id: String(pa.id), secuencia: Number(pa.secuencia), clave: claveDeOrden(salidaId!), origen: 'ORDEN', salidaId, tipoOrden: so.tipo as ParadaVista['tipoOrden'], pedidoNumero: s(so.pedido_numero) ?? String(so.numero),
-          cliente: cm.razon_social ?? '', ruc: cm.ruc, direccion: cm.direccion, lineas: ls.length, unidades: ls.reduce((t, l) => t + Number(l.cantidad), 0), salidaNumero: String(so.numero), stock: stockDe(),
+          cliente: cm.razon_social ?? '', ruc: cm.ruc, direccion: cm.direccion, lineas: ls.length, unidades: ls.reduce((t, l) => t + Number(l.cantidad), 0), salidaNumero: String(so.numero), bultos: so.bultos_conformidad == null ? undefined : Number(so.bultos_conformidad), stock: stockDe(),
           excepcionCorte: Boolean(pa.excepcion_corte), motivoExcepcion: s(pa.motivo_excepcion),
         }
       }
@@ -76,7 +76,7 @@ export class DespachoSupabase extends PedidosSupabase implements RepositorioRuta
       return {
         id: String(pa.id), secuencia: Number(pa.secuencia), clave: String(pa.pedido_id ?? claveDeOrden(salidaId ?? '')), origen: 'PEDIDO', pedidoId: s(pa.pedido_id), salidaId, tipoOrden: so?.tipo as ParadaVista['tipoOrden'], pedidoNumero: String(pd?.numero ?? '?'), cliente: c?.nombre ?? String(pd?.cliente_nombre ?? ''), ruc: c?.ruc,
         direccion: c?.direccion, distrito: c?.distrito, ventanaCita: c?.ventanaCita, telefono: c?.telefono, vendedor: snap.vendedor, condicionPago: snap.condicionPago, lineas: snap.lineas?.length ?? 0,
-        unidades: (snap.lineas ?? []).reduce((t, l) => t + l.cantidad, 0), salidaNumero: salidaId ? numSalida.get(salidaId) : undefined,
+        unidades: (snap.lineas ?? []).reduce((t, l) => t + l.cantidad, 0), salidaNumero: salidaId ? numSalida.get(salidaId) : undefined, bultos: so?.bultos_conformidad == null ? undefined : Number(so.bultos_conformidad),
         stock: stockDe(), excepcionCorte: Boolean(pa.excepcion_corte), motivoExcepcion: s(pa.motivo_excepcion),
       }
     }

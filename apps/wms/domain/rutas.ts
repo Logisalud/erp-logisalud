@@ -62,6 +62,8 @@ export interface ParadaVista {
   lineas: number
   unidades: number
   salidaNumero?: string
+  /** Los bultos que se contaron en la conformidad de su orden (sin conformidad todavía: vacío). */
+  bultos?: number
   stock: EstadoStockParada
   excepcionCorte: boolean
   motivoExcepcion?: string
