@@ -85,7 +85,7 @@ describe('S1: roles y permisos de salidas (D-57, D-70)', () => {
     expect(esPersonal(['jefe_transporte'])).toBe(true)
   })
   it('todo rol tiene etiqueta y el personal es un subconjunto de los roles', () => {
-    expect(Object.keys(ETIQUETA_ROL)).toHaveLength(13)
+    expect(Object.keys(ETIQUETA_ROL)).toHaveLength(14)
     for (const r of ROLES_DE_PERSONAL) expect(ETIQUETA_ROL[r]).toBeTruthy()
     expect(rolesDesdeTexto('usuario_cliente, jefe_transporte')).toEqual(['usuario_cliente', 'jefe_transporte'])
   })
@@ -122,7 +122,7 @@ describe('rol Administrador (SB-E, D-196): todo lo operativo y de configuración
       ver: 'admin', ejecutar: 'admin', verificar: 'admin', configurar: 'admin', exportar: 'admin', auditar: 'admin', dar_conformidad: 'admin', cambiar_lote_asignado: 'admin',
       imprimir_paquete_documental: 'admin', gestionar_documentos_regulatorios: 'admin', autorizar_salida_sin_venta: 'admin', preparar_salidas: 'admin', confirmar_salida: 'admin',
       planificar_ruta: 'admin', registrar_documentacion: 'admin', embalar: 'admin', cargar_ruta: 'admin', liberar_unidad: 'admin', reservar_lote: 'admin', anular_guia: 'admin',
-      solicitar_baja: 'admin', cerrar_ruta: 'admin', registrar_ls_fr: 'admin', originar_retorno: 'admin', crear_orden_venta_manual: 'admin', entregar_al_transportista_cliente: 'admin', mis_rutas: 'campo', inspeccion_unidad: 'admin',   // «Mis rutas»: solo conductor y auxiliar de transporte, ligados a su persona de transporte
+      solicitar_baja: 'admin', cerrar_ruta: 'admin', registrar_ls_fr: 'admin', originar_retorno: 'admin', crear_orden_venta_manual: 'admin', entregar_al_transportista_cliente: 'admin', facturar: 'admin', mis_rutas: 'campo', inspeccion_unidad: 'admin',   // «Mis rutas»: solo conductor y auxiliar de transporte, ligados a su persona de transporte
       aprobar: 'sanitaria', ajustar: 'sanitaria', autorizar_baja: 'sanitaria', registrar_dictamen_cliente: 'sanitaria', marcar_antecedentes_calidad: 'sanitaria', liberar_stock_propietario: 'sanitaria',
     }
     for (const [a, clase] of Object.entries(clasificacion) as [Accion, string][]) expect(puede(efectivos, a), a).toBe(clase === 'admin')
@@ -147,5 +147,17 @@ describe('rol Administrador (SB-D, D-194)', () => {
     expect(r).toEqual(expect.arrayContaining(['admin_wms', 'jefe_almacen', 'jefe_transporte', 'auxiliar']))
     expect(r).not.toContain('direccion_tecnica'); expect(r).not.toContain('asistente_dt')
     expect(rolesEfectivos(['auxiliar'])).toEqual(['auxiliar'])
+  })
+})
+
+describe('0085: Facturación', () => {
+  it('solo ve Facturación y Guías; el Administrador también factura', async () => {
+    const { construirMenu } = await import('@/domain/menu')
+    const m = construirMenu(['facturacion'])
+    expect(m.flatMap((s) => s.items.map((i) => i.href))).toEqual(['/', '/facturacion', '/guias'])
+    expect(puede(['facturacion'], 'facturar')).toBe(true)
+    expect(puede(['facturacion'], 'registrar_documentacion')).toBe(false)
+    expect(construirMenu(['admin_wms']).flatMap((s) => s.items.map((i) => i.href))).toContain('/facturacion')
+    expect(construirMenu(['jefe_transporte']).flatMap((s) => s.items.map((i) => i.href))).not.toContain('/facturacion')
   })
 })

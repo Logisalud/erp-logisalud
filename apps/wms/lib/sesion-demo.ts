@@ -27,6 +27,7 @@ export const PERSONAS_DEMO: PersonaDemo[] = [
   { clave: 'admin_wms', nombre: 'Sebastián (Administrador, demo)', cargo: 'Administrador', roles: ['admin_wms'], descripcion: 'Como Sebastián o Andrés: todo lo operativo y la configuración (usuarios, roles, parámetros, maestros, documentos), incluida la firma de actas como Jefe de Almacén. No firma decisiones sanitarias: aprobar, dar de baja, autorizar ajustes y validar productos son solo de Dirección Técnica.' },
   { clave: 'conductor', nombre: 'Luis Quispe (conductor, demo)', cargo: 'Conductor', roles: ['conductor'], descripcion: 'Ve sus rutas del día en el celular y marca llegué, entregado, no entregado, rechazado e incidencia.' },
   { clave: 'auxiliar_transporte', nombre: 'Ana Ríos (auxiliar de transporte, demo)', cargo: 'Auxiliar de transporte', roles: ['auxiliar_transporte'], descripcion: 'Va en la ruta con el conductor y marca las entregas desde el celular.' },
+  { clave: 'facturacion', nombre: 'Facturación (demo)', cargo: 'Facturación', roles: ['facturacion'], descripcion: 'Como Arlette o Marycielo: factura cada orden desde su pre-guía con los precios del pedido y crea las notas de crédito.' },
   { clave: 'auditoria_lectura', nombre: 'Auditoría (demo)', cargo: 'Auditoría', roles: ['auditoria_lectura'], descripcion: 'Lee la auditoría: quién, qué, cuándo y por qué.' },
 ]
 

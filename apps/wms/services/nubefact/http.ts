@@ -3,6 +3,7 @@ import 'server-only'
 import { mensajeHumanoSunat, type ModoNubefact, type PayloadConsulta, type PayloadNubefact, type RespuestaConsulta, type RespuestaEmision } from '@/domain/guia-electronica'
 import { clasificarCausaNubefact, numeroEsperadoPorNubefact, type CausaNubefact } from '@/domain/numeracion-guias'
 import type { ClienteNubefact, ResultadoPruebaConexion } from './cliente'
+import type { PayloadComprobante, RespuestaComprobante } from '@/domain/facturacion'
 
 type FalloPost = { ok: false; error: string; reintentable: boolean; tipo: 'CREDENCIALES' | 'SERVIDOR' | 'RED' | 'RESPUESTA'; causa?: CausaNubefact; numeroEsperado?: number }
 
@@ -90,6 +91,24 @@ export class ClienteNubefactHttp implements ClienteNubefact {
     if (r.ok) return { ok: true, detalle: 'Nubefact respondió y aceptó el token.' }
     if (r.tipo === 'RESPUESTA') return { ok: true, detalle: 'Nubefact respondió y aceptó el token (dijo que esa guía de prueba no existe, como se espera).' }
     return { ok: false, error: r.error }
+  }
+
+  async emitirComprobante(payload: PayloadComprobante): Promise<RespuestaComprobante> {
+    const r = await this.post(payload)
+    if (!r.ok) return { ok: false, error: r.error, reintentable: r.reintentable, yaExiste: r.causa === 'NUMERO_EXISTE' }
+    return this.comprobante(r.json)
+  }
+
+  async consultarComprobante(tipo: 1 | 3, serie: string, numero: number): Promise<RespuestaComprobante> {
+    const r = await this.post({ operacion: 'consultar_comprobante', tipo_de_comprobante: tipo, serie, numero })
+    if (!r.ok) return { ok: false, error: r.error, reintentable: r.reintentable }
+    return this.comprobante(r.json)
+  }
+
+  private comprobante(j: Record<string, unknown>): RespuestaComprobante {
+    const rechazo = this.rechazo(j)
+    if (rechazo) return { ok: false, error: rechazo, reintentable: false }
+    return { ok: true, aceptada: j.aceptada_por_sunat === true, enlacePdf: texto(j.enlace_del_pdf), enlaceXml: texto(j.enlace_del_xml), enlaceCdr: texto(j.enlace_del_cdr), hash: texto(j.codigo_hash) }
   }
 
   /** Un error de SUNAT en la respuesta (no del transporte). */

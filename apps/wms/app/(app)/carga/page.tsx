@@ -12,7 +12,7 @@ export default async function Carga() {
   const rutas = await repositorio().colaCarga()
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <header><h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">Carga de la unidad</h1><p className="mt-1 max-w-3xl text-gray-600">Revisa el vehículo, carga cada bulto escaneando su QR, concilia lo que falta y libera la unidad. El stock sale cuando se confirma la salida.</p></header>
+      <header><h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">Carga de la unidad</h1><p className="mt-1 max-w-3xl text-gray-600">Revisa el vehículo, carga cada bulto escaneando su QR, concilia lo que falta y libera la unidad. El stock ya salió al emitir la guía; confirmar la salida registra la hora real.</p></header>
       <ColaCarga rutas={rutas} />
     </div>
   )

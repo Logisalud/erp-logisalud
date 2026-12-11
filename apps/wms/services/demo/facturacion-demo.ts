@@ -1,0 +1,201 @@
+// Facturación en la demostración (memoria): mismas reglas que la migración 0085 (`ordenes_por_facturar`, `crear_factura`, `crear_nota_credito`,
+// `reservar_numero_comprobante`, `registrar_emision_comprobante`, `devolver_numero_comprobante`, `descartar_comprobante`). Los precios son de ejemplo.
+import { hoyEnLima } from '@/domain/fechas'
+import {
+  devueltoPorItem, numeroComprobante, puedeFacturar, type BorradorFactura, type ComprobanteVista, type ContextoFactura, type LineaComprobante, type MotivoNotaCredito,
+  type PorFacturarVista, type PreciosPedido, type TotalesComprobante,
+} from '@/domain/facturacion'
+import type { ModoNubefact } from '@/domain/guia-electronica'
+import { ahora, estadoE, falla, nuevoId } from './entradas-demo'
+import { desp } from './despacho-demo'
+import { registrar, type EstadoDemo } from './estado'
+import { modoPilotoDemo } from './piloto-estado'
+import { TransportistasDemo } from './transportistas-demo'
+import type { Actor, ResultadoAccion } from '../repositorio'
+import type { RepositorioFacturacion } from '../repositorio-facturacion'
+
+interface FacturacionDemoEstado { comprobantes: ComprobanteVista[]; ultimo: Record<string, number> }
+const fact = (e: EstadoDemo): FacturacionDemoEstado => ((e as EstadoDemo & { facturacion?: FacturacionDemoEstado }).facturacion ??= { comprobantes: [], ultimo: {} })
+const SIN_PERMISO = 'No tienes permiso para facturar'
+
+/** Precio de ejemplo estable por código (S/ 8 a S/ 98); las bonificaciones (BO…) van a 0. */
+export const precioDemo = (codigo: string) => (/^BO/i.test(codigo) ? 0 : 8 + ([...codigo].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9001, 7) % 9000) / 100)
+
+export class FacturacionDemo extends TransportistasDemo implements RepositorioFacturacion {
+  private async guiaDe(e: EstadoDemo, salidaId: string): Promise<{ guia: string; esPreGuia: boolean; fecha: string } | null> {
+    const g = (desp(e).guias ?? []).find((x) => x.salidaId === salidaId && x.guia.estado === 'VIGENTE')
+    if (g) return { guia: g.guia.numero, esPreGuia: false, fecha: (g.guia.registradaEn ?? ahora()).slice(0, 10) }
+    const p = await this.preGuiaDe(salidaId)
+    if (p && (p.estado === 'PRE_GUIA' || p.estado === 'LISTA_PARA_ENVIAR')) return { guia: `${p.serie}-${p.numero}`, esPreGuia: true, fecha: hoyEnLima() }
+    return null
+  }
+
+  private facturaViva(e: EstadoDemo, salidaId: string) { return fact(e).comprobantes.find((c) => c.tipo === 'FACTURA' && c.salidaId === salidaId && c.estado !== 'DESCARTADO') }
+
+  async ordenesPorFacturar(actor: Actor): Promise<PorFacturarVista[]> {
+    const e = estadoE(); await this.sembrarDespacho(e)
+    if (!puedeFacturar(actor.roles)) return []
+    const out: PorFacturarVista[] = []
+    for (const s of desp(e).salidas) {
+      if (s.estado === 'CANCELADA' || (s.motivo && s.motivo !== 'VENTA') || this.facturaViva(e, s.id)) continue
+      const g = await this.guiaDe(e, s.id)
+      if (!g) continue
+      const d = await this.datosGuia(s.id)
+      const lineas = d?.lineas ?? []
+      out.push({ salidaId: s.id, salidaNumero: s.numero, pedidoId: s.pedidoId || undefined, pedidoNumero: d?.pedidoNumero ?? s.pedidoNumero, cliente: d?.destinatario.nombre ?? '', ruc: d?.destinatario.ruc,
+        guia: g.guia, esPreGuia: g.esPreGuia, fecha: g.fecha, unidades: lineas.reduce((t, l) => t + l.cantidad, 0), lineas: lineas.length })
+    }
+    return out.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.salidaNumero.localeCompare(a.salidaNumero))
+  }
+
+  async contextoFactura(salidaId: string, actor: Actor): Promise<ContextoFactura | null> {
+    const e = estadoE(); await this.sembrarDespacho(e)
+    if (!puedeFacturar(actor.roles)) return null
+    const s = desp(e).salidas.find((x) => x.id === salidaId)
+    if (!s) return null
+    const g = await this.guiaDe(e, salidaId); const d = await this.datosGuia(salidaId)
+    return {
+      salidaId, salidaNumero: s.numero, pedidoId: s.pedidoId || undefined, pedidoNumero: d?.pedidoNumero ?? s.pedidoNumero, guia: g?.guia, esPreGuia: !!g?.esPreGuia, lineas: d?.lineas ?? [],
+      facturaSerie: 'FFF1', notaCreditoSerie: 'FC01', observaciones: 'Mi número de cuenta BCP Soles es 1917315019079.\nMi número de cuenta interbancaria es 00219100731501907958.', referencial: 0.1,
+    }
+  }
+
+  async preciosDelPedido(pedidoId: string): Promise<{ ok: true; precios: PreciosPedido } | { ok: false; mensaje: string }> {
+    const e = estadoE(); await this.sembrarDespacho(e)
+    const p = e.pedidos?.filas.find((f) => f.vigente && f.snapshot.pedidoId === pedidoId)?.snapshot
+    if (!p) return { ok: false, mensaje: 'Pedidos no encuentra ese pedido.' }
+    const dias = Number(/(\d{1,3})/.exec(p.condicionPago ?? '')?.[1] ?? 0)
+    return {
+      ok: true,
+      precios: {
+        pedidoId, numero: p.numero,
+        cliente: { nombre: p.cliente.nombre, documento: p.cliente.ruc ?? '', direccion: p.cliente.direccion ?? 'AV. DEMOSTRACIÓN 123 - LIMA', tipoComprobante: 'FACTURA' },
+        vendedor: { nombre: p.vendedor, codigo: 'CRP1001' }, condicionPago: p.condicionPago ? { nombre: p.condicionPago, dias } : undefined,
+        lineas: p.lineas.map((l) => ({ productoCodigo: l.productoCodigo, descripcion: l.descripcion, unidad: 'BX', cantidad: l.cantidad, precioUnitario: Math.round(precioDemo(l.productoCodigo) * 100) / 100, afectacion: 'GRAVADO' as const, tasaIgv: 18 })),
+      },
+    }
+  }
+
+  async comprobantes(actor: Actor): Promise<ComprobanteVista[]> {
+    const e = estadoE(); await this.sembrarDespacho(e)
+    if (!puedeFacturar(actor.roles) && !actor.roles.includes('auditoria_lectura')) return []
+    return structuredClone([...fact(e).comprobantes].reverse())
+  }
+
+  async comprobante(id: string, actor: Actor): Promise<ComprobanteVista | null> {
+    const todas = await this.comprobantes(actor)
+    const c = todas.find((x) => x.id === id)
+    if (!c) return null
+    if (c.tipo === 'FACTURA') c.notas = todas.filter((x) => x.referenciaId === id).map((x) => ({ id: x.id, numeroCompleto: x.numeroCompleto, estado: x.estado, total: x.totales.total }))
+    return c
+  }
+
+  async crearFactura(b: BorradorFactura, actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
+    const e = estadoE(); await this.sembrarDespacho(e)
+    if (!puedeFacturar(actor.roles)) return falla(SIN_PERMISO)
+    const s = desp(e).salidas.find((x) => x.id === b.salidaId)
+    if (!s) return falla('No encontramos esa orden')
+    if (s.estado === 'CANCELADA') return falla('La orden está cancelada: no se factura')
+    if (s.motivo && s.motivo !== 'VENTA') return falla('Solo se factura una orden de venta')
+    const g = await this.guiaDe(e, s.id)
+    if (!g) return falla('La orden todavía no tiene pre-guía')
+    if (this.facturaViva(e, s.id)) return falla('Esta orden ya tiene su factura')
+    const malo = validar(b.cliente.documento, b.cliente.direccion, b.lineas, b.totales.total); if (malo) return falla(malo)
+    const id = nuevoId()
+    fact(e).comprobantes.push({
+      id, tipo: 'FACTURA', estado: 'BORRADOR', serie: 'FFF1', numeroCompleto: 'Borrador', salidaId: s.id, salidaNumero: s.numero, pedidoNumero: b.pedidoNumero, guia: g.guia, cliente: { ...b.cliente },
+      vendedorCodigo: b.vendedorCodigo, formaPago: b.formaPago, diasCredito: b.diasCredito, fechaEmision: b.fechaEmision, fechaVencimiento: b.fechaVencimiento, observaciones: b.observaciones,
+      lineas: structuredClone(b.lineas), totales: { ...b.totales }, creadoPor: actor.nombre, creadoEn: ahora(),
+    })
+    registrar(e, actor, 'factura_creada', 'comprobantes', id, `${s.numero} · ${g.guia}`)
+    return { ok: true, id }
+  }
+
+  async crearNotaCredito(facturaId: string, motivo: MotivoNotaCredito, sustento: string, lineas: LineaComprobante[], totales: TotalesComprobante, actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
+    const e = estadoE(); await this.sembrarDespacho(e)
+    if (!puedeFacturar(actor.roles)) return falla('No tienes permiso para emitir notas de crédito')
+    const f = fact(e).comprobantes.find((c) => c.id === facturaId && c.tipo === 'FACTURA')
+    if (!f) return falla('No encontramos esa factura')
+    if (f.estado !== 'EMITIDO') return falla('La nota de crédito sale de una factura emitida')
+    if (!sustento.trim()) return falla('Escribe el sustento de la nota de crédito')
+    const previas = fact(e).comprobantes.filter((c) => c.referenciaId === facturaId && c.estado !== 'DESCARTADO')
+    if (motivo !== '07' && previas.length) return falla('Esta factura ya tiene notas de crédito: usa «Devolución por ítem» por lo que queda')
+    const malo = validar(f.cliente.documento, f.cliente.direccion, lineas, totales.total); if (malo) return falla(malo)
+    const devuelto = devueltoPorItem(previas)
+    for (const l of lineas) {
+      const facturado = f.lineas.filter((x) => x.item === l.item).reduce((t, x) => t + x.cantidad, 0)
+      if (!facturado) return falla(`El ítem ${l.item} no está en la factura`)
+      if ((devuelto.get(l.item) ?? 0) + l.cantidad > facturado) return falla(`Ítem ${l.item}: quedan ${facturado - (devuelto.get(l.item) ?? 0)} por devolver`)
+    }
+    const id = nuevoId(); const hoy = hoyEnLima()
+    fact(e).comprobantes.push({
+      id, tipo: 'NOTA_CREDITO', estado: 'BORRADOR', serie: 'FC01', numeroCompleto: 'Borrador', pedidoNumero: f.pedidoNumero, guia: f.guia, cliente: { ...f.cliente }, vendedorCodigo: f.vendedorCodigo,
+      formaPago: 'CONTADO', diasCredito: 0, fechaEmision: hoy, fechaVencimiento: hoy, observaciones: f.observaciones, lineas: structuredClone(lineas), totales: { ...totales },
+      referenciaId: f.id, referenciaNumero: f.numeroCompleto, motivo, sustento: sustento.trim(), creadoPor: actor.nombre, creadoEn: ahora(),
+    })
+    registrar(e, actor, 'nota_credito_creada', 'comprobantes', id, `${f.numeroCompleto} · motivo ${motivo}`, sustento)
+    return { ok: true, id }
+  }
+
+  async reservarNumeroComprobante(id: string, entorno: ModoNubefact, actor: Actor): Promise<ResultadoAccion<{ serie: string; numero: number; reintento: boolean }>> {
+    const e = estadoE(); await this.sembrarDespacho(e)
+    if (!puedeFacturar(actor.roles)) return falla('No tienes permiso para emitir comprobantes')
+    if (entorno === 'PRODUCCION' && modoPilotoDemo(e) === 'si') return falla('Estamos en el piloto: las facturas solo se emiten en la cuenta DEMO de Nubefact')
+    const c = fact(e).comprobantes.find((x) => x.id === id)
+    if (!c) return falla('No encontramos ese comprobante')
+    if (c.estado === 'ENVIANDO') return { ok: true, serie: c.serie, numero: c.numero!, reintento: true }
+    if (c.estado !== 'BORRADOR') return falla('Este comprobante ya no se puede emitir')
+    if (c.tipo === 'NOTA_CREDITO' && fact(e).comprobantes.find((f) => f.id === c.referenciaId)?.estado !== 'EMITIDO') return falla('La factura de esta nota de crédito no está emitida')
+    const u = fact(e).ultimo; u[c.serie] = (u[c.serie] ?? 0) + 1
+    Object.assign(c, { estado: 'ENVIANDO', numero: u[c.serie], numeroCompleto: numeroComprobante(c.serie, u[c.serie]), entorno, error: undefined })
+    return { ok: true, serie: c.serie, numero: c.numero!, reintento: false }
+  }
+
+  async registrarEmisionComprobante(id: string, r: { enlacePdf?: string; enlaceXml?: string; enlaceCdr?: string; hash?: string; aceptada: boolean }, actor: Actor): Promise<ResultadoAccion> {
+    const e = estadoE()
+    if (!puedeFacturar(actor.roles)) return falla('No tienes permiso para emitir comprobantes')
+    const c = fact(e).comprobantes.find((x) => x.id === id)
+    if (!c) return falla('No encontramos ese comprobante')
+    if (c.estado === 'EMITIDO') { Object.assign(c, { enlacePdf: r.enlacePdf ?? c.enlacePdf, enlaceXml: r.enlaceXml ?? c.enlaceXml, enlaceCdr: r.enlaceCdr ?? c.enlaceCdr, aceptadaSunat: r.aceptada }); return { ok: true } }
+    if (c.estado !== 'ENVIANDO') return falla('Este comprobante no estaba en envío')
+    Object.assign(c, { estado: 'EMITIDO', emitidoPor: actor.nombre, emitidoEn: ahora(), error: undefined, enlacePdf: r.enlacePdf, enlaceXml: r.enlaceXml, enlaceCdr: r.enlaceCdr, aceptadaSunat: r.aceptada })
+    // la nota de crédito muestra el número de su factura, que ya existe
+    registrar(e, actor, c.tipo === 'FACTURA' ? 'factura_emitida' : 'nota_credito_emitida', 'comprobantes', id, c.numeroCompleto)
+    return { ok: true }
+  }
+
+  async devolverNumeroComprobante(id: string, error: string, actor: Actor): Promise<ResultadoAccion> {
+    const e = estadoE()
+    if (!puedeFacturar(actor.roles)) return falla('No tienes permiso para emitir comprobantes')
+    const c = fact(e).comprobantes.find((x) => x.id === id)
+    if (!c) return falla('No encontramos ese comprobante')
+    if (c.estado !== 'ENVIANDO') return { ok: true }
+    const u = fact(e).ultimo
+    if (u[c.serie] === c.numero) u[c.serie] -= 1
+    Object.assign(c, { estado: 'BORRADOR', numero: undefined, numeroCompleto: 'Borrador', entorno: undefined, error: error.slice(0, 500) })
+    registrar(e, actor, 'comprobante_rechazado', 'comprobantes', id, c.serie, error)
+    return { ok: true }
+  }
+
+  async descartarComprobante(id: string, motivo: string, actor: Actor): Promise<ResultadoAccion> {
+    const e = estadoE()
+    if (!puedeFacturar(actor.roles)) return falla('No tienes permiso para descartar comprobantes')
+    if (!motivo.trim()) return falla('Escribe por qué se descarta')
+    const c = fact(e).comprobantes.find((x) => x.id === id)
+    if (!c) return falla('No encontramos ese comprobante')
+    if (c.estado !== 'BORRADOR') return falla('Solo se descarta un borrador')
+    c.estado = 'DESCARTADO'
+    registrar(e, actor, 'comprobante_descartado', 'comprobantes', id, c.serie, motivo)
+    return { ok: true }
+  }
+}
+
+function validar(documento: string, direccion: string, lineas: readonly LineaComprobante[], total: number): string | null {
+  if (!/^(10|15|17|20)\d{9}$/.test(documento.trim())) return 'La factura necesita el RUC del cliente'
+  if (!direccion.trim()) return 'Falta la dirección fiscal del cliente'
+  if (lineas.length === 0) return 'El comprobante no tiene ítems'
+  if (lineas.some((l) => !(l.cantidad > 0))) return 'Cada ítem necesita una cantidad mayor que cero'
+  const suma = lineas.filter((l) => !l.bonificacion).reduce((t, l) => t + l.total, 0)
+  if (Math.abs(suma - total) > 0.01) return 'El total no cuadra con los ítems'
+  return null
+}
