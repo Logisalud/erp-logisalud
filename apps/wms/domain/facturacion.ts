@@ -1,0 +1,356 @@
+// Facturación desde la pre-guía (0085, decisión de Sebas 2026-12-11): Facturación (Arlette y Marycielo) arma la factura con lo DESPACHADO (las líneas de la
+// pre-guía, por lote) y los precios que Pedidos tiene en ese momento; la nota de crédito sale de una factura emitida. En el piloto se emite solo en la cuenta
+// DEMO de Nubefact. Todo lo de aquí es puro: cálculo, validación y el payload de Nubefact.
+import type { LineaGuia } from './documentacion'
+
+export type TipoComprobante = 'FACTURA' | 'NOTA_CREDITO'
+export type EstadoComprobante = 'BORRADOR' | 'ENVIANDO' | 'EMITIDO' | 'DESCARTADO'
+export type Afectacion = 'GRAVADO' | 'INAFECTO'
+export type FormaPago = 'CONTADO' | 'CREDITO'
+/** SUNAT, catálogo 09 (los que usa Logissa). */
+export type MotivoNotaCredito = '01' | '06' | '07'
+
+export const ETIQUETA_TIPO_COMPROBANTE: Record<TipoComprobante, string> = { FACTURA: 'Factura', NOTA_CREDITO: 'Nota de crédito' }
+export const ETIQUETA_ESTADO_COMPROBANTE: Record<EstadoComprobante, string> = { BORRADOR: 'Borrador', ENVIANDO: 'Enviando', EMITIDO: 'Emitido', DESCARTADO: 'Descartado' }
+export const MOTIVOS_NOTA_CREDITO: Record<MotivoNotaCredito, string> = {
+  '01': 'Anulación de la operación',
+  '06': 'Devolución total',
+  '07': 'Devolución por ítem',
+}
+/** El motivo de la nota de crédito toma toda la factura (01, 06) o solo lo que se elija (07). */
+export const motivoEsTotal = (m: MotivoNotaCredito) => m !== '07'
+
+/** Lo que Pedidos dice de los precios del pedido (contrato «precios-pedido»). */
+export interface PreciosPedido {
+  pedidoId: string
+  numero: string
+  cliente: { nombre: string; documento: string; direccion?: string; tipoComprobante: 'FACTURA' | 'BOLETA' | 'FACTURA_O_BOLETA' }
+  vendedor?: { nombre?: string; codigo?: string }
+  condicionPago?: { nombre: string; dias: number }
+  lineas: { productoCodigo: string; descripcion: string; unidad: string; cantidad: number; precioUnitario: number; afectacion: Afectacion; tasaIgv: number }[]
+}
+
+export interface LineaComprobante {
+  item: number
+  productoCodigo: string
+  descripcion: string
+  unidad: string
+  cantidad: number
+  lote?: string
+  vence?: string | null
+  afectacion: Afectacion
+  /** Bonificación: va gratuita (precio 0) con un valor referencial. */
+  bonificacion: boolean
+  tasaIgv: number
+  /** Con IGV (P/U de la factura). En una bonificación, 0. */
+  precioUnitario: number
+  /** Sin IGV (V/U). En una bonificación, el valor referencial. */
+  valorUnitario: number
+  subtotal: number
+  igv: number
+  total: number
+}
+
+export interface TotalesComprobante { gravada: number; inafecta: number; gratuita: number; igv: number; total: number }
+
+export interface BorradorFactura {
+  salidaId: string
+  pedidoId: string
+  pedidoNumero: string
+  guia: string
+  cliente: { nombre: string; documento: string; direccion: string }
+  vendedorCodigo?: string
+  vendedorNombre?: string
+  formaPago: FormaPago
+  diasCredito: number
+  condicionPago?: string
+  fechaEmision: string
+  fechaVencimiento: string
+  observaciones: string
+  lineas: LineaComprobante[]
+  totales: TotalesComprobante
+}
+
+export interface ComprobanteVista {
+  id: string
+  tipo: TipoComprobante
+  estado: EstadoComprobante
+  serie: string
+  numero?: number
+  /** «FFF1-3315»; sin número todavía: «Borrador». */
+  numeroCompleto: string
+  salidaId?: string
+  salidaNumero?: string
+  pedidoNumero?: string
+  guia?: string
+  cliente: { nombre: string; documento: string; direccion: string }
+  vendedorCodigo?: string
+  formaPago: FormaPago
+  diasCredito: number
+  fechaEmision: string
+  fechaVencimiento: string
+  observaciones: string
+  lineas: LineaComprobante[]
+  totales: TotalesComprobante
+  /** Nota de crédito: la factura que modifica y el motivo. */
+  referenciaId?: string
+  referenciaNumero?: string
+  motivo?: MotivoNotaCredito
+  sustento?: string
+  entorno?: string
+  enlacePdf?: string
+  enlaceXml?: string
+  enlaceCdr?: string
+  aceptadaSunat?: boolean
+  error?: string
+  creadoPor: string
+  creadoEn: string
+  emitidoPor?: string
+  emitidoEn?: string
+  /** Nota de crédito: las notas emitidas o en curso de esta factura (para no devolver dos veces lo mismo). */
+  notas?: { id: string; numeroCompleto: string; estado: EstadoComprobante; total: number }[]
+}
+
+/** Una orden con pre-guía (o guía) lista para facturar. */
+export interface PorFacturarVista {
+  salidaId: string
+  salidaNumero: string
+  pedidoId?: string
+  pedidoNumero?: string
+  cliente: string
+  ruc?: string
+  guia: string
+  /** La pre-guía todavía no se envió a Nubefact. */
+  esPreGuia: boolean
+  fecha: string
+  unidades: number
+  lineas: number
+}
+
+export const BONIFICACION_REFERENCIAL = 0.1
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+const r4 = (n: number) => Math.round((n + Number.EPSILON) * 10000) / 10000
+
+export const esBonificacion = (codigo: string, precio: number) => /^BO/i.test(codigo.trim()) || precio === 0
+
+/** dd/mm/aaaa */
+export const fechaCorta = (iso: string | null | undefined) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '')
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : ''
+}
+
+/** «DIPHADIC LONG 100 LT: TL457BC25001 FV: 31/07/2028», como en las facturas de Logissa. */
+export function descripcionConLote(descripcion: string, lote?: string, vence?: string | null): string {
+  let d = descripcion.trim()
+  if (lote?.trim()) d += ` LT: ${lote.trim()}`
+  if (vence) d += ` FV: ${fechaCorta(vence)}`
+  return d.slice(0, 250)
+}
+
+/** Calcula una línea: el P/U ya trae el IGV (listas de precio final de Pedidos). */
+export function calcularLinea(l: Omit<LineaComprobante, 'valorUnitario' | 'subtotal' | 'igv' | 'total'>, referencial = BONIFICACION_REFERENCIAL): LineaComprobante {
+  const tasa = l.afectacion === 'GRAVADO' ? l.tasaIgv : 0
+  if (l.bonificacion) {
+    const subtotal = r2(referencial * l.cantidad)
+    const igv = r2(subtotal * tasa / 100)
+    return { ...l, precioUnitario: 0, valorUnitario: referencial, subtotal, igv, total: r2(subtotal + igv) }
+  }
+  const total = r2(l.precioUnitario * l.cantidad)
+  const subtotal = r2(total / (1 + tasa / 100))
+  return { ...l, valorUnitario: r4(l.precioUnitario / (1 + tasa / 100)), subtotal, igv: r2(total - subtotal), total }
+}
+
+/** Los totales como los imprime Nubefact: la gravada sale del total con IGV (no de sumar las líneas redondeadas); las bonificaciones van aparte, en «gratuita». */
+export function calcularTotales(lineas: readonly LineaComprobante[]): TotalesComprobante {
+  const cobradas = lineas.filter((l) => !l.bonificacion)
+  const conIgv = r2(cobradas.filter((l) => l.afectacion === 'GRAVADO').reduce((s, l) => s + l.total, 0))
+  const tasa = cobradas.find((l) => l.afectacion === 'GRAVADO')?.tasaIgv ?? 18
+  const gravada = r2(conIgv / (1 + tasa / 100))
+  const inafecta = r2(cobradas.filter((l) => l.afectacion === 'INAFECTO').reduce((s, l) => s + l.total, 0))
+  const gratuita = r2(lineas.filter((l) => l.bonificacion).reduce((s, l) => s + l.subtotal, 0))
+  return { gravada, inafecta, gratuita, igv: r2(conIgv - gravada), total: r2(conIgv + inafecta) }
+}
+
+export const sumarDias = (iso: string, dias: number) => {
+  const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + dias)
+  return d.toISOString().slice(0, 10)
+}
+
+/** Observaciones de la factura: el código de la vendedora y el texto fijo (cuentas bancarias) del parámetro. */
+export const observacionesDeFactura = (vendedorCodigo: string | undefined, textoFijo: string) =>
+  [vendedorCodigo ? `COD RP: ${vendedorCodigo}` : '', textoFijo.trim()].filter(Boolean).join('\n')
+
+export type ResultadoArmado = { ok: true; borrador: BorradorFactura } | { ok: false; errores: string[] }
+
+/**
+ * La factura de una pre-guía: una línea por lote despachado, con el precio que Pedidos tiene para ese código. Si un código de la guía no está en el pedido, o
+ * el pedido lo tiene con dos precios distintos, no se adivina: se dice.
+ */
+export function armarFactura(d: {
+  salidaId: string; guia: string; hoy: string; lineasGuia: readonly LineaGuia[]; precios: PreciosPedido; textoObservaciones: string; referencial?: number
+}): ResultadoArmado {
+  const errores: string[] = []
+  const { precios } = d
+  if (precios.cliente.tipoComprobante === 'BOLETA') errores.push('El cliente solo admite boleta: la boleta todavía no se emite desde el WMS')
+  if (!/^(10|15|17|20)\d{9}$/.test(precios.cliente.documento.trim())) errores.push(`El documento del cliente (${precios.cliente.documento || 'vacío'}) no es un RUC válido: la factura necesita RUC`)
+  if (!precios.cliente.direccion?.trim()) errores.push('El cliente no tiene dirección fiscal en Pedidos')
+  if (d.lineasGuia.length === 0) errores.push('La pre-guía no tiene productos')
+  const lineas: LineaComprobante[] = []
+  d.lineasGuia.forEach((g) => {
+    const delPedido = precios.lineas.filter((p) => p.productoCodigo.trim().toUpperCase() === g.productoCodigo.trim().toUpperCase())
+    if (delPedido.length === 0) { errores.push(`${g.productoCodigo} no está en el pedido ${precios.numero} de Pedidos`); return }
+    if (new Set(delPedido.map((p) => p.precioUnitario)).size > 1) { errores.push(`${g.productoCodigo} tiene dos precios distintos en el pedido: corrígelo en Pedidos`); return }
+    const p = delPedido[0]
+    lineas.push(calcularLinea({
+      item: lineas.length + 1, productoCodigo: g.productoCodigo, descripcion: p.descripcion || g.producto, unidad: p.unidad || 'UND', cantidad: g.cantidad, lote: g.lote, vence: g.vence,
+      afectacion: p.afectacion, bonificacion: esBonificacion(g.productoCodigo, p.precioUnitario), tasaIgv: p.tasaIgv, precioUnitario: p.precioUnitario,
+    }, d.referencial))
+  })
+  if (errores.length) return { ok: false, errores }
+  const dias = Math.max(0, precios.condicionPago?.dias ?? 0)
+  return {
+    ok: true,
+    borrador: {
+      salidaId: d.salidaId, pedidoId: precios.pedidoId, pedidoNumero: precios.numero, guia: d.guia,
+      cliente: { nombre: precios.cliente.nombre.trim(), documento: precios.cliente.documento.trim(), direccion: precios.cliente.direccion!.trim() },
+      vendedorCodigo: precios.vendedor?.codigo, vendedorNombre: precios.vendedor?.nombre,
+      formaPago: dias > 0 ? 'CREDITO' : 'CONTADO', diasCredito: dias, condicionPago: precios.condicionPago?.nombre,
+      fechaEmision: d.hoy, fechaVencimiento: sumarDias(d.hoy, dias),
+      observaciones: observacionesDeFactura(precios.vendedor?.codigo, d.textoObservaciones),
+      lineas, totales: calcularTotales(lineas),
+    },
+  }
+}
+
+/** Cuánto de cada ítem de la factura ya se devolvió con notas de crédito (no descartadas). */
+export function devueltoPorItem(notas: readonly Pick<ComprobanteVista, 'estado' | 'lineas'>[]): Map<number, number> {
+  const m = new Map<number, number>()
+  notas.filter((n) => n.estado !== 'DESCARTADO').forEach((n) => n.lineas.forEach((l) => m.set(l.item, (m.get(l.item) ?? 0) + l.cantidad)))
+  return m
+}
+
+/** Las líneas de la nota de crédito: todo lo que queda de la factura (01, 06) o lo elegido (07), con el mismo precio. */
+export function armarNotaCredito(d: {
+  factura: Pick<ComprobanteVista, 'estado' | 'lineas'>; notasPrevias: readonly Pick<ComprobanteVista, 'estado' | 'lineas'>[]; motivo: MotivoNotaCredito; cantidades: Record<number, number>; sustento: string
+}): { ok: true; lineas: LineaComprobante[]; totales: TotalesComprobante } | { ok: false; errores: string[] } {
+  const errores: string[] = []
+  if (d.factura.estado !== 'EMITIDO') errores.push('La nota de crédito sale de una factura emitida')
+  if (!d.sustento.trim()) errores.push('Escribe el sustento de la nota de crédito')
+  const devuelto = devueltoPorItem(d.notasPrevias)
+  const lineas: LineaComprobante[] = []
+  d.factura.lineas.forEach((l) => {
+    const queda = r4(l.cantidad - (devuelto.get(l.item) ?? 0))
+    const pedida = motivoEsTotal(d.motivo) ? queda : Number(d.cantidades[l.item] ?? 0)
+    if (!Number.isFinite(pedida) || pedida < 0) { errores.push(`Ítem ${l.item}: la cantidad no es válida`); return }
+    if (pedida === 0) return
+    if (pedida > queda) { errores.push(`Ítem ${l.item} (${l.productoCodigo}): quedan ${queda} por devolver`); return }
+    lineas.push(calcularLinea({ ...l, cantidad: pedida }, l.bonificacion ? l.valorUnitario : undefined))
+  })
+  if (motivoEsTotal(d.motivo) && d.notasPrevias.some((n) => n.estado !== 'DESCARTADO')) errores.push('Esta factura ya tiene notas de crédito: usa «Devolución por ítem» por lo que queda')
+  if (!errores.length && lineas.length === 0) errores.push('Elige al menos un ítem y su cantidad')
+  return errores.length ? { ok: false, errores } : { ok: true, lineas, totales: calcularTotales(lineas) }
+}
+
+export const numeroComprobante = (serie: string, numero?: number | null) => (numero ? `${serie}-${numero}` : 'Borrador')
+
+// ── Nubefact ─────────────────────────────────────────────────────────────────────────────────────────────────────
+const TIPO_IGV = (l: LineaComprobante) => (l.bonificacion ? (l.afectacion === 'GRAVADO' ? 6 : 10) : l.afectacion === 'GRAVADO' ? 1 : 9)
+const ddmmaaaa = (iso: string) => { const [a, m, dd] = iso.slice(0, 10).split('-'); return `${dd}-${m}-${a}` }
+
+export interface PayloadComprobante {
+  operacion: 'generar_comprobante'
+  tipo_de_comprobante: 1 | 3
+  serie: string
+  numero: number
+  [k: string]: unknown
+}
+
+/** El JSON de Nubefact (generar_comprobante) para una factura (1) o una nota de crédito (3). */
+export function payloadComprobante(c: Pick<ComprobanteVista, 'tipo' | 'serie' | 'cliente' | 'fechaEmision' | 'fechaVencimiento' | 'formaPago' | 'diasCredito' | 'observaciones' | 'lineas' | 'totales' | 'guia' | 'motivo' | 'referenciaNumero'>, numero: number): PayloadComprobante {
+  const t = c.totales
+  const base: PayloadComprobante = {
+    operacion: 'generar_comprobante',
+    tipo_de_comprobante: c.tipo === 'FACTURA' ? 1 : 3,
+    serie: c.serie,
+    numero,
+    sunat_transaction: 1,
+    cliente_tipo_de_documento: 6,
+    cliente_numero_de_documento: c.cliente.documento,
+    cliente_denominacion: c.cliente.nombre,
+    cliente_direccion: c.cliente.direccion,
+    cliente_email: '',
+    fecha_de_emision: ddmmaaaa(c.fechaEmision),
+    fecha_de_vencimiento: ddmmaaaa(c.fechaVencimiento),
+    moneda: 1,
+    porcentaje_de_igv: c.lineas.find((l) => l.afectacion === 'GRAVADO')?.tasaIgv ?? 18,
+    total_gravada: t.gravada || '',
+    total_inafecta: t.inafecta || '',
+    total_gratuita: t.gratuita || '',
+    total_igv: t.igv,
+    total: t.total,
+    observaciones: c.observaciones,
+    enviar_automaticamente_a_la_sunat: true,
+    enviar_automaticamente_al_cliente: false,
+    condiciones_de_pago: c.formaPago === 'CREDITO' ? `CRÉDITO ${c.diasCredito} DÍAS` : 'CONTADO',
+    medio_de_pago: c.formaPago === 'CREDITO' ? 'CREDITO' : 'CONTADO',
+    items: c.lineas.map((l) => ({
+      unidad_de_medida: l.unidad || 'NIU', codigo: l.productoCodigo, descripcion: descripcionConLote(l.descripcion, l.lote, l.vence), cantidad: l.cantidad,
+      valor_unitario: l.valorUnitario, precio_unitario: l.bonificacion ? r4(l.valorUnitario * (1 + (l.afectacion === 'GRAVADO' ? l.tasaIgv : 0) / 100)) : l.precioUnitario,
+      subtotal: l.subtotal, tipo_de_igv: TIPO_IGV(l), igv: l.igv, total: l.total, anticipo_regularizacion: false,
+    })),
+  }
+  if (c.guia) base.guias = [{ guia_tipo: 1, guia_serie_numero: c.guia }]
+  if (c.tipo === 'FACTURA' && c.formaPago === 'CREDITO') base.venta_al_credito = [{ cuota: 1, fecha_de_pago: ddmmaaaa(c.fechaVencimiento), importe: t.total }]
+  if (c.tipo === 'NOTA_CREDITO' && c.referenciaNumero && c.motivo) {
+    const [serie, num] = c.referenciaNumero.split('-')
+    Object.assign(base, { documento_que_se_modifica_tipo: 1, documento_que_se_modifica_serie: serie, documento_que_se_modifica_numero: Number(num), tipo_de_nota_de_credito: Number(c.motivo) })
+  }
+  return base
+}
+
+/** Lo que el WMS valida antes de pedirle el número a la base y mandar a Nubefact. */
+export function faltantesParaEmitir(c: Pick<ComprobanteVista, 'tipo' | 'estado' | 'cliente' | 'lineas' | 'totales' | 'referenciaNumero' | 'motivo'>): string[] {
+  const f: string[] = []
+  if (c.estado !== 'BORRADOR' && c.estado !== 'ENVIANDO') f.push('Este comprobante ya no se puede emitir')
+  if (!/^(10|15|17|20)\d{9}$/.test(c.cliente.documento)) f.push('El RUC del cliente no es válido')
+  if (!c.cliente.direccion.trim()) f.push('Falta la dirección fiscal del cliente')
+  if (c.lineas.length === 0) f.push('El comprobante no tiene ítems')
+  if (c.totales.total <= 0 && c.totales.gratuita <= 0) f.push('El total es cero')
+  if (c.tipo === 'NOTA_CREDITO' && (!c.referenciaNumero || !c.motivo)) f.push('Falta la factura que modifica y el motivo')
+  return f
+}
+
+/** Quién factura (0085): el rol Facturación y el Administrador. */
+export const puedeFacturar = (roles: readonly string[]) => roles.includes('facturacion') || roles.includes('admin_wms')
+
+/** Lo que responde Nubefact al generar o consultar una factura o nota de crédito. `yaExiste`: ese número ya está en Nubefact (se consulta en vez de repetir). */
+export type RespuestaComprobante =
+  | { ok: true; aceptada: boolean; enlacePdf?: string; enlaceXml?: string; enlaceCdr?: string; hash?: string }
+  | { ok: false; error: string; reintentable: boolean; yaExiste?: boolean }
+
+/** Lo que la factura toma de la orden (0085 `contexto_factura`). */
+export interface ContextoFactura {
+  salidaId: string
+  salidaNumero: string
+  pedidoId?: string
+  pedidoNumero?: string
+  guia?: string
+  esPreGuia: boolean
+  lineas: LineaGuia[]
+  facturaSerie: string
+  notaCreditoSerie: string
+  observaciones: string
+  referencial: number
+}
+
+export interface FiltroComprobantes { tipo?: '' | TipoComprobante; estado?: '' | EstadoComprobante; q?: string; desde?: string; hasta?: string }
+
+const sinTildes = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+export function filtrarComprobantes(lista: readonly ComprobanteVista[], f: FiltroComprobantes): ComprobanteVista[] {
+  const q = sinTildes(f.q ?? '').trim()
+  return lista.filter((c) => (!f.tipo || c.tipo === f.tipo) && (!f.estado || c.estado === f.estado) && (!f.desde || c.fechaEmision >= f.desde) && (!f.hasta || c.fechaEmision <= f.hasta)
+    && (!q || q.split(/\s+/).every((t) => sinTildes(`${c.numeroCompleto} ${c.cliente.nombre} ${c.cliente.documento} ${c.pedidoNumero ?? ''} ${c.guia ?? ''} ${c.salidaNumero ?? ''} ${c.referenciaNumero ?? ''}`).includes(t))))
+}
+
+export const formatoSoles = (n: number) => n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

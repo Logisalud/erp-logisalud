@@ -35,6 +35,7 @@ export type Rol =
   | 'autoriza_salidas_sin_venta'
   | 'usuario_cliente'
   | 'dt_cliente'
+  | 'facturacion'
 
 export type Accion =
   | 'ver'
@@ -71,6 +72,7 @@ export type Accion =
   | 'liberar_stock_propietario'
   | 'crear_orden_venta_manual'
   | 'entregar_al_transportista_cliente'
+  | 'facturar'
 
 export interface Propietario {
   id: string

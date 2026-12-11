@@ -1,0 +1,86 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
+vi.mock('@/app/acciones-facturacion', () => ({ crearFacturaAccion: vi.fn(), crearNotaCreditoAccion: vi.fn(), emitirComprobanteAccion: vi.fn(), descartarComprobanteAccion: vi.fn() }))
+
+import { ListaFacturacion } from '@/components/facturacion/lista-facturacion'
+import { DocumentoComprobante } from '@/components/facturacion/documento-comprobante'
+import { AccionesComprobante, FormularioNotaCredito } from '@/components/facturacion/acciones-comprobante'
+import { calcularLinea, calcularTotales, type ComprobanteVista, type PorFacturarVista } from '@/domain/facturacion'
+
+afterEach(cleanup)
+
+const lineas = [
+  calcularLinea({ item: 1, productoCodigo: 'MED-001', descripcion: 'Paracetamol 500 mg', unidad: 'UND', cantidad: 10, lote: 'L1', vence: '2028-06-30', afectacion: 'GRAVADO', bonificacion: false, tasaIgv: 18, precioUnitario: 55.929 }),
+  calcularLinea({ item: 2, productoCodigo: 'BO-001', descripcion: 'Paracetamol 500 mg', unidad: 'UND', cantidad: 2, afectacion: 'GRAVADO', bonificacion: true, tasaIgv: 18, precioUnitario: 0 }),
+]
+const comp = (o: Partial<ComprobanteVista> = {}): ComprobanteVista => ({
+  id: 'c1', tipo: 'FACTURA', estado: 'EMITIDO', serie: 'FFF1', numero: 3315, numeroCompleto: 'FFF1-3315', salidaId: 's1', pedidoNumero: 'PED-9', guia: 'TTT1-77',
+  cliente: { nombre: 'Botica Uno SAC', documento: '20123456789', direccion: 'Av. Lima 123' }, vendedorCodigo: 'RP07', formaPago: 'CREDITO', diasCredito: 30,
+  fechaEmision: '2026-12-11', fechaVencimiento: '2027-01-10', observaciones: 'COD RP: RP07\nCuenta BCP', lineas, totales: calcularTotales(lineas), creadoPor: 'u', creadoEn: '2026-12-11T10:00:00Z', ...o,
+})
+const pf: PorFacturarVista = { salidaId: 's1', salidaNumero: 'SAL-1', pedidoNumero: 'PED-9', cliente: 'Botica Uno SAC', ruc: '20123456789', guia: 'TTT1-77', esPreGuia: true, fecha: '2026-12-11', unidades: 12, lineas: 2 }
+
+describe('facturación — lista', () => {
+  it('«Por facturar» lleva a la vista previa y «Comprobantes» filtra por tipo', () => {
+    render(<ListaFacturacion porFacturar={[pf]} comprobantes={[comp(), comp({ id: 'n1', tipo: 'NOTA_CREDITO', serie: 'FC01', numeroCompleto: 'FC01-370', referenciaNumero: 'FFF1-3315', estado: 'BORRADOR' })]} />)
+    expect(within(screen.getByTestId('tabla-por-facturar')).getByTestId('facturar-orden')).toHaveAttribute('href', '/facturacion/nueva?salida=s1')
+    fireEvent.click(screen.getByTestId('tab-comprobantes'))
+    expect(screen.getByTestId('tab-comprobantes')).toHaveAttribute('aria-selected', 'true')
+    expect(within(screen.getByTestId('tabla-comprobantes')).getAllByTestId('comprobante-numero').map((x) => x.textContent)).toEqual(['FFF1-3315', 'FC01-370'])
+    fireEvent.change(screen.getByTestId('filtro-tipo-comprobante'), { target: { value: 'NOTA_CREDITO' } })
+    expect(within(screen.getByTestId('tabla-comprobantes')).getAllByTestId('comprobante-numero').map((x) => x.textContent)).toEqual(['FC01-370'])
+    expect(screen.getByTestId('comprobantes-contador')).toHaveTextContent('1 de 2 comprobantes')
+  })
+  it('estados vacíos con texto', () => {
+    render(<ListaFacturacion porFacturar={[]} comprobantes={[]} />)
+    expect(screen.getByTestId('por-facturar-vacio')).toHaveTextContent('No hay órdenes por facturar')
+    fireEvent.click(screen.getByTestId('tab-comprobantes'))
+    expect(screen.getByTestId('comprobantes-vacio')).toBeInTheDocument()
+  })
+})
+
+describe('facturación — documento', () => {
+  it('cabecera, ítems con lote y bonificación gratuita, y totales', () => {
+    render(<DocumentoComprobante d={comp()} />)
+    const doc = screen.getByTestId('documento-comprobante')
+    expect(doc).toHaveTextContent('Crédito 30 días'); expect(doc).toHaveTextContent('TTT1-77'); expect(doc).toHaveTextContent('RP07')
+    const filas = within(screen.getByTestId('tabla-items')).getAllByTestId('fila-item')
+    expect(filas).toHaveLength(2)
+    expect(filas[0]).toHaveTextContent('LT: L1 FV: 30/06/2028')
+    expect(filas[1]).toHaveTextContent('bonificación (gratuita)')
+    const t = screen.getByTestId('totales')
+    expect(t).toHaveTextContent('Gravada'); expect(t).toHaveTextContent('Gratuita'); expect(t).toHaveTextContent('Total')
+    expect(screen.getByTestId('observaciones')).toHaveTextContent('COD RP: RP07')
+  })
+})
+
+describe('facturación — acciones', () => {
+  it('borrador: emitir y descartar (con motivo); emitido: sin acciones', () => {
+    const { unmount } = render(<AccionesComprobante c={{ id: 'c1', estado: 'BORRADOR', tipo: 'FACTURA' }} entorno="Nubefact (modo prueba)" />)
+    expect(screen.getByTestId('emitir-comprobante')).toHaveTextContent('Emitir en Nubefact (modo prueba)')
+    fireEvent.click(screen.getByTestId('descartar-comprobante'))
+    expect(screen.getByTestId('confirmar-descarte')).toBeDisabled()
+    fireEvent.change(screen.getByTestId('motivo-descarte'), { target: { value: 'Razón social equivocada' } })
+    expect(screen.getByTestId('confirmar-descarte')).toBeEnabled()
+    unmount()
+    render(<AccionesComprobante c={{ id: 'c1', estado: 'EMITIDO', tipo: 'FACTURA' }} entorno="x" />)
+    expect(screen.queryByTestId('acciones-comprobante')).toBeNull()
+  })
+  it('nota de crédito 07: cantidades por ítem hasta lo que queda; 06 toma todo', () => {
+    render(<FormularioNotaCredito factura={comp()} devuelto={{ 1: 4 }} />)
+    fireEvent.click(screen.getByTestId('abrir-nota-credito'))
+    const campos = screen.getAllByTestId('cantidad-nc')
+    expect(campos[0]).toHaveAttribute('max', '6')
+    expect(screen.getByTestId('crear-nota-credito')).toBeDisabled()
+    fireEvent.change(campos[0], { target: { value: '2' } })
+    fireEvent.change(screen.getByTestId('sustento-nc'), { target: { value: 'Producto dañado' } })
+    expect(screen.getByTestId('total-nc')).toHaveTextContent('S/ 111.86')
+    expect(screen.getByTestId('crear-nota-credito')).toBeEnabled()
+    fireEvent.change(screen.getByTestId('motivo-nc'), { target: { value: '06' } })
+    expect(screen.queryAllByTestId('cantidad-nc')).toHaveLength(0)
+    expect(screen.getByTestId('total-nc')).toHaveTextContent('S/ 335.57')
+  })
+})

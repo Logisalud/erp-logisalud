@@ -17,6 +17,7 @@ export const CLAVES_UNICAS: Readonly<Record<string, readonly string[]>> = {
   'wms.actas_organolepticas': ['id'],
   'wms.actas_recepcion': ['id'],
   'wms.alertas': ['id'],
+  'wms.comprobantes': ['id'],
   'wms.antecedentes_calidad': ['id'],
   'wms.devoluciones_picking': ['id'],
   'wms.entregas_transportista_cliente': ['id'],

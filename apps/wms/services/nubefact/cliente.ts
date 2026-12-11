@@ -5,6 +5,7 @@ import type { ModoNubefact, PayloadConsulta, PayloadNubefact, RespuestaConsulta,
 import { bloqueoNubefactReal } from './entorno'
 import { ClienteNubefactHttp } from './http'
 import { SimuladorNubefact } from './simulador'
+import type { PayloadComprobante, RespuestaComprobante } from '@/domain/facturacion'
 
 /** El puerto con Nubefact, en sus dos pasos: generar la guía (la manda a SUNAT) y consultarla (trae PDF, XML y CDR cuando SUNAT la acepta).
  *  La baja ante SUNAT no se cablea: Nubefact solo la permite desde el portal de SUNAT con Clave SOL (D-90). */
@@ -14,6 +15,9 @@ export interface ClienteNubefact {
   consultarGuia(consulta: PayloadConsulta): Promise<RespuestaConsulta>
   /** «Probar conexión»: ¿responde Nubefact y acepta el token? (nunca devuelve la ruta ni el token). */
   probarConexion(): Promise<ResultadoPruebaConexion>
+  /** 0085: factura (1) o nota de crédito (3), y su consulta. */
+  emitirComprobante(payload: PayloadComprobante): Promise<RespuestaComprobante>
+  consultarComprobante(tipo: 1 | 3, serie: string, numero: number): Promise<RespuestaComprobante>
 }
 export type ResultadoPruebaConexion = { ok: true; detalle: string } | { ok: false; error: string }
 

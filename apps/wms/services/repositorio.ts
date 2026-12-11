@@ -22,6 +22,7 @@ import type { RepositorioSalidaManual } from './repositorio-salida-manual'
 import type { RepositorioPiloto } from './repositorio-piloto'
 import type { RepositorioInventario } from './repositorio-inventario'
 import type { RepositorioTransportistas } from './repositorio-transportistas'
+import type { RepositorioFacturacion } from './repositorio-facturacion'
 import type { DatosRegulatorios, EntradaProducto } from '@/domain/productos'
 import type { CambioEntrada, Decision, EntradaSolicitud, TipoIngreso } from '@/domain/entradas'
 import type {
@@ -47,7 +48,7 @@ export type ResultadoAccion<T = unknown> =
  */
 export interface ConteoAlertas { direccion_tecnica: number; jefe_almacen: number; asistente_dt: number; jefe_transporte: number }
 
-export interface Repositorio extends RepositorioInventario, RepositorioOperacion, RepositorioPedidos, RepositorioRutas, RepositorioPicking, RepositorioReservas, RepositorioDocumentos, RepositorioDocumentacion, RepositorioEmbalaje, RepositorioCarga, RepositorioBajas, RepositorioCierreRuta, RepositorioLiberacion, RepositorioSalidaManual, RepositorioCambioPedido, RepositorioPiloto, RepositorioMisRutas, RepositorioSeguimiento, RepositorioInspecciones, RepositorioStockCliente, RepositorioTransportistas {
+export interface Repositorio extends RepositorioInventario, RepositorioOperacion, RepositorioPedidos, RepositorioRutas, RepositorioPicking, RepositorioReservas, RepositorioDocumentos, RepositorioDocumentacion, RepositorioEmbalaje, RepositorioCarga, RepositorioBajas, RepositorioCierreRuta, RepositorioLiberacion, RepositorioSalidaManual, RepositorioCambioPedido, RepositorioPiloto, RepositorioMisRutas, RepositorioSeguimiento, RepositorioInspecciones, RepositorioStockCliente, RepositorioTransportistas, RepositorioFacturacion {
   panorama(): Promise<Panorama>
   auditoria(limite?: number): Promise<EventoAuditoria[]>
   crearProducto(entrada: EntradaProducto, actor: Actor): Promise<ResultadoAccion<{ id: string }>>

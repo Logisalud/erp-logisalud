@@ -377,3 +377,11 @@ Reglas 3, 6 y 7 de Gerencia (28-nov-2026). **(3)** Al firmar Katia el acta organ
 - `confirmar_salida_ruta` ya no descuenta nada de lo que salió con guía: solo registra la hora real y pasa los pedidos a «en ruta».
 - Pendiente conocido: «dejar fuera» un pedido en la carga con su guía vigente no repone el stock hasta que se anule la guía.
 - Demo en paridad (`alCrearGuia`/`alAnularGuia`). Quitada la sección «Cierre de la ruta y temperatura». «Así la ve el transportista» muestra el estado de cada pedido y una guía de estados para Roberto.
+
+## Facturación desde la pre-guía (0085, 2026-12-11)
+- Pedido de Sebas: Arlette y Marycielo crean la factura y la nota de crédito desde la pre-guía, en el WMS, con Nubefact DEMO en el piloto (D-216, cambia D-130).
+- Rol `facturacion` (menú propio: Inicio, Facturación, Guías) y acción `facturar` (también el Administrador). Pantallas en tabla: `/facturacion` (pestañas «Por facturar» y «Comprobantes», búsqueda, filtros y orden), `/facturacion/nueva?salida=` (vista previa con lo despachado por lote y los precios de Pedidos) y `/facturacion/[id]` (documento, emitir/reintentar/descartar con motivo, PDF/XML/CDR, notas de crédito 01/06/07 con cantidades por ítem).
+- Base: `wms.comprobantes` y `wms.comprobante_correlativos` (inmutable una vez emitido), funciones `crear_factura`, `crear_nota_credito`, `reservar_numero_comprobante` (candado), `registrar_emision_comprobante`, `devolver_numero_comprobante`, `descartar_comprobante`, `ordenes_por_facturar`, `contexto_factura`. Parámetros: series FFF1/FC01, texto de observaciones y valor referencial de bonificación (0.10).
+- Pedidos (aditivo, sin migración): ruta `GET /api/integracion/wms/precios-pedido` firmada; hay que desplegar Pedidos para que el WMS real lea precios.
+- Pruebas: dominio (8), componentes (5), demo (3), base (4 + aislamiento), E2E `e2e/facturacion.spec.ts` en los 4 viewports, sin capturas. Revisión Impeccable por código: tablas con `aria-sort`, filas compactas y filtros en panel en el teléfono, estados con texto + ícono, vacío/cargando/error.
+- Pendiente: aplicar 0084 y 0085 a mano en producción (con aprobación) y asignar el rol `facturacion` a Arlette y Marycielo.

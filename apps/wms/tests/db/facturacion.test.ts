@@ -1,0 +1,81 @@
+// 0085 · facturación desde la pre-guía: rol Facturación, una factura viva por orden, número con candado y sin huecos, nota de crédito sin devolver de más.
+import { randomUUID } from 'node:crypto'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { type BaseDePrueba, crearBaseDePrueba } from './helpers'
+
+let base: BaseDePrueba
+let jt: string
+let fac: string
+beforeAll(async () => {
+  base = await crearBaseDePrueba({ piloto: true, con0008: false })
+  jt = randomUUID(); fac = randomUUID()
+  await base.admin.query('insert into auth.users (id) values ($1), ($2)', [jt, fac])
+  await base.admin.query(`insert into wms.usuario_roles (user_id, rol) values ($1, 'jefe_transporte'), ($2, 'facturacion')`, [jt, fac])
+  await base.admin.query(`insert into wms.guia_correlativos (serie, ultimo) values ('TTT1', 0) on conflict (serie) do nothing`)
+}, 120_000)
+afterAll(async () => { await base?.cerrar() })
+
+const q = (sql: string, args: unknown[] = []) => base.admin.query(sql, args).then((r) => r.rows)
+const uno = async (sql: string, args: unknown[] = []) => (await q(sql, args))[0]
+let n = 0
+async function ordenConPreGuia() {
+  n += 1
+  const dueno = (await uno(`select id from wms.propietarios where codigo = 'LOGISSA'`)).id
+  const id = (await uno(`insert into wms.salidas (numero, tipo, motivo, propietario_id, estado, creada_por, conformada_por, conformada_en) values ($1, 'DISTRIBUCION', 'VENTA', $2, 'ABIERTA', $3, $3, now()) returning id`, [`SAL-2026-8${String(n).padStart(4, '0')}`, dueno, jt])).id as string
+  await base.como(jt, (c) => c.query(`select wms.crear_pre_guia('TTT1', 'PRUEBA', $1)`, [id]))
+  return id
+}
+const linea = (item: number, cantidad: number, total: number, bonificacion = false) => ({ item, productoCodigo: `P${item}`, descripcion: 'X', unidad: 'BX', cantidad, afectacion: 'GRAVADO', bonificacion, tasaIgv: 18, precioUnitario: total / cantidad, valorUnitario: 1, subtotal: total, igv: 0, total })
+const datos = (lineas: ReturnType<typeof linea>[]) => ({ cliente_documento: '20610629793', cliente_nombre: 'MEDICENTER', cliente_direccion: 'AV. LA MOLINA', forma_pago: 'CONTADO', lineas, total: lineas.filter((l) => !l.bonificacion).reduce((s, l) => s + l.total, 0) })
+const comoFac = <T>(fn: (c: import('pg').Client) => Promise<T>) => base.como(fac, fn)
+const crearFactura = (salida: string, d: object) => comoFac(async (c) => (await c.query(`select wms.crear_factura($1, $2) id`, [salida, d])).rows[0].id as string)
+const reservar = (id: string, entorno = 'PRUEBA') => comoFac(async (c) => (await c.query(`select wms.reservar_numero_comprobante($1, $2) r`, [id, entorno])).rows[0].r as { serie: string; numero: number; reintento: boolean })
+const emitir = (id: string) => comoFac((c) => c.query(`select wms.registrar_emision_comprobante($1, $2)`, [id, { enlace_pdf: 'https://x/pdf', aceptada_sunat: true }]))
+
+describe('0085 · facturación desde la pre-guía', () => {
+  it('Facturación ve la orden por facturar, la factura y deja de verla; una sola factura viva por orden', async () => {
+    const s = await ordenConPreGuia()
+    const pendientes = await comoFac(async (c) => (await c.query(`select * from wms.ordenes_por_facturar()`)).rows)
+    expect(pendientes.find((p) => p.salida_id === s)).toMatchObject({ es_pre_guia: true })
+    const id = await crearFactura(s, datos([linea(1, 3, 169.29)]))
+    expect((await uno(`select estado, numero, serie, guia from wms.comprobantes where id = $1`, [id]))).toMatchObject({ estado: 'BORRADOR', numero: null, serie: 'FFF1' })
+    await expect(crearFactura(s, datos([linea(1, 3, 169.29)]))).rejects.toThrow(/ya tiene su factura/)
+    const despues = await comoFac(async (c) => (await c.query(`select * from wms.ordenes_por_facturar()`)).rows)
+    expect(despues.some((p) => p.salida_id === s)).toBe(false)
+  })
+
+  it('sin permiso no se factura; un total que no cuadra o un RUC inválido se rechazan', async () => {
+    const s = await ordenConPreGuia()
+    await expect(base.como(base.personas.sinRol.id, (c) => c.query(`select wms.crear_factura($1, $2)`, [s, datos([linea(1, 1, 10)])]))).rejects.toThrow()
+    await expect(crearFactura(s, { ...datos([linea(1, 1, 10)]), total: 11 })).rejects.toThrow(/no cuadra/)
+    await expect(crearFactura(s, { ...datos([linea(1, 1, 10)]), cliente_documento: '123' })).rejects.toThrow(/RUC/)
+  })
+
+  it('número con candado: reintento conserva el número; un rechazo lo devuelve sin dejar hueco; en el piloto no hay PRODUCCION', async () => {
+    const a = await crearFactura(await ordenConPreGuia(), datos([linea(1, 1, 10)]))
+    await expect(reservar(a, 'PRODUCCION')).rejects.toThrow(/piloto/)
+    const r1 = await reservar(a)
+    expect(await reservar(a)).toEqual({ ...r1, reintento: true })
+    await comoFac((c) => c.query(`select wms.devolver_numero_comprobante($1, 'RUC no existe')`, [a]))
+    expect(await uno(`select estado, numero, error from wms.comprobantes where id = $1`, [a])).toMatchObject({ estado: 'BORRADOR', numero: null, error: 'RUC no existe' })
+    const r2 = await reservar(a)
+    expect(r2.numero).toBe(r1.numero)
+    await emitir(a)
+    expect(await uno(`select estado, enlace_pdf from wms.comprobantes where id = $1`, [a])).toMatchObject({ estado: 'EMITIDO', enlace_pdf: 'https://x/pdf' })
+    await expect(q(`update wms.comprobantes set total = 1 where id = $1`, [a])).rejects.toThrow(/no se cambia/)
+    await expect(q(`delete from wms.comprobantes where id = $1`, [a])).rejects.toThrow(/no se borra/)
+  })
+
+  it('nota de crédito: sale de una factura emitida y no devuelve de más', async () => {
+    const f = await crearFactura(await ordenConPreGuia(), datos([linea(1, 3, 30), linea(2, 6, 0.6, true)]))
+    const nc = (motivo: string, d: object) => comoFac(async (c) => (await c.query(`select wms.crear_nota_credito($1, $2, 'Devolución del cliente', $3) id`, [f, motivo, d])).rows[0].id as string)
+    await expect(nc('07', datos([linea(1, 1, 10)]))).rejects.toThrow(/factura emitida/)
+    await reservar(f); await emitir(f)
+    const n1 = await nc('07', datos([linea(1, 2, 20)]))
+    expect(await uno(`select tipo, serie, referencia_id, motivo from wms.comprobantes where id = $1`, [n1])).toMatchObject({ tipo: 'NOTA_CREDITO', serie: 'FC01', referencia_id: f, motivo: '07' })
+    await expect(nc('07', datos([linea(1, 2, 20)]))).rejects.toThrow(/quedan 1 por devolver/)
+    await expect(nc('01', datos([linea(1, 1, 10)]))).rejects.toThrow(/ya tiene notas de crédito/)
+    await comoFac((c) => c.query(`select wms.descartar_comprobante($1, 'Me equivoqué')`, [n1]))
+    expect(await nc('07', datos([linea(1, 3, 30)]))).toBeTruthy()
+  })
+})

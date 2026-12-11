@@ -17,6 +17,7 @@ Nada de esto está construido. Las reglas cerradas de arriba se mantienen; lo si
 - **Roles:** Roberto es solo `jefe_transporte`; el reemplazo del Jefe de Almacén es Jasury; un usuario puede tener varios roles; la conformidad es un permiso propio.
 - **Solo se despacha stock Aprobado del propietario del pedido.** Quien prepara no es quien verifica (picking y conformidad).
 - **El stock sale al emitir la guía (2026-12-11, Sebas):** el descuento definitivo se hace al crearse la guía electrónica (o registrarse la del panel); anular la guía antes de la salida lo repone con una reversa vinculada.
+- **Facturación desde la pre-guía (2026-12-11, Sebas; D-216):** la factura se arma con lo despachado por lote y los precios de Pedidos al momento; una sola factura viva por orden; la nota de crédito no devuelve más de lo facturado; en el piloto solo se emite en Nubefact DEMO.
 - **Rack → staging:** el movimiento se registra cuando Conformidad verifica (D-51); mientras tanto las unidades quedan reservadas y visibles «en tránsito».
 - **Reserva:** Pedidos gobierna la reserva comercial; el WMS, la asignación física de lote y ubicación (ver diagnóstico §4.2).
 - **Retornos:** «No entregado» vuelve a la zona de retorno reservado sin evaluación de Katia y sigue reservado al cliente. Solo «Rechazado» entra por el flujo de devolución existente (estado Devoluciones, acta organoléptica, decisión de Katia).
