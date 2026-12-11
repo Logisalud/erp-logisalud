@@ -58,7 +58,7 @@ export function PanelCarga({ carga, puedeCargar, puedeLiberar, puedeConfirmar, n
       </header>
       {mensaje?.tipo === 'error' && <Aviso tipo="error">{mensaje.texto}</Aviso>}
 
-      {carga.estado === 'EN_RUTA' && <Aviso tipo="ok" testid="salida-confirmada">Salida confirmada a las {hora(carga.salioEn)}. El stock de los pedidos que salieron ya se descontó.</Aviso>}
+      {carga.estado === 'EN_RUTA' && <Aviso tipo="ok" testid="salida-confirmada">Salida confirmada a las {hora(carga.salioEn)}. El stock de los pedidos ya se había descontado al emitir su guía.</Aviso>}
 
       {/* 1. Checklist */}
       <section className="rounded-lg border border-gray-200 bg-white p-4" aria-labelledby="h-check" data-testid="bloque-checklist">
@@ -194,7 +194,7 @@ export function PanelCarga({ carga, puedeCargar, puedeLiberar, puedeConfirmar, n
         {carga.estado === 'LIBERADA' && (
           <div className="mt-2 space-y-3">
             <p className="flex items-center gap-1.5 text-sm font-medium text-green-800" data-testid="unidad-liberada"><CheckCircle2 className="h-4 w-4" aria-hidden />Unidad liberada a las {hora(carga.liberadaEn)}.</p>
-            <p className="text-sm text-gray-700">Al confirmar la salida, el stock de estos pedidos sale del almacén. No se puede deshacer desde aquí.</p>
+            <p className="text-sm text-gray-700">Al confirmar la salida queda registrada la hora real y los pedidos pasan a «en ruta» (el stock ya salió al emitir cada guía). No se puede deshacer desde aquí.</p>
             {puedeConfirmar ? (confirmando
               ? <div className="flex flex-wrap gap-2"><button type="button" className="btn-primary" disabled={pendiente} onClick={() => ejecutar(() => confirmarSalidaRutaAccion(carga.rutaId), { alExito: () => setConfirmando(false) })} data-testid="confirmar-salida-si">{pendiente ? 'Confirmando…' : 'Sí, confirmar la salida'}</button><button type="button" className="btn-secondary" onClick={() => setConfirmando(false)}>Todavía no</button></div>
               : <button type="button" className="btn-primary" onClick={() => setConfirmando(true)} data-testid="confirmar-salida"><PackageCheck className="h-5 w-5" aria-hidden />Confirmar la salida</button>)

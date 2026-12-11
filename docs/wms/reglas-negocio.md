@@ -16,6 +16,7 @@ Nada de esto está construido. Las reglas cerradas de arriba se mantienen; lo si
 - **Paquete documental (D-63):** COA por lote, registro sanitario por producto y certificado BPM por fabricante, con vigencia; el maestro del cliente dice qué exige; solo Dirección Técnica sube o reemplaza documentos regulatorios, con historial; el Jefe de Transporte imprime el paquete de un pedido o ruta en un solo PDF; alerta si falta o vence algo antes de «Listo para carga».
 - **Roles:** Roberto es solo `jefe_transporte`; el reemplazo del Jefe de Almacén es Jasury; un usuario puede tener varios roles; la conformidad es un permiso propio.
 - **Solo se despacha stock Aprobado del propietario del pedido.** Quien prepara no es quien verifica (picking y conformidad).
+- **El stock sale al emitir la guía (2026-12-11, Sebas):** el descuento definitivo se hace al crearse la guía electrónica (o registrarse la del panel); anular la guía antes de la salida lo repone con una reversa vinculada.
 - **Rack → staging:** el movimiento se registra cuando Conformidad verifica (D-51); mientras tanto las unidades quedan reservadas y visibles «en tránsito».
 - **Reserva:** Pedidos gobierna la reserva comercial; el WMS, la asignación física de lote y ubicación (ver diagnóstico §4.2).
 - **Retornos:** «No entregado» vuelve a la zona de retorno reservado sin evaluación de Katia y sigue reservado al cliente. Solo «Rechazado» entra por el flujo de devolución existente (estado Devoluciones, acta organoléptica, decisión de Katia).

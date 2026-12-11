@@ -369,3 +369,11 @@ Reglas 3, 6 y 7 de Gerencia (28-nov-2026). **(3)** Al firmar Katia el acta organ
 - Armado de ruta: «Pedidos por planificar» y «Cargar zona» solo ofrecen pedidos con orden abierta y sin guía (la pre-guía sí cuenta); de entrada solo las zonas del día de la ruta (casilla para ver todo; provincia y sin zona salen siempre).
 - Hoja «Ruta del día»: columna BULTOS (de la conformidad).
 - Órdenes de salida: filtro por fecha de creación (desde / hasta).
+
+## El stock sale al emitir la guía (0084, 2026-12-11)
+- Decisión de Sebas: el stock del pedido se descuenta **al crearse la guía** (emitida en Nubefact o registrada desde el panel), no al confirmar la salida del vehículo. Cada reserva en staging pasa a CONSUMIDA con un movimiento SALIDA vinculado a la guía (`salida_movimientos.guia_id`/`reserva_id`).
+- Anular la guía antes de la salida (panel, caso 1/2/3 o rechazo de SUNAT) repone el stock con una REVERSA vinculada (`REVERSA_SALIDA` en `salida_movimientos`); la reserva vuelve a staging. Una guía nueva lo vuelve a descontar.
+- Si el pedido no sube al camión: se anula la guía y luego «Ya no sale», que deja la devolución por verificar (otra persona).
+- `confirmar_salida_ruta` ya no descuenta nada de lo que salió con guía: solo registra la hora real y pasa los pedidos a «en ruta».
+- Pendiente conocido: «dejar fuera» un pedido en la carga con su guía vigente no repone el stock hasta que se anule la guía.
+- Demo en paridad (`alCrearGuia`/`alAnularGuia`). Quitada la sección «Cierre de la ruta y temperatura». «Así la ve el transportista» muestra el estado de cada pedido y una guía de estados para Roberto.
