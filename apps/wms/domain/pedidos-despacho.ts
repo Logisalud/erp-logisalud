@@ -53,7 +53,8 @@ export interface PedidoSnapshot {
 }
 
 /** Una zona de reparto de Pedidos: `ordenRuta` ordena las zonas entre sí. */
-export interface ZonaReparto { codigo: string; nombre: string; ordenRuta: number }
+/** `dias`: los días ISO (1 = lunes … 7 = domingo) en que el plan semanal de Pedidos visita la zona (los pedidos viejos no lo traen). */
+export interface ZonaReparto { codigo: string; nombre: string; ordenRuta: number; dias?: number[] }
 export const NOMBRE_DIA_ISO: Record<number, string> = { 1: 'Lunes', 2: 'Martes', 3: 'Miércoles', 4: 'Jueves', 5: 'Viernes', 6: 'Sábado', 7: 'Domingo' }
 
 export interface PedidoDescartado { indice: number; referencia?: string; motivo: string }
@@ -90,6 +91,7 @@ export function ruteoDe(crudo: Record<string, unknown>): Pick<PedidoSnapshot, 'z
   if (esObjeto(z) && texto(z.codigo)) {
     const orden = n(z.ordenRuta ?? z.orden_ruta)
     out.zonaReparto = { codigo: texto(z.codigo)!, nombre: texto(z.nombre) ?? texto(z.codigo)!, ordenRuta: Number.isFinite(orden) ? orden : 9999 }
+    if (Array.isArray(z.dias)) out.zonaReparto.dias = [...new Set(z.dias.map(Number).filter((d) => Number.isInteger(d) && d >= 1 && d <= 7))].sort((a, b) => a - b)
   }
   const od = n(crudo.ordenDistrito ?? crudo.orden_distrito)
   if (Number.isFinite(od)) out.ordenDistrito = od

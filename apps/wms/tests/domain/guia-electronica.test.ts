@@ -52,12 +52,12 @@ describe('el mensaje a Nubefact', () => {
       transportista_placa_numero: 'BKW757', conductor_documento_numero: '40123456', conductor_nombre: 'Luis', conductor_apellidos: 'Quispe', conductor_numero_licencia: 'Q99887766', punto_de_partida_ubigeo: '150119', punto_de_llegada_ubigeo: '120101',
     })
     expect(p.items).toHaveLength(2)
-    expect(p.items[0]).toEqual({ unidad_de_medida: 'NIU', codigo: 'P-1', descripcion: 'Paracetamol 500 mg · lote L2515 · vence 30/06/2028', cantidad: '20' })
+    expect(p.items[0]).toEqual({ unidad_de_medida: 'NIU', codigo: 'P-1', descripcion: 'Paracetamol 500 mg · LOTE: L2515 · F.V.: 30/06/2028', cantidad: '20' })
   })
 
   it('la observación de almacenamiento trae el pedido, la Orden de Salida y los lotes con su vencimiento, y no pasa de 500 caracteres', () => {
     const o = observacionDeGuia(datos())
-    expect(o).toContain('Pedido PED-101'); expect(o).toContain('Orden de Salida OS-2026-00001'); expect(o).toContain('lote L2515 vence 06-2028')
+    expect(o.startsWith('ALMACENAR A TEMPERATURA NO MAYOR A 30°C. ')).toBe(true); expect(o).toContain('Pedido PED-101'); expect(o).toContain('Orden de Salida OS-2026-00001'); expect(o).toContain('LOTE: L2515 F.V.: 06-2028')
     expect(observacionDeGuia(datos({ lineas: Array.from({ length: 80 }, (_, i) => ({ productoCodigo: `P-${i}`, producto: 'X', lote: `LOTE-LARGO-${i}`, vence: '2028-01-31', cantidad: 1 })) })).length).toBeLessThanOrEqual(500)
   })
 

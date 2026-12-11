@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claveDeOrden, clavePlanParada, filtrarOrdenesPlanificables, fueraDeCorte, horaLima, motivoFaltaContingencia, ordenSugerido, validarPlan, type OrdenPlanificable, type PedidoPlanificable, type VehiculoVista } from '@/domain/rutas'
+import { claveDeOrden, diaIsoDe, diasPorZona, vaElDia, zonasDelDia, clavePlanParada, filtrarOrdenesPlanificables, fueraDeCorte, horaLima, motivoFaltaContingencia, ordenSugerido, validarPlan, type OrdenPlanificable, type PedidoPlanificable, type VehiculoVista } from '@/domain/rutas'
 
 const ped = (n: string, extra: Partial<PedidoPlanificable> = {}): PedidoPlanificable => ({ pedidoId: n, numero: `PED-${n}`, cliente: `Cliente ${n}`, lineas: 1, unidades: 10, importadoEn: '2026-10-14T15:00:00Z', cambioPorRevisar: false, sinCatalogo: [], ...extra })
 const veh = (extra: Partial<VehiculoVista> = {}): VehiculoVista => ({ id: 'v1', placa: 'ABC-123', tipo: 'PROPIO', calificado: false, aptoCadenaFrio: false, activo: true, ...extra })
@@ -94,5 +94,27 @@ describe('paradas por orden (SA-6): venta manual sin pedido en la bandeja, muest
     expect(filtrarOrdenesPlanificables(lista, 'clinica').map((o) => o.salidaId)).toEqual(['2'])
     expect(filtrarOrdenesPlanificables(lista, '2012345').map((o) => o.salidaId)).toEqual(['1'])
     expect(filtrarOrdenesPlanificables(lista, '')).toHaveLength(2)
+  })
+})
+
+describe('las salidas van por días: zonas del día de la ruta', () => {
+  const z = (codigo: string, nombre: string, ordenRuta: number, dias?: number[]) => ({ codigo, nombre, ordenRuta, dias })
+  const norte = z('NORTE', 'Norte', 5, [1, 4]), centro = z('CENTRO', 'Centro', 3, [1, 3]), sur = z('SUR', 'Sur', 1, [2, 5])
+  it('el día ISO de una fecha', () => {
+    expect(diaIsoDe('2026-12-14')).toBe(1)
+    expect(diaIsoDe('2026-12-13')).toBe(7)
+  })
+  it('el lunes solo Norte y Centro; provincia y sin zona siempre', () => {
+    const ps = [{ zonaReparto: norte }, { zonaReparto: centro }, { zonaReparto: sur }, {}]
+    const dias = diasPorZona(ps)
+    expect(ps.map((p) => vaElDia(p, 1, dias))).toEqual([true, true, false, true])
+    expect(zonasDelDia(ps, 1, dias)).toEqual(['Centro', 'Norte'])
+    expect(ps.map((p) => vaElDia(p, 5, dias))).toEqual([false, false, true, true])
+  })
+  it('pedidos viejos sin `dias`: se juntan los días planificados de su zona', () => {
+    const viejo = (dia: number) => ({ zonaReparto: z('CENTRO', 'Centro', 3), diaPlanificado: dia })
+    const dias = diasPorZona([viejo(1), viejo(3)])
+    expect(vaElDia(viejo(1), 3, dias)).toBe(true)
+    expect(vaElDia(viejo(1), 2, dias)).toBe(false)
   })
 })

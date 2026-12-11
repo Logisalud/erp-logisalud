@@ -360,3 +360,12 @@ Reglas 3, 6 y 7 de Gerencia (28-nov-2026). **(3)** Al firmar Katia el acta organ
 - Sin rastro visible: la pantalla, el PDF y el Excel muestran la fecha y hora nuevas sin «(corregida)», sin pie de corrección y sin lista de «Fecha y hora corregidas». El bloque «Cambiar fecha y hora» solo lo ve DT.
 - El registro interno sigue en la base (`wms.actas_ajustes_fecha`, solo agregar, y `wms.audit_events`), por la regla «nada se borra ni se oculta»; no se muestra en las actas.
 - La 0082 se aplica a mano.
+
+## Guías del piloto, pedidos por planificar y ruta por días (0083, 2026-12-11)
+- «Emitir guía» fallaba con «La serie TTT1 ya está confirmada para producción»: el correlativo real se había confirmado durante el piloto. La 0083 lo impide con `modo_piloto = si` (la pantalla tampoco lo ofrece). Aplicada a mano y TTT1 vuelto a «sin confirmar» (correlativo inicial PENDIENTE), con registro en `audit_events` (`guia_correlativo_revertido`). Sebas: TTT1 en Nubefact es de prueba; para producción cambia las credenciales.
+- Guía Nubefact: «LOTE:» y «F.V.:» en ítems y observaciones; las observaciones empiezan siempre con «ALMACENAR A TEMPERATURA NO MAYOR A 30°C».
+- Pedidos → WMS: el contrato trae `cliente.ubigeo`, el celular (contacto principal o, si no hay, el WhatsApp de la ficha) y `zona_reparto.dias` (plan semanal). Las copias ya importadas no cambian (mismo número de versión).
+- Pedidos (datos): San Isidro y Lince pasan de Centro a Lima Moderna, según el plan semanal de Sebas (Lun Norte+Centro, Mar Lima Moderna+Sur, Mié Centro+Este, Jue Norte+Este, Vie Lima Moderna+Sur).
+- Armado de ruta: «Pedidos por planificar» y «Cargar zona» solo ofrecen pedidos con orden abierta y sin guía (la pre-guía sí cuenta); de entrada solo las zonas del día de la ruta (casilla para ver todo; provincia y sin zona salen siempre).
+- Hoja «Ruta del día»: columna BULTOS (de la conformidad).
+- Órdenes de salida: filtro por fecha de creación (desde / hasta).

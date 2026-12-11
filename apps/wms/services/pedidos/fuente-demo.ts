@@ -20,7 +20,8 @@ export function pedidosDemo(productos: readonly ProductoDemo[], consulta: number
   // P8: zonas de reparto sintéticas con la forma de lo que entregará Pedidos (`zona_reparto`, `orden_distrito`, `dia_planificado` ISO 1..7, `fecha_planificada`)
   const proxima = (dia: number) => { const d = new Date(`${hoy}T12:00:00Z`); const hoyIso = ((d.getUTCDay() + 6) % 7) + 1; d.setUTCDate(d.getUTCDate() + ((dia - hoyIso + 7) % 7)); return d.toISOString().slice(0, 10) }
   const ruteo = (zona: 'centro' | 'norte' | 'sur', ordenDistrito: number, dia: number) => ({
-    zona_reparto: zona === 'centro' ? { codigo: 'LIMA-CENTRO', nombre: 'Lima Centro', orden_ruta: 1 } : zona === 'norte' ? { codigo: 'LIMA-NORTE', nombre: 'Lima Norte', orden_ruta: 2 } : { codigo: 'LIMA-SUR', nombre: 'Lima Sur', orden_ruta: 3 },
+    // `dias`: en la demo cada zona se visita todos los días, para que las pruebas no dependan del día de la semana (el filtro «zonas del día» se prueba en el dominio)
+    zona_reparto: { ...(zona === 'centro' ? { codigo: 'LIMA-CENTRO', nombre: 'Lima Centro', orden_ruta: 1 } : zona === 'norte' ? { codigo: 'LIMA-NORTE', nombre: 'Lima Norte', orden_ruta: 2 } : { codigo: 'LIMA-SUR', nombre: 'Lima Sur', orden_ruta: 3 }), dias: [1, 2, 3, 4, 5, 6, 7] },
     orden_distrito: ordenDistrito, dia_planificado: dia, fecha_planificada: proxima(dia),
   })
   const lista: unknown[] = [

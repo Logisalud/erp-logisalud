@@ -27,7 +27,7 @@ export type FilaPedido = {
   direccion_snapshot: string | null;
   razon_social_snapshot: string | null;
   vendedor_snapshot: string | null;
-  customer: { id: string; razon_social: string; ruc_o_documento: string | null } | null;
+  customer: { id: string; razon_social: string; ruc_o_documento: string | null; whatsapp?: string | null } | null;
   payment_term: { nombre: string } | null;
   items: Array<{
     id: string;
@@ -67,7 +67,8 @@ export type DatosRuteo = {
   plan: PlanSemanal;
 };
 
-export type ZonaRepartoContrato = { codigo: string; nombre: string; orden_ruta: number };
+/** `dias`: los días ISO (1 = lunes … 7 = domingo) en que el plan semanal visita la zona: el WMS arma la ruta de cada día con sus zonas. */
+export type ZonaRepartoContrato = { codigo: string; nombre: string; orden_ruta: number; dias: number[] };
 
 export type RuteoContrato = {
   zona_reparto: ZonaRepartoContrato | null;
@@ -162,7 +163,7 @@ export function ruteoDelPedido(
   const proximo = distancias[0];
 
   return {
-    zona_reparto: { codigo: zona.codigo, nombre: zona.nombre, orden_ruta: zona.orden_ruta },
+    zona_reparto: { codigo: zona.codigo, nombre: zona.nombre, orden_ruta: zona.orden_ruta, dias: ruteo.plan.filter((p) => p.zonaIds.includes(zona.id)).map((p) => p.dia).sort((a, b) => a - b) },
     orden_distrito: u.orden_distrito,
     dia_planificado: proximo ? proximo.dia : null,
     fecha_planificada: proximo
@@ -228,7 +229,8 @@ export function armarPedidoContrato(
   if (p.direccion_snapshot) pedido.cliente.direccion = p.direccion_snapshot;
   if (distrito) pedido.cliente.distrito = distrito;
   if (p.ubigeo_snapshot?.trim()) pedido.cliente.ubigeo = p.ubigeo_snapshot.trim();
-  const telefono = p.customer?.id ? aux.telefonos?.[p.customer.id]?.trim() : undefined;
+  // el teléfono del contacto principal; si no hay, el celular (WhatsApp) de la ficha del cliente
+  const telefono = (p.customer?.id ? aux.telefonos?.[p.customer.id]?.trim() : undefined) || p.customer?.whatsapp?.trim() || undefined;
   if (telefono) pedido.cliente.telefono = telefono;
   if (p.vendedor_snapshot) pedido.vendedor = p.vendedor_snapshot;
   if (p.payment_term?.nombre) pedido.condicionPago = p.payment_term.nombre;

@@ -164,7 +164,7 @@ describe("ruteo: zona de reparto, orden y día planificado", () => {
 
   it("zona con un solo día: toca ese día y esa fecha", () => {
     expect(ruteoDelPedido("150119", ruteo, SABADO)).toEqual({
-      zona_reparto: { codigo: "SUR", nombre: "Sur", orden_ruta: 1 },
+      zona_reparto: { codigo: "SUR", nombre: "Sur", orden_ruta: 1, dias: [2] },
       orden_distrito: 6,
       dia_planificado: 2,
       fecha_planificada: "2026-11-10",
@@ -210,7 +210,7 @@ describe("ruteo: zona de reparto, orden y día planificado", () => {
 
   it("zona que no está en el plan: lleva zona y orden, pero sin día ni fecha", () => {
     expect(ruteoDelPedido("150999", ruteo, SABADO)).toEqual({
-      zona_reparto: { codigo: "SINPLAN", nombre: "Sin plan", orden_ruta: 9 },
+      zona_reparto: { codigo: "SINPLAN", nombre: "Sin plan", orden_ruta: 9, dias: [] },
       orden_distrito: 1,
       dia_planificado: null,
       fecha_planificada: null,
@@ -235,5 +235,11 @@ describe("teléfono del cliente para la hoja del transportista", () => {
     expect(con.pedidos[0].cliente.telefono).toBe("995021257");
     const sin = armarRespuestaContrato([base], aux, new Date("2026-10-14T12:00:00Z"));
     expect(sin.pedidos[0].cliente.telefono).toBeUndefined();
+  });
+  it("sin contacto con teléfono, sale el celular (WhatsApp) de la ficha del cliente", () => {
+    const conWsp = { ...base, customer: { ...base.customer!, whatsapp: " 987654321 " } };
+    expect(armarRespuestaContrato([conWsp], aux, new Date("2026-10-14T12:00:00Z")).pedidos[0].cliente.telefono).toBe("987654321");
+    const ambos = armarRespuestaContrato([conWsp], { ...aux, telefonos: { [base.customer!.id]: "995021257" } }, new Date("2026-10-14T12:00:00Z"));
+    expect(ambos.pedidos[0].cliente.telefono).toBe("995021257");
   });
 });

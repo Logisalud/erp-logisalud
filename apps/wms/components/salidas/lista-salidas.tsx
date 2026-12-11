@@ -28,8 +28,10 @@ export function ListaSalidas({ salidas, verCambios, puedeTraer = false, puedeCre
   const [q, setQ] = useState('')
   const [estado, setEstado] = useState<'' | EstadoOrden>('')
   const [soloPreGuia, setSoloPreGuia] = useState(false)
+  const [desde, setDesde] = useState('')
+  const [hasta, setHasta] = useState('')
   const porEnviar = useMemo(() => salidas.filter((s) => s.preGuia && !s.guia).length, [salidas])
-  const vistas = useMemo(() => filtrarSalidas(salidas, { q, estado, soloPreGuia }), [salidas, q, estado, soloPreGuia])
+  const vistas = useMemo(() => filtrarSalidas(salidas, { q, estado, soloPreGuia, desde, hasta }), [salidas, q, estado, soloPreGuia, desde, hasta])
   return (
     <div className="space-y-4" data-testid="lista-salidas">
       <div className="flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-white p-4">
@@ -45,6 +47,14 @@ export function ListaSalidas({ salidas, verCambios, puedeTraer = false, puedeCre
             {ESTADOS_ORDEN.map((x) => <option key={x} value={x}>{ETIQUETA_ESTADO_ORDEN[x]}</option>)}
           </select>
         </div>
+        <div>
+          <label htmlFor="desde-salidas" className="etiqueta">Creada desde</label>
+          <input id="desde-salidas" type="date" className="campo" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} data-testid="filtro-desde" />
+        </div>
+        <div>
+          <label htmlFor="hasta-salidas" className="etiqueta">Creada hasta</label>
+          <input id="hasta-salidas" type="date" className="campo" value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} data-testid="filtro-hasta" />
+        </div>
         {(porEnviar > 0 || soloPreGuia) && <button type="button" className={soloPreGuia ? 'btn-primary' : 'btn-secondary'} aria-pressed={soloPreGuia} onClick={() => setSoloPreGuia((v) => !v)} data-testid="filtro-pre-guia"><FileClock className="h-5 w-5" aria-hidden />Pre-guías por enviar ({porEnviar})</button>}
         {verCambios && <Link href="/salidas/cambios-fefo" className="btn-secondary" data-testid="ir-cambios-fefo">Cambios fuera de FEFO</Link>}
       </div>
@@ -52,7 +62,7 @@ export function ListaSalidas({ salidas, verCambios, puedeTraer = false, puedeCre
       {vistas.length === 0 ? (
         salidas.length === 0
           ? <SalidasVacio puedeTraer={puedeTraer} puedeCrear={puedeCrear} />
-          : <SalidasSinCoincidencias alQuitar={() => { setQ(''); setEstado(''); setSoloPreGuia(false) }} />
+          : <SalidasSinCoincidencias alQuitar={() => { setQ(''); setEstado(''); setSoloPreGuia(false); setDesde(''); setHasta('') }} />
       ) : (
         <>
           <div className="relative hidden overflow-x-auto rounded-lg border border-gray-200 bg-white md:block">

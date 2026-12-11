@@ -315,3 +315,37 @@ export function filtrarYOrdenarPorDistrito<T extends { distrito?: string }>(pedi
 export function resumenVersion(motivo: string, paradas: number): string { return `${motivo} · ${paradas} ${paradas === 1 ? 'parada' : 'paradas'}` }
 
 export const totalUnidades = (paradas: readonly Pick<ParadaVista, 'unidades'>[]) => paradas.reduce((t, p) => t + p.unidades, 0)
+
+/** Día ISO (1 = lunes … 7 = domingo) de una fecha AAAA-MM-DD. */
+export function diaIsoDe(fecha: string): number {
+  const [a, m, d] = fecha.split('-').map(Number)
+  return new Date(Date.UTC(a, m - 1, d)).getUTCDay() || 7
+}
+
+/**
+ * Los días de cada zona según el plan semanal de Pedidos. Si el pedido trae `zonaReparto.dias`, manda eso; los pedidos viejos solo traen su
+ * `diaPlanificado` (el próximo día de su zona cuando se importó), así que se juntan los de todos los pedidos de la misma zona.
+ */
+export function diasPorZona(pedidos: readonly Pick<PedidoPlanificable, 'zonaReparto' | 'diaPlanificado'>[]): Map<string, Set<number>> {
+  const plan = new Map<string, Set<number>>(), visto = new Map<string, Set<number>>()
+  for (const p of pedidos) {
+    const z = p.zonaReparto; if (!z) continue
+    if (z.dias) { const x = plan.get(z.codigo) ?? new Set<number>(); z.dias.forEach((d) => x.add(d)); plan.set(z.codigo, x) }
+    else if (p.diaPlanificado) { const x = visto.get(z.codigo) ?? new Set<number>(); x.add(p.diaPlanificado); visto.set(z.codigo, x) }
+  }
+  for (const [z, ds] of visto) if (!plan.has(z)) plan.set(z, ds)
+  return plan
+}
+
+/** ¿El pedido va en una ruta de ese día? Sin zona (provincia o sin ubigeo) o con una zona sin días conocidos: siempre se ofrece. */
+export function vaElDia(p: Pick<PedidoPlanificable, 'zonaReparto'>, dia: number, dias: ReadonlyMap<string, ReadonlySet<number>>): boolean {
+  const ds = p.zonaReparto ? dias.get(p.zonaReparto.codigo) : undefined
+  return !ds || ds.size === 0 || ds.has(dia)
+}
+
+/** Los nombres de las zonas que tocan ese día (en el orden de ruta de Pedidos), para decirlo en pantalla. */
+export function zonasDelDia(pedidos: readonly Pick<PedidoPlanificable, 'zonaReparto'>[], dia: number, dias: ReadonlyMap<string, ReadonlySet<number>>): string[] {
+  const zs = new Map<string, ZonaReparto>()
+  for (const p of pedidos) if (p.zonaReparto && dias.get(p.zonaReparto.codigo)?.has(dia)) zs.set(p.zonaReparto.codigo, p.zonaReparto)
+  return [...zs.values()].sort((a, b) => a.ordenRuta - b.ordenRuta).map((z) => z.nombre)
+}
