@@ -17,4 +17,9 @@ describe('buscar salidas', () => {
     expect(filtrarSalidas(S, { q: 'SAL-2026-00002', etapa: '' }).map((s) => s.id)).toEqual(['2'])
     expect(filtrarSalidas(S, { q: 'os-9', etapa: '' }).map((s) => s.id)).toEqual(['2'])
   })
+  it('por fecha de creación (desde y hasta, inclusive)', () => {
+    expect(filtrarSalidas(S, { q: '', desde: '2026-11-10', hasta: '2026-11-10' }).length).toBe(S.length)
+    expect(filtrarSalidas(S, { q: '', desde: '2026-11-11' })).toEqual([])
+    expect(filtrarSalidas(S, { q: '', hasta: '2026-11-09' })).toEqual([])
+  })
 })

@@ -49,7 +49,7 @@ export async function cargarPedidosListosParaWms(ahora = new Date()): Promise<Re
       .select(
         `id, numero, estado, fecha_envio, fecha_creacion, updated_at,
          ubigeo_snapshot, direccion_snapshot, razon_social_snapshot, vendedor_snapshot,
-         customer:customers(id, razon_social, ruc_o_documento),
+         customer:customers(id, razon_social, ruc_o_documento, whatsapp),
          payment_term:payment_terms(nombre),
          items:order_items(id, cantidad, product:products(codigo_interno, descripcion, presentacion))`,
       )

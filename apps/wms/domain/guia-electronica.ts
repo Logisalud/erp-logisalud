@@ -234,11 +234,14 @@ export interface PayloadNubefact {
 /** Segundo paso de Nubefact: con serie y número se consulta si SUNAT ya aceptó la guía (y recién entonces trae PDF, XML y CDR). */
 export interface PayloadConsulta { operacion: 'consultar_guia'; tipo_de_comprobante: 7; serie: string; numero: number }
 
-/** Observación de almacenamiento: el pedido, la Orden de Salida y los lotes con su vencimiento (línea por lote en BX). */
+/** Lo que va siempre, al inicio de las observaciones de toda guía (Sebas, 11-dic-2026). */
+export const OBSERVACION_FIJA_GUIA = 'ALMACENAR A TEMPERATURA NO MAYOR A 30°C'
+
+/** Observación de almacenamiento: la indicación fija de temperatura, el pedido, la Orden de Salida y los lotes con su vencimiento (línea por lote en BX). */
 export function observacionDeGuia(d: DatosGuia): string {
-  const lotes = d.lineas.map((l) => `${l.productoCodigo} lote ${l.lote}${l.vence ? ` vence ${ddmmaaaa(l.vence).slice(3)}` : ''}`).join('; ')
+  const lotes = d.lineas.map((l) => `${l.productoCodigo} LOTE: ${l.lote}${l.vence ? ` F.V.: ${ddmmaaaa(l.vence).slice(3)}` : ''}`).join('; ')
   const clase = d.tipo === 'MUESTRA' ? 'Muestra sin valor comercial. ' : d.tipo === 'PROVEEDOR' ? 'Devolución al proveedor. ' : ''
-  return `Almacenamiento y distribución. ${clase}${d.pedidoNumero ? `Pedido ${d.pedidoNumero}. ` : ''}Orden de Salida ${d.salidaNumero}. ${lotes}`.slice(0, 500)
+  return `${OBSERVACION_FIJA_GUIA}. Almacenamiento y distribución. ${clase}${d.pedidoNumero ? `Pedido ${d.pedidoNumero}. ` : ''}Orden de Salida ${d.salidaNumero}. ${lotes}`.slice(0, 500)
 }
 
 export function construirPayloadNubefact(d: DatosGuia, t: TrasladoGuia, hoy: string, numero: number): PayloadNubefact {
@@ -254,7 +257,7 @@ export function construirPayloadNubefact(d: DatosGuia, t: TrasladoGuia, hoy: str
     punto_de_partida_ubigeo: d.partida.ubigeo, punto_de_partida_direccion: d.partida.direccion.slice(0, 150), punto_de_partida_codigo_establecimiento_sunat: '0000',
     punto_de_llegada_ubigeo: sinEspacios(d.destinatario.ubigeo), punto_de_llegada_direccion: sinEspacios(d.destinatario.direccion).slice(0, 150), punto_de_llegada_codigo_establecimiento_sunat: '0000',
     enviar_automaticamente_al_cliente: 'false',
-    items: d.lineas.map((l) => ({ unidad_de_medida: 'NIU', codigo: l.productoCodigo, descripcion: `${l.producto} · lote ${l.lote}${l.vence ? ` · vence ${ddmmaaaa(l.vence).replace(/-/g, '/')}` : ''}`.slice(0, 250), cantidad: String(l.cantidad) })),
+    items: d.lineas.map((l) => ({ unidad_de_medida: 'NIU', codigo: l.productoCodigo, descripcion: `${l.producto} · LOTE: ${l.lote}${l.vence ? ` · F.V.: ${ddmmaaaa(l.vence).replace(/-/g, '/')}` : ''}`.slice(0, 250), cantidad: String(l.cantidad) })),
   }
 }
 

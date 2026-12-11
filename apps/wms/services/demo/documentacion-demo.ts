@@ -13,7 +13,7 @@ import { registrar, type EstadoDemo } from './estado'
 import { alertar, ahora, estadoE, falla, nuevoId } from './entradas-demo'
 import { claveDeParada, desp, type NumeracionSerieDemo, type RutaDemo, type SalidaDemo } from './despacho-demo'
 import {
-  MENSAJE_SIN_CORRELATIVO, MENSAJE_SIN_PERMISO_NUMERACION, mensajeGuiaEnCurso, mensajeSerieConfirmada, puedeAdministrarNumeracion, validarCorrelativoInicial, type EstadoCorrelativo,
+  MENSAJE_PILOTO_SIN_CORRELATIVO_REAL, MENSAJE_SIN_CORRELATIVO, MENSAJE_SIN_PERMISO_NUMERACION, mensajeGuiaEnCurso, mensajeSerieConfirmada, puedeAdministrarNumeracion, validarCorrelativoInicial, type EstadoCorrelativo,
 } from '@/domain/numeracion-guias'
 import type { ExtrasLsFr } from '@/domain/ls-fr-43-03'
 import { detalleUsoConductor } from '@/domain/conductor-documentos'
@@ -420,6 +420,7 @@ export class DocumentacionDemo extends DocumentosDemo implements RepositorioDocu
   async confirmarCorrelativoGuia(serie: string, inicial: number, nota: string | undefined, actor: Actor): Promise<ResultadoAccion> {
     const e = estadoE(); await this.sembrarDespacho(e)
     if (!puedeAdministrarNumeracion(actor.roles)) return falla(MENSAJE_SIN_PERMISO_NUMERACION)
+    if (modoPilotoDemo(e) === 'si') return falla(MENSAJE_PILOTO_SIN_CORRELATIVO_REAL)
     const malo = validarCorrelativoInicial(inicial); if (malo) return falla(malo)
     const k = serie.trim().toUpperCase()
     const n = this.numeracionDe(e, k)

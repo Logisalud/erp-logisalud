@@ -366,7 +366,7 @@ export class DespachoDemo extends PedidosDemo implements RepositorioRutas {
       const lineas = s.lineas.filter((l) => l.estado !== 'CANCELADA')
       return {
         id: p.id, secuencia: p.secuencia, clave: claveDeParada(p), origen: 'ORDEN', salidaId: s.id, tipoOrden: s.tipo, pedidoNumero: s.pedidoNumero ?? s.numero, cliente: cm?.razonSocial ?? '', ruc: cm?.ruc,
-        direccion: cm?.direccion, lineas: lineas.length, unidades: lineas.reduce((t, l) => t + l.cantidad, 0), salidaNumero: s.numero, stock, excepcionCorte: p.excepcionCorte, motivoExcepcion: p.motivoExcepcion,
+        direccion: cm?.direccion, lineas: lineas.length, unidades: lineas.reduce((t, l) => t + l.cantidad, 0), salidaNumero: s.numero, bultos: s.bultosConformidad, stock, excepcionCorte: p.excepcionCorte, motivoExcepcion: p.motivoExcepcion,
       }
     }
     const f = fila!
@@ -374,7 +374,7 @@ export class DespachoDemo extends PedidosDemo implements RepositorioRutas {
     return {
       id: p.id, secuencia: p.secuencia, clave: claveDeParada(p), origen: 'PEDIDO', pedidoId: f.snapshot.pedidoId, salidaId: s?.id, tipoOrden: s?.tipo, pedidoNumero: f.snapshot.numero, cliente: c.nombre, ruc: c.ruc, direccion: c.direccion, distrito: c.distrito,
       ventanaCita: c.ventanaCita, telefono: c.telefono, vendedor: f.snapshot.vendedor, condicionPago: f.snapshot.condicionPago, lineas: f.snapshot.lineas.length, unidades: f.snapshot.lineas.reduce((t, l) => t + l.cantidad, 0),
-      salidaNumero: s?.numero, stock, excepcionCorte: p.excepcionCorte, motivoExcepcion: p.motivoExcepcion,
+      salidaNumero: s?.numero, bultos: s?.bultosConformidad, stock, excepcionCorte: p.excepcionCorte, motivoExcepcion: p.motivoExcepcion,
     }
   }
 
@@ -404,7 +404,7 @@ export class DespachoDemo extends PedidosDemo implements RepositorioRutas {
       lineas: f.snapshot.lineas.length, unidades: f.snapshot.lineas.reduce((t, l) => t + l.cantidad, 0), importadoEn: f.importadoEn,
       enRuta: enRuta.get(f.snapshot.pedidoId), cambioPorRevisar: f.cambioPendiente,
       // la suite de siempre (WMS_DEMO_RUTA_SIN_ORDEN=1) arma rutas con pedidos sin orden; la demo real, como producción, solo ofrece los que ya tienen su orden
-      conOrden: process.env.WMS_DEMO_RUTA_SIN_ORDEN === '1' ? undefined : !!f.salida && d.salidas.some((s) => s.numero === f.salida && s.estado !== 'CANCELADA'),
+      conOrden: process.env.WMS_DEMO_RUTA_SIN_ORDEN === '1' ? undefined : !!f.salida && d.salidas.some((s) => s.numero === f.salida && s.estado === 'ABIERTA' && !(d.guias ?? []).some((g) => g.salidaId === s.id && g.guia.estado === 'VIGENTE')),
       sinCatalogo: f.snapshot.lineas.filter((l) => !codigos.has(l.productoCodigo.toUpperCase())).map((l) => l.productoCodigo),
     }))
   }

@@ -28,7 +28,7 @@ const ChipRequisito = ({ r }: { r: RequisitoDocumental }) => {
 }
 
 /** Después de la conformidad: la guía de remisión (se registra su número a mano) y el paquete documental de los lotes que salen. */
-export function PanelDocumentacion({ salioYa, paquete, roles, datos, modo, bloqueo: bloqueoNubefact, hoy, eventos, numeracion, greCliente }: { salioYa?: boolean; paquete: PaqueteSalida; roles: readonly Rol[]; datos: DatosGuia | null; modo: ModoNubefact; bloqueo?: string; hoy: string; eventos: EventoPedidos[]; numeracion?: EstadoCorrelativo | null; greCliente?: { numero?: string; salidaId: string; conArchivo: boolean } }) {
+export function PanelDocumentacion({ salioYa, paquete, roles, datos, modo, bloqueo: bloqueoNubefact, hoy, eventos, numeracion, greCliente, piloto }: { piloto?: boolean; salioYa?: boolean; paquete: PaqueteSalida; roles: readonly Rol[]; datos: DatosGuia | null; modo: ModoNubefact; bloqueo?: string; hoy: string; eventos: EventoPedidos[]; numeracion?: EstadoCorrelativo | null; greCliente?: { numero?: string; salidaId: string; conArchivo: boolean } }) {
   const { pendiente, mensaje, ejecutar } = useAccion()
   const [resultado, setResultado] = useState<string | null>(null)
   const [numero, setNumero] = useState(greCliente?.numero ?? '')
@@ -90,7 +90,8 @@ export function PanelDocumentacion({ salioYa, paquete, roles, datos, modo, bloqu
             </details>
           </div>
         )}
-        {numeracion && paquete.guia?.origen !== 'CLIENTE' && paquete.guia?.origen !== 'PANEL' && datos?.guiaModo !== 'PANEL' && !greCliente && (puedeEmitirGuia(roles) || puedeAdministrarNumeracion(roles)) && <div className="mt-3"><NumeracionGuias estado={numeracion} modo={modo} roles={roles} /></div>}
+        {/* en el piloto la numeración no se administra aquí (TTT1 es de prueba): el recuadro solo estorbaba */}
+        {numeracion && !piloto && paquete.guia?.origen !== 'CLIENTE' && paquete.guia?.origen !== 'PANEL' && datos?.guiaModo !== 'PANEL' && !greCliente && (puedeEmitirGuia(roles) || puedeAdministrarNumeracion(roles)) && <div className="mt-3"><NumeracionGuias estado={numeracion} modo={modo} roles={roles} piloto={piloto} /></div>}
         {paquete.guiasAnuladas.length > 0 && (
           <details className="mt-3 text-sm text-gray-700" data-testid="guias-anuladas"><summary className="cursor-pointer">Guías anuladas ({paquete.guiasAnuladas.length})</summary>
             <ul className="mt-1 space-y-1">{paquete.guiasAnuladas.map((g) => <li key={g.id} className="tabular">{g.numero}{g.casoAnulacion ? ` (caso ${g.casoAnulacion})` : ''} — {g.anuladaMotivo}</li>)}</ul></details>

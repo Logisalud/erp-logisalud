@@ -7,10 +7,10 @@ import { ArrowDown, ArrowLeft, ArrowUp, Ban, CheckCircle2, ClipboardList, FileTe
 import { cancelarRutaAccion, confirmarRutaAccion, planificarRutaAccion, registrarMotivoContingenciaAccion } from '@/app/acciones-rutas'
 import {
   ETIQUETA_ESTADO_RUTA, RUTA_EDITABLE, clavePlanParada, distritosDePedidos, filtrarOrdenesPlanificables, filtrarPedidosPlanificables, filtrarYOrdenarPorDistrito, fueraDeCorte, motivoFaltaContingencia, ordenSugerido, validarPlan,
-  paradasDeZona, zonasConPedidos, type OrdenPlanificable, type PanoramaRutas, type PedidoPlanificable, type PlanParada, type RutaVista,
+  diaIsoDe, diasPorZona, paradasDeZona, vaElDia, zonasConPedidos, zonasDelDia, type OrdenPlanificable, type PanoramaRutas, type PedidoPlanificable, type PlanParada, type RutaVista,
 } from '@/domain/rutas'
 import { formatoFechaHora } from '@/domain/fechas'
-import { ordenarPorRuteo } from '@/domain/pedidos-despacho'
+import { NOMBRE_DIA_ISO, ordenarPorRuteo } from '@/domain/pedidos-despacho'
 import { ETIQUETA_TIPO_SALIDA } from '@/domain/salida-manual'
 import type { RegistroLsFrVista } from '@/domain/ls-fr-43-03'
 import { CHIP_AVISO } from '../estilos-opcion'
@@ -58,6 +58,7 @@ export function EditorRuta({ ruta, panorama, registro = null, soloLectura = fals
   const editable = RUTA_EDITABLE.includes(ruta.estado) && !soloLectura
   const [zonaCarga, setZonaCarga] = useState('')
   const [fecha, setFecha] = useState(ruta.fecha)
+  const [soloDelDia, setSoloDelDia] = useState(true)
   const [vehiculoId, setVehiculoId] = useState(ruta.vehiculo?.id ?? '')
   const [conductorId, setConductorId] = useState(ruta.conductor?.id ?? '')
   const [auxiliarId, setAuxiliarId] = useState(ruta.auxiliar?.id ?? '')
@@ -94,8 +95,15 @@ export function EditorRuta({ ruta, panorama, registro = null, soloLectura = fals
   const agregar = (p: PedidoPlanificable) => setParadas((a) => [...a, { pedidoId: p.pedidoId }])
   const agregarOrden = (o: OrdenPlanificable) => setParadas((a) => [...a, { salidaId: o.salidaId }])
   const marcar = (i: number, cambio: Partial<PlanParada>) => setParadas((a) => a.map((x, k) => (k === i ? { ...x, ...cambio } : x)))
-  const cargarZona = () => { if (zonaCarga) setParadas((a) => [...a, ...paradasDeZona(panorama.pedidos, zonaCarga, new Set(a.map((x) => x.pedidoId).filter((x): x is string => !!x)))]) }
-  const zonasDisponibles = zonasConPedidos(panorama.pedidos, new Set(paradas.map((x) => x.pedidoId).filter((x): x is string => !!x)))
+  const conOrdenTodos = panorama.pedidos.filter((p) => p.conOrden !== false)
+  // las salidas van por días (plan semanal de Pedidos): de entrada solo las zonas del día de la ruta; se puede ver todo
+  const diaRuta = diaIsoDe(fecha)
+  const diasZona = diasPorZona(panorama.pedidos)
+  const zonasHoy = zonasDelDia(panorama.pedidos, diaRuta, diasZona)
+  const conOrden = soloDelDia ? conOrdenTodos.filter((p) => vaElDia(p, diaRuta, diasZona)) : conOrdenTodos
+  const ocultosPorDia = conOrdenTodos.length - conOrden.length
+  const cargarZona = () => { if (zonaCarga) setParadas((a) => [...a, ...paradasDeZona(conOrden, zonaCarga, new Set(a.map((x) => x.pedidoId).filter((x): x is string => !!x)))]) }
+  const zonasDisponibles = zonasConPedidos(conOrden, new Set(paradas.map((x) => x.pedidoId).filter((x): x is string => !!x)))
   /** «Ordenar por zona»: con el ruteo de Pedidos, por zona (`orden_ruta`) y distrito (`orden_distrito`); lo que no trae zona, por distrito como siempre. */
   const sugerir = () => setParadas((a) => {
     const conRuteo = a.some((x) => x.pedidoId && pedido.get(x.pedidoId)?.zonaReparto)
@@ -114,7 +122,7 @@ export function EditorRuta({ ruta, panorama, registro = null, soloLectura = fals
   }, { exito: 'Ruta confirmada: ya nació su registro LS-FR.43.03.' })
   const cancelar = () => ejecutar(() => cancelarRutaAccion(ruta.id, motivoCancelar), { refrescar: false, alExito: () => router.push('/rutas') })
 
-  const porAgregar = panorama.pedidos.filter((p) => p.conOrden !== false && !paradas.some((x) => x.pedidoId === p.pedidoId))
+  const porAgregar = conOrden.filter((p) => !paradas.some((x) => x.pedidoId === p.pedidoId))
   const distritos = distritosDePedidos(porAgregar)
   const disponibles = filtrarYOrdenarPorDistrito(filtrarPedidosPlanificables(porAgregar, q), distritoFiltro, ordenDistrito)
   const ordenesDisponibles = filtrarOrdenesPlanificables(panorama.ordenes.filter((o) => !paradas.some((x) => clavePlanParada(x) === o.clave)), q)
@@ -241,6 +249,10 @@ export function EditorRuta({ ruta, panorama, registro = null, soloLectura = fals
 
       <section aria-labelledby="t-agregar" className="space-y-3">
         <h2 id="t-agregar" className="font-heading text-xl font-semibold uppercase tracking-wide text-gray-900">Pedidos por planificar</h2>
+        <label className="flex items-start gap-2 text-sm text-gray-800" data-testid="solo-del-dia">
+          <input type="checkbox" className="mt-0.5 h-5 w-5 rounded border-gray-300 accent-green-600" checked={soloDelDia} onChange={(e) => setSoloDelDia(e.target.checked)} data-testid="solo-del-dia-check" />
+          <span>Solo las zonas del {NOMBRE_DIA_ISO[diaRuta]?.toLowerCase()}{zonasHoy.length ? `: ${zonasHoy.join(' y ')}` : ''}{soloDelDia && ocultosPorDia > 0 ? <span className="text-gray-600" data-testid="ocultos-por-dia">{` (${ocultosPorDia} ${ocultosPorDia === 1 ? 'pedido de otro día oculto' : 'pedidos de otros días ocultos'})`}</span> : null}. Provincia y pedidos sin zona salen siempre.</span>
+        </label>
         <Buscador id="q-agregar" etiqueta="Buscar pedidos" ayuda="Por número, cliente, RUC o distrito." valor={q} onCambio={setQ} testid="agregar-buscar" />
         <div className="flex flex-wrap items-end gap-3" data-testid="filtros-distrito">
           <div>
@@ -259,7 +271,7 @@ export function EditorRuta({ ruta, panorama, registro = null, soloLectura = fals
             </select>
           </div>
         </div>
-        {disponibles.length === 0 ? <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-sm text-gray-700" data-testid="sin-disponibles">No hay más pedidos con orden de salida para agregar. Un pedido entra a la ruta cuando ya tiene su orden (y, mejor, su conformidad).</p> : (
+        {disponibles.length === 0 ? <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-sm text-gray-700" data-testid="sin-disponibles">No hay más pedidos para agregar. Aquí salen los que ya tienen orden de salida o pre-guía y todavía no tienen guía.</p> : (
           <ul className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200 bg-white" data-testid="lista-disponibles">
             {disponibles.map((p) => {
               const bloqueo = motivoBloqueo(p)
