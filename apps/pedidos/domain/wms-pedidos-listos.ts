@@ -98,6 +98,8 @@ export type PedidoContrato = RuteoContrato & {
     ruc?: string;
     direccion?: string;
     distrito?: string;
+    /** Ubigeo INEI (6 dígitos) de la dirección de entrega: el WMS lo usa para la guía (llegada) y para saber si va a Lima o a provincia. */
+    ubigeo?: string;
     telefono?: string;
   };
   vendedor?: string;
@@ -225,6 +227,7 @@ export function armarPedidoContrato(
   if (ruc) pedido.cliente.ruc = ruc;
   if (p.direccion_snapshot) pedido.cliente.direccion = p.direccion_snapshot;
   if (distrito) pedido.cliente.distrito = distrito;
+  if (p.ubigeo_snapshot?.trim()) pedido.cliente.ubigeo = p.ubigeo_snapshot.trim();
   const telefono = p.customer?.id ? aux.telefonos?.[p.customer.id]?.trim() : undefined;
   if (telefono) pedido.cliente.telefono = telefono;
   if (p.vendedor_snapshot) pedido.vendedor = p.vendedor_snapshot;

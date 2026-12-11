@@ -14,7 +14,7 @@ import { CHIP_AVISO, CHIP_OK } from '../estilos-opcion'
  * «Numeración de guías» (D-162 a D-164): cómo va la serie (TTT1), si el correlativo inicial está confirmado, cuál es la próxima guía y la regla del panel de Nubefact.
  * Quien administra la numeración (Jefe de Transporte o administración del WMS) confirma el primer número cuando Sebas lo indica y, si Nubefact reporta un «salto», lo corrige con un motivo.
  */
-export function NumeracionGuias({ estado, modo, roles }: { estado: EstadoCorrelativo; modo: ModoNubefact; roles: readonly Rol[] }) {
+export function NumeracionGuias({ estado, modo, roles, piloto = false }: { estado: EstadoCorrelativo; modo: ModoNubefact; roles: readonly Rol[]; piloto?: boolean }) {
   const { pendiente, mensaje, ejecutar } = useAccion()
   const [inicial, setInicial] = useState('')
   const [nota, setNota] = useState('')
@@ -49,11 +49,11 @@ export function NumeracionGuias({ estado, modo, roles }: { estado: EstadoCorrela
         {estado.enCurso && <div><dt className="text-gray-600">Enviándose</dt><dd className="text-gray-900" data-testid="numeracion-en-curso">{`${numeroConSerie(estado.serie, estado.enCurso.numero)}${estado.enCurso.salidaNumero ? ` (${estado.enCurso.salidaNumero})` : ''}`}</dd></div>}
       </dl>
       {(estado.sinUsar ?? []).length > 0 && <p className="text-sm text-gray-800">Revisa en Nubefact: <span className="tabular font-medium text-gray-900" data-testid="numeracion-sin-usar">{(estado.sinUsar ?? []).map((x) => numeroConSerie(estado.serie, x.numero)).join(', ')}</span></p>}
-      {!estado.confirmado && <p className="text-sm text-gray-800" data-testid="numeracion-bloqueo">Una guía real no sale hasta confirmar el primer número.</p>}
+      {!estado.confirmado && <p className="text-sm text-gray-800" data-testid="numeracion-bloqueo">{piloto ? 'Estamos en el piloto: las guías son de prueba. El primer número real se confirma al salir a producción.' : 'Una guía real no sale hasta confirmar el primer número.'}</p>}
       <p className="flex items-start gap-2 text-sm text-gray-800" data-testid="regla-panel"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-gray-600" aria-hidden />{REGLA_PANEL_NUBEFACT}</p>
       {mensaje && <Aviso tipo={mensaje.tipo === 'ok' ? 'ok' : 'error'} testid="numeracion-mensaje">{mensaje.texto}</Aviso>}
 
-      {puede && !estado.confirmado && (
+      {puede && !estado.confirmado && !piloto && (
         <form className="space-y-3 rounded-md border border-gray-200 p-3" data-testid="form-confirmar-correlativo" onSubmit={(e) => { e.preventDefault(); if (errorInicial || !inicial.trim()) return; ejecutar(() => confirmarCorrelativoGuiaAccion(estado.serie, Number(inicial), nota), { exito: `Listo: la primera guía real será la ${numeroConSerie(estado.serie, Number(inicial))}. Ya se puede emitir en producción.`, alExito: () => { setInicial(''); setNota('') } }) }}>
           <p className="text-sm font-medium text-gray-900">Confirmar el correlativo inicial</p>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,14rem)_1fr]">

@@ -404,7 +404,7 @@ export class DespachoDemo extends PedidosDemo implements RepositorioRutas {
       lineas: f.snapshot.lineas.length, unidades: f.snapshot.lineas.reduce((t, l) => t + l.cantidad, 0), importadoEn: f.importadoEn,
       enRuta: enRuta.get(f.snapshot.pedidoId), cambioPorRevisar: f.cambioPendiente,
       // la suite de siempre (WMS_DEMO_RUTA_SIN_ORDEN=1) arma rutas con pedidos sin orden; la demo real, como producción, solo ofrece los que ya tienen su orden
-      conOrden: process.env.WMS_DEMO_RUTA_SIN_ORDEN === '1' ? undefined : !!f.salida && d.salidas.some((s) => s.numero === f.salida && s.estado !== 'CANCELADA'),
+      conOrden: process.env.WMS_DEMO_RUTA_SIN_ORDEN === '1' ? undefined : !!f.salida && d.salidas.some((s) => s.numero === f.salida && s.estado === 'ABIERTA' && !(d.guias ?? []).some((g) => g.salidaId === s.id && g.guia.estado === 'VIGENTE')),
       sinCatalogo: f.snapshot.lineas.filter((l) => !codigos.has(l.productoCodigo.toUpperCase())).map((l) => l.productoCodigo),
     }))
   }

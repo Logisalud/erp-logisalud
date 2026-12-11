@@ -39,11 +39,11 @@ async function leerConductorEnDocumentos(personal: readonly PersonalTransporte[]
 
 export class DespachoSupabase extends PedidosSupabase implements RepositorioRutas {
   private async armarRutas(filtroId?: string): Promise<{ rutas: RutaVista[]; vehiculos: VehiculoVista[]; personal: PersonalTransporte[]; planificables: PedidoPlanificable[]; ordenes: OrdenPlanificable[] }> {
-    const [rutas, paradas, versiones, vehiculos, personal, pedidos, salidas, lineas, registros, prods, exclusiones] = await Promise.all([
+    const [rutas, paradas, versiones, vehiculos, personal, pedidos, salidas, lineas, registros, prods, exclusiones, guiasVivas] = await Promise.all([
       traerTodo('rutas', 'wms', '*', ['fecha']), traerTodo('ruta_paradas', 'wms', '*'), traerTodo('ruta_versiones', 'wms', '*', ['version']),
       traerTodo('vehiculos', 'wms', '*', ['placa']), traerTodo('personal_transporte', 'wms', '*', ['nombre']),
       traerTodo('pedidos_despacho', 'wms', '*', ['fecha']), traerTodo('salidas', 'wms', 'id, numero, tipo, origen, estado, pedido_numero, cliente_manual, creada_en'), traerTodo('salida_lineas', 'wms', 'id, salida_id, estado, cantidad'),
-      traerTodo('registros_ls_fr_43_03', 'wms', 'id, ruta_id, estado'), traerTodo('productos', 'catalogo', 'codigo'), traerTodo('carga_exclusiones', 'wms', 'id, ruta_id, salida_id, tipo, motivo'),
+      traerTodo('registros_ls_fr_43_03', 'wms', 'id, ruta_id, estado'), traerTodo('productos', 'catalogo', 'codigo'), traerTodo('carga_exclusiones', 'wms', 'id, ruta_id, salida_id, tipo, motivo'), traerTodo('guias_remision', 'wms', 'id, salida_id, estado'),
     ])
     const exclusionDe = new Map(exclusiones.map((x) => [`${x.ruta_id}:${x.salida_id}`, { tipo: String(x.tipo ?? 'FUERA') as 'FUERA' | 'ANULADO' | 'REPROGRAMADO', motivo: String(x.motivo) }]))
     const vig = pedidos.filter((p) => p.vigente)
@@ -96,7 +96,9 @@ export class DespachoSupabase extends PedidosSupabase implements RepositorioRuta
       }
     })
     const codigos = new Set(prods.map((x) => String(x.codigo).toUpperCase()))
-    const salidaViva = new Set(salidas.filter((so) => so.estado !== 'CANCELADA').map((so) => String(so.id)))
+    // «Pedidos por planificar»: orden ABIERTA (no cancelada ni ya despachada) y sin guía vigente; la pre-guía sí cuenta
+    const conGuia = new Set(guiasVivas.filter((g) => g.estado === 'VIGENTE').map((g) => String(g.salida_id)))
+    const salidaViva = new Set(salidas.filter((so) => so.estado === 'ABIERTA' && !conGuia.has(String(so.id))).map((so) => String(so.id)))
     const planificables: PedidoPlanificable[] = vig.map((p) => {
       const snap = p.snapshot as PedidoSnapshot
       return {

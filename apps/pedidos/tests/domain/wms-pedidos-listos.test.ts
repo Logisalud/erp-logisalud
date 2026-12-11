@@ -60,6 +60,7 @@ describe("armarRespuestaContrato", () => {
           ruc: "20512345671",
           direccion: "Av. Arequipa 1450, Lince",
           distrito: "Lince",
+          ubigeo: "150116",
         },
         vendedor: "Rosa Paredes",
         condicionPago: "Contado",
@@ -130,6 +131,7 @@ describe("armarRespuestaContrato", () => {
     expect(p).not.toHaveProperty("factura");
     expect(p).not.toHaveProperty("observaciones");
     expect(p.cliente).not.toHaveProperty("distrito");
+    expect(p.cliente).not.toHaveProperty("ubigeo");
   });
 
   it("la fecha es el día de Lima", () => {

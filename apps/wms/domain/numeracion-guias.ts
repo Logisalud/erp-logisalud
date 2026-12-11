@@ -85,6 +85,7 @@ export function numeroEsperadoPorNubefact(texto: string | undefined): number | u
 /** Quién confirma o corrige el correlativo: el Jefe de Transporte (dueño de las guías) y la administración del WMS. Espejo de `wms.confirmar_correlativo_guia`. */
 export const puedeAdministrarNumeracion = (roles: readonly Rol[]) => puede(roles, 'anular_guia') || puede(roles, 'configurar')
 export const MENSAJE_SIN_PERMISO_NUMERACION = 'Solo el Jefe de Transporte o la administración del WMS confirman el correlativo de las guías'
+export const MENSAJE_PILOTO_SIN_CORRELATIVO_REAL = 'Estamos en el piloto: el correlativo real de la serie se confirma al salir a producción, no antes (las guías del piloto son de prueba)'
 
 /** El correlativo inicial es el PRIMER número que usará el WMS (un entero de 1 a 99 999 999). */
 export function validarCorrelativoInicial(v: string | number): string | null {

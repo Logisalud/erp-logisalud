@@ -146,7 +146,7 @@ export function DetalleSalida({ salida, puedeEditar, puedePreparar, paquete, gui
       </section>
 
       {paquete && salida.tipo !== 'CLIENTE' && (paquete.conforme || preGuia) && !paquete.guia && <PanelPreGuia salidaId={salida.id} salidaNumero={salida.numero} conforme={paquete.conforme} preGuia={preGuia} puedeGestionar={puedeGestionarPreGuia} />}
-      {paquete && (paquete.conforme || paquete.guia || paquete.guiasAnuladas.length > 0) && <PanelDocumentacion salioYa={esSalidaConfirmada(salida.etapa)} paquete={paquete} roles={roles} datos={guia.datos} modo={guia.modo} bloqueo={guia.bloqueo} hoy={guia.hoy} eventos={guia.eventos} numeracion={guia.numeracion} greCliente={salida.tipo === 'CLIENTE' ? { numero: salida.greNumero, salidaId: salida.id, conArchivo: !!salida.greArchivo } : undefined} />}
+      {paquete && (paquete.conforme || paquete.guia || paquete.guiasAnuladas.length > 0) && <PanelDocumentacion salioYa={esSalidaConfirmada(salida.etapa)} paquete={paquete} roles={roles} datos={guia.datos} modo={guia.modo} bloqueo={guia.bloqueo} hoy={guia.hoy} eventos={guia.eventos} numeracion={guia.numeracion} piloto={piloto} greCliente={salida.tipo === 'CLIENTE' ? { numero: salida.greNumero, salidaId: salida.id, conArchivo: !!salida.greArchivo } : undefined} />}
 
       {salida.tipo === 'PROVEEDOR' && <CorreoProveedor salida={salida} guiaNumero={paquete?.guia?.numero} />}
 
