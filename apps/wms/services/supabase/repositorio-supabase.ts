@@ -14,7 +14,7 @@ import { guardarArchivo } from '../archivos'
 import { procesarFirmaPng } from '../firma-imagen'
 import type { RegistroTareaTraslado } from '@/domain/traslado'
 import type { FirmaGuardada } from '@/domain/firmas-pendientes'
-import { FacturacionSupabase } from './facturacion-supabase'
+import { DevolucionesSupabase } from './devoluciones-supabase'
 import { hoyLima } from '@/lib/hoy-lima'
 import { camposFichaATexto, camposFichaDesdeTexto, type CampoFicha } from '@/domain/regulatorio'
 
@@ -35,7 +35,7 @@ export function mapearRegulatorio(r: Fila): Regulatorio {
   }
 }
 
-export class RepositorioSupabase extends FacturacionSupabase implements Repositorio {
+export class RepositorioSupabase extends DevolucionesSupabase implements Repositorio {
   async panorama(): Promise<Panorama> {
     const [props, poss, asigs, docs, prods, regs, lotes, saldos, ficha] = await Promise.all([
       traerTodo('propietarios', 'wms'),
