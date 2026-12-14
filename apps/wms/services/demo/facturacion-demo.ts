@@ -55,7 +55,7 @@ export class FacturacionDemo extends TransportistasDemo implements RepositorioFa
     if (!s) return null
     const g = await this.guiaDe(e, salidaId); const d = await this.datosGuia(salidaId)
     return {
-      salidaId, salidaNumero: s.numero, pedidoId: s.pedidoId || undefined, pedidoNumero: d?.pedidoNumero ?? s.pedidoNumero, guia: g?.guia, esPreGuia: !!g?.esPreGuia, lineas: d?.lineas ?? [],
+      salidaId, salidaNumero: s.numero, pedidoId: s.pedidoId || `demo-salida:${s.id}`, pedidoNumero: d?.pedidoNumero ?? s.pedidoNumero ?? s.numero, guia: g?.guia, esPreGuia: !!g?.esPreGuia, lineas: d?.lineas ?? [],
       facturaSerie: 'FFF1', notaCreditoSerie: 'FC01', observaciones: 'Mi número de cuenta BCP Soles es 1917315019079.\nMi número de cuenta interbancaria es 00219100731501907958.', referencial: 0.1,
     }
   }
@@ -63,7 +63,7 @@ export class FacturacionDemo extends TransportistasDemo implements RepositorioFa
   async preciosDelPedido(pedidoId: string): Promise<{ ok: true; precios: PreciosPedido } | { ok: false; mensaje: string }> {
     const e = estadoE(); await this.sembrarDespacho(e)
     const p = e.pedidos?.filas.find((f) => f.vigente && f.snapshot.pedidoId === pedidoId)?.snapshot
-    if (!p) return { ok: false, mensaje: 'Pedidos no encuentra ese pedido.' }
+    if (!p) return this.preciosDesdeLaGuia(e, pedidoId)
     const dias = Number(/(\d{1,3})/.exec(p.condicionPago ?? '')?.[1] ?? 0)
     return {
       ok: true,
@@ -72,6 +72,25 @@ export class FacturacionDemo extends TransportistasDemo implements RepositorioFa
         cliente: { nombre: p.cliente.nombre, documento: p.cliente.ruc ?? '', direccion: p.cliente.direccion ?? 'AV. DEMOSTRACIÓN 123 - LIMA', tipoComprobante: 'FACTURA' },
         vendedor: { nombre: p.vendedor, codigo: 'CRP1001' }, condicionPago: p.condicionPago ? { nombre: p.condicionPago, dias } : undefined,
         lineas: p.lineas.map((l) => ({ productoCodigo: l.productoCodigo, descripcion: l.descripcion, unidad: 'BX', cantidad: l.cantidad, precioUnitario: Math.round(precioDemo(l.productoCodigo) * 100) / 100, afectacion: 'GRAVADO' as const, tasaIgv: 18 })),
+      },
+    }
+  }
+
+  /**
+   * Solo en la demo: una orden de ejemplo sin pedido en la bandeja (orden manual o de apoyo) se factura con lo de su guía y precios de ejemplo, para que todas las
+   * órdenes de «Por facturar» se puedan probar. En Supabase los precios salen siempre de Pedidos.
+   */
+  private async preciosDesdeLaGuia(e: EstadoDemo, pedidoId: string): Promise<{ ok: true; precios: PreciosPedido } | { ok: false; mensaje: string }> {
+    const s = desp(e).salidas.find((x) => (x.pedidoId && x.pedidoId === pedidoId) || `demo-salida:${x.id}` === pedidoId)
+    const d = s ? await this.datosGuia(s.id) : null
+    if (!s || !d) return { ok: false, mensaje: 'Pedidos no encuentra ese pedido.' }
+    return {
+      ok: true,
+      precios: {
+        pedidoId, numero: d.pedidoNumero ?? s.pedidoNumero ?? s.numero,
+        cliente: { nombre: d.destinatario.nombre ?? 'CLIENTE DE EJEMPLO', documento: d.destinatario.ruc ?? '20100000029', direccion: d.destinatario.direccion || 'AV. DEMOSTRACIÓN 123 - LIMA', tipoComprobante: 'FACTURA' },
+        vendedor: { nombre: 'Vendedor de ejemplo', codigo: 'CRP1001' }, condicionPago: { nombre: 'Crédito 30 días', dias: 30 },
+        lineas: d.lineas.map((l) => ({ productoCodigo: l.productoCodigo, descripcion: l.producto, unidad: 'BX', cantidad: l.cantidad, precioUnitario: Math.round(precioDemo(l.productoCodigo) * 100) / 100, afectacion: 'GRAVADO' as const, tasaIgv: 18 })),
       },
     }
   }
