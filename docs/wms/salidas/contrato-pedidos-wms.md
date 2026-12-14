@@ -118,3 +118,16 @@ El aviso de guía emitida a Pedidos lleva `pedido_numero` aunque la orden siga p
 - `q` de 3 a 80 caracteres: «3611» o «PED-3611» busca por número; 8 a 11 dígitos, por RUC o DNI del cliente; lo demás, por razón social (`ilike`, sin comodines).
 - Devuelve `{ pedidos: [...] }`, hasta 8, los más recientes primero, **sin borradores** (`DRAFT`): `pedidoId`, `numero`, `estado`, `fecha`, `cliente { ruc, razonSocial, direccion, ubigeo }`, `vendedor`.
 - En el WMS, el campo «N.° de pedido» de la orden tipo A busca desde 3 letras y, al elegir, llena el cliente, la dirección, el ubigeo y el vendedor. Se puede seguir escribiendo el número a mano. Un pedido que ya llegó por la bandeja o que ya tiene orden sigue mostrando su aviso.
+
+## Stock del almacén hacia Pedidos (0087, 14-dic-2026) — APAGADO hasta el go-live
+
+Pedidos pregunta y el WMS responde (GET firmado; nada escribe en el otro lado).
+
+- **Ruta del WMS:** `GET /wms/api/integracion/stock-pedidos`. Se firma con el mismo `WMS_PEDIDOS_SECRETO` y los encabezados `x-wms-timestamp` / `x-wms-firma`; la cadena firmada lleva la ruta **sin** el basePath: `/api/integracion/stock-pedidos`.
+- **Doble llave:** además de la firma, la ruta usa un token (`WMS_STOCK_PEDIDOS_TOKEN` en el WMS) cuyo SHA-256 vive en `wms.parametros.stock_pedidos_token_hash`. La función `wms.stock_para_pedidos` la llama el rol `anon` y sin ese token no devuelve nada.
+- **Interruptor:** `stock_pedidos_habilitado` (de fábrica `false`; la aplicación no lo puede cambiar). Apagado responde 503 `APAGADO`.
+- **Qué responde:** por producto (código) y lote, la cantidad exacta: solo APROBADO en áreas de Aprobados, de Logisalud, menos lo comprometido; sin vencidos; `vence_pronto` si vence en menos de 90 días (`stock_pedidos_dias_vence_pronto`). Además `sin_reservar` (órdenes abiertas sin stock asignado) y `pedidos_considerados` (pedidos que el WMS ya tomó como orden).
+- **En Pedidos:** `STOCK_DESDE_WMS=1` lo enciende (apagado, sigue el archivo del almacén). El disponible = lotes − `sin_reservar` − líneas de los pedidos enviados y no despachados que NO están en `pedidos_considerados`. Los que vencen pronto se cuentan y el buscador lo dice («Stock: 102 (20 vencen en menos de 90 días)»). Si el WMS no responde, vuelve al archivo y lo registra.
+
+**Para encenderlo (el 1-ene-2027, con el stock inicial cargado y con OK de Sebas):** aplicar la 0087 en el WMS; generar un token, guardar su SHA-256 en `stock_pedidos_token_hash` y el token en `WMS_STOCK_PEDIDOS_TOKEN` (WMS, producción); `WMS_URL` en Pedidos (la URL pública del WMS con `/wms`); poner `stock_pedidos_habilitado = 'true'` (administrador de la base) y `STOCK_DESDE_WMS=1` en Pedidos.
+

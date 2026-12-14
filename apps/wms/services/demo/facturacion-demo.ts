@@ -3,7 +3,7 @@
 import { hoyEnLima } from '@/domain/fechas'
 import {
   devueltoPorItem, numeroComprobante, puedeFacturar, type BorradorFactura, type ComprobanteVista, type ContextoFactura, type LineaComprobante, type MotivoNotaCredito,
-  type PorFacturarVista, type PreciosPedido, type TotalesComprobante,
+  type GuiaPendienteAnular, type PorFacturarVista, type PreciosPedido, type TotalesComprobante,
 } from '@/domain/facturacion'
 import type { ModoNubefact } from '@/domain/guia-electronica'
 import { ahora, estadoE, falla, nuevoId } from './entradas-demo'
@@ -30,6 +30,25 @@ export class FacturacionDemo extends TransportistasDemo implements RepositorioFa
     return null
   }
 
+  /** 0086 en la demo: la última exclusión de la carga hecha después de la guía (la pre-guía de la demo no guarda su hora: cuenta toda exclusión). */
+  private async pendienteDe(e: EstadoDemo, salidaId: string): Promise<GuiaPendienteAnular | null> {
+    const s = desp(e).salidas.find((x) => x.id === salidaId)
+    if (!s || s.estado === 'CANCELADA') return null
+    const g = await this.guiaDe(e, salidaId)
+    if (!g) return null
+    const vig = (desp(e).guias ?? []).find((x) => x.salidaId === salidaId && x.guia.estado === 'VIGENTE')
+    const desde = vig?.guia.registradaEn ?? ''
+    const ex = Object.values(desp(e).carga ?? {}).flatMap((c) => c.exclusiones).filter((x) => x.salidaId === salidaId && x.en >= desde).sort((a, b) => b.en.localeCompare(a.en))[0]
+    return ex ? { salidaId, salidaNumero: s.numero, guia: g.guia, esPreGuia: g.esPreGuia, motivo: ex.motivo, tipo: ex.tipo ?? 'FUERA', desde: ex.en } : null
+  }
+
+  async guiasPendientesDeAnular(_actor: Actor): Promise<GuiaPendienteAnular[]> {
+    const e = estadoE(); await this.sembrarDespacho(e)
+    const out: GuiaPendienteAnular[] = []
+    for (const s of desp(e).salidas) { const p = await this.pendienteDe(e, s.id); if (p) out.push(p) }
+    return out.sort((a, b) => b.desde.localeCompare(a.desde))
+  }
+
   private facturaViva(e: EstadoDemo, salidaId: string) { return fact(e).comprobantes.find((c) => c.tipo === 'FACTURA' && c.salidaId === salidaId && c.estado !== 'DESCARTADO') }
 
   async ordenesPorFacturar(actor: Actor): Promise<PorFacturarVista[]> {
@@ -43,7 +62,8 @@ export class FacturacionDemo extends TransportistasDemo implements RepositorioFa
       const d = await this.datosGuia(s.id)
       const lineas = d?.lineas ?? []
       out.push({ salidaId: s.id, salidaNumero: s.numero, pedidoId: s.pedidoId || undefined, pedidoNumero: d?.pedidoNumero ?? s.pedidoNumero, cliente: d?.destinatario.nombre ?? '', ruc: d?.destinatario.ruc,
-        guia: g.guia, esPreGuia: g.esPreGuia, fecha: g.fecha, unidades: lineas.reduce((t, l) => t + l.cantidad, 0), lineas: lineas.length })
+        guia: g.guia, esPreGuia: g.esPreGuia, fecha: g.fecha, unidades: lineas.reduce((t, l) => t + l.cantidad, 0), lineas: lineas.length,
+        ...await this.pendienteDe(e, s.id).then((pa) => (pa ? { pendienteAnular: { motivo: pa.motivo, tipo: pa.tipo } } : {})) })
     }
     return out.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.salidaNumero.localeCompare(a.salidaNumero))
   }
@@ -118,6 +138,7 @@ export class FacturacionDemo extends TransportistasDemo implements RepositorioFa
     if (s.motivo && s.motivo !== 'VENTA') return falla('Solo se factura una orden de venta')
     const g = await this.guiaDe(e, s.id)
     if (!g) return falla('La orden todavía no tiene pre-guía')
+    if (await this.pendienteDe(e, s.id)) return falla('Esta guía está pendiente de anular: el pedido se dejó fuera de la salida. Anúlala; no se factura')
     if (this.facturaViva(e, s.id)) return falla('Esta orden ya tiene su factura')
     const malo = validar(b.cliente.documento, b.cliente.direccion, b.lineas, b.totales.total); if (malo) return falla(malo)
     const id = nuevoId()

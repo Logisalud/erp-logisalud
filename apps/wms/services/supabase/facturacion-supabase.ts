@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { numeroComprobante, type BorradorFactura, type ComprobanteVista, type ContextoFactura, type EstadoComprobante, type LineaComprobante, type MotivoNotaCredito, type PorFacturarVista, type TipoComprobante, type TotalesComprobante } from '@/domain/facturacion'
+import { numeroComprobante, type BorradorFactura, type ComprobanteVista, type ContextoFactura, type EstadoComprobante, type GuiaPendienteAnular, type LineaComprobante, type MotivoNotaCredito, type PorFacturarVista, type TipoComprobante, type TotalesComprobante } from '@/domain/facturacion'
 import type { LineaGuia } from '@/domain/documentacion'
 import type { ModoNubefact } from '@/domain/guia-electronica'
 import { preciosDePedidos } from '../pedidos/precios-pedido'
@@ -16,11 +16,26 @@ const totales = (f: Fila): TotalesComprobante => ({ gravada: Number(f.total_grav
 
 export class FacturacionSupabase extends TransportistasSupabase implements RepositorioFacturacion {
   async ordenesPorFacturar(_actor: Actor): Promise<PorFacturarVista[]> {
-    const { data, error } = await rpc('ordenes_por_facturar', {})
+    const [{ data, error }, pendientes] = await Promise.all([rpc('ordenes_por_facturar', {}), this.guiasPendientesDeAnular(_actor)])
     if (error) throw new Error(mensajeHumano(error))
+    const porSalida = new Map(pendientes.map((p) => [p.salidaId, p]))
+    return ((data ?? []) as Fila[]).map((f) => {
+      const pa = porSalida.get(String(f.salida_id))
+      return {
+        salidaId: String(f.salida_id), salidaNumero: String(f.salida_numero), pedidoId: s(f.pedido_id), pedidoNumero: s(f.pedido_numero), cliente: String(f.cliente ?? ''), ruc: s(f.ruc),
+        guia: String(f.guia), esPreGuia: Boolean(f.es_pre_guia), fecha: dia(f.fecha), unidades: Number(f.unidades ?? 0), lineas: Number(f.lineas ?? 0),
+        ...(pa ? { pendienteAnular: { motivo: pa.motivo, tipo: pa.tipo } } : {}),
+      }
+    })
+  }
+
+  async guiasPendientesDeAnular(_actor: Actor): Promise<GuiaPendienteAnular[]> {
+    // Sin la 0086 aplicada la función no existe: no hay pendientes que mostrar (no se frena la pantalla).
+    const { data, error } = await rpc('guias_pendientes_de_anular', {})
+    if (error) return []
     return ((data ?? []) as Fila[]).map((f) => ({
-      salidaId: String(f.salida_id), salidaNumero: String(f.salida_numero), pedidoId: s(f.pedido_id), pedidoNumero: s(f.pedido_numero), cliente: String(f.cliente ?? ''), ruc: s(f.ruc),
-      guia: String(f.guia), esPreGuia: Boolean(f.es_pre_guia), fecha: dia(f.fecha), unidades: Number(f.unidades ?? 0), lineas: Number(f.lineas ?? 0),
+      salidaId: String(f.salida_id), salidaNumero: String(f.salida_numero), guia: String(f.guia), esPreGuia: Boolean(f.es_pre_guia), motivo: String(f.motivo ?? ''),
+      tipo: (s(f.tipo) ?? 'FUERA') as GuiaPendienteAnular['tipo'], desde: String(f.desde),
     }))
   }
 

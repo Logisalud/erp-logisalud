@@ -1,10 +1,12 @@
-import type { BorradorFactura, ComprobanteVista, ContextoFactura, LineaComprobante, MotivoNotaCredito, PorFacturarVista, PreciosPedido, TotalesComprobante } from '@/domain/facturacion'
+import type { BorradorFactura, GuiaPendienteAnular, ComprobanteVista, ContextoFactura, LineaComprobante, MotivoNotaCredito, PorFacturarVista, PreciosPedido, TotalesComprobante } from '@/domain/facturacion'
 import type { ModoNubefact } from '@/domain/guia-electronica'
 import type { Actor, ResultadoAccion } from './repositorio'
 
 /** Facturación desde la pre-guía (0085): Facturación arma la factura con lo despachado y los precios de Pedidos; la nota de crédito sale de una factura emitida. */
 export interface RepositorioFacturacion {
   ordenesPorFacturar(actor: Actor): Promise<PorFacturarVista[]>
+  /** 0086: guías (o pre-guías) de pedidos que se dejaron fuera de la salida: se anulan y no se facturan. */
+  guiasPendientesDeAnular(actor: Actor): Promise<GuiaPendienteAnular[]>
   contextoFactura(salidaId: string, actor: Actor): Promise<ContextoFactura | null>
   /** Los precios de Pedidos al momento de facturar (en la demo, precios de ejemplo). */
   preciosDelPedido(pedidoId: string): Promise<{ ok: true; precios: PreciosPedido } | { ok: false; mensaje: string }>
