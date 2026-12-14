@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { exigirArea } from '@logisalud/auth/api';
 import { AREAS_ESCRITURA, AREAS_LECTURA } from '@/lib/autorizacion';
-import { documentosPendientesDeIngreso } from '@/lib/factoring';
+import { claveFactoring, documentosPendientesDeIngreso, letrasPendientesDeIngreso } from '@/lib/factoring';
 
 export async function GET(req: NextRequest) {
   const auth = await exigirArea(AREAS_LECTURA);
@@ -150,6 +150,18 @@ export async function POST(req: NextRequest) {
       { error: 'Esta factura está en factoring (canjeada, pendiente del ingreso al banco). Regístrala desde Factoring → Ingreso al banco, no acá.' },
       { status: 400 }
     );
+
+  // Lo mismo para una LETRA vendida al factor: el cobro ya no le corresponde
+  // al cliente. Se mira el par (documento, letra), no la factura entera: otra
+  // letra de la misma factura puede seguir cobrándose normal.
+  if (letra_id) {
+    const letrasEnFactoring = await letrasPendientesDeIngreso(db, [documento_id]);
+    if (letrasEnFactoring.has(claveFactoring(documento_id, letra_id)))
+      return NextResponse.json(
+        { error: 'Esa letra está en factoring (canjeada, pendiente del ingreso al banco). Regístrala desde Factoring → Ingreso al banco, no acá.' },
+        { status: 400 }
+      );
+  }
 
   // Sin límite de monto: v_cobros ya usa GREATEST(0,...) para que el saldo no baje de cero
 
