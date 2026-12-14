@@ -513,6 +513,18 @@ export interface ReporteDevoluciones {
   cierre: Record<Ambito, TramoReporte>
   porMotivo: { motivo: string; casos: number }[]
   total: number
+  /** Casos por estado (en el orden de ESTADOS_CASO, solo los que tienen casos). */
+  porEstado: { estado: EstadoCaso; casos: number }[]
+  /** La matriz los aprobó sola. */
+  automaticas: number
+  /** Fueron a excepción (aprobadas, rechazadas o todavía por aprobar). */
+  excepciones: { total: number; aprobadas: number; rechazadas: number; porAprobar: number }
+  /** Recojos que llegaron pasadas las horas del plazo («Fuera de 72 h»). */
+  fuera72h: number
+  /** Días calendario del conteo verificado a la fecha de la nota de crédito. */
+  diasANc: TramoReporte
+  /** Notas que pasaron `diasAlertaNc` días hábiles sin enviarse (alerta, no meta). */
+  notasDemoradas: number
 }
 
 const tramo = (dias: number[]): TramoReporte => ({
@@ -521,12 +533,16 @@ const tramo = (dias: number[]): TramoReporte => ({
 /** Inicio del retiro: Lima, el retiro anotado; provincia, el recojo de Green. */
 const retiroDe = (c: CasoDevolucion) => (c.ambito === 'PROVINCIA' ? c.hitosGreen.find((h) => h.hito === 'RECOJO')?.fecha : c.retiradoEn) ?? null
 
-export function reporteDevoluciones(casos: readonly CasoDevolucion[], motivos: readonly MotivoDevolucion[] = MOTIVOS_DE_FABRICA): ReporteDevoluciones {
+/** Sin metas ni semáforos (D-42). Los casos «Ejemplo» de la demostración no cuentan. Con `hoy`, cuenta también las notas demoradas. */
+export function reporteDevoluciones(casos: readonly CasoDevolucion[], motivos: readonly MotivoDevolucion[] = MOTIVOS_DE_FABRICA, hoy?: string,
+  p: Pick<ParametrosDevolucion, 'diasAlertaNc'> = PARAMETROS_DE_FABRICA): ReporteDevoluciones {
   const r = { LIMA: [] as number[], PROVINCIA: [] as number[] }
   const ci = { LIMA: [] as number[], PROVINCIA: [] as number[] }
   const conteo = new Map<string, number>()
-  for (const c of casos) {
-    if (c.ejemplo) continue
+  const nc: number[] = []
+  const reales = casos.filter((c) => !c.ejemplo)
+  for (const c of reales) {
+    if (c.verificacion && c.nota?.fecha) nc.push(Math.max(0, diasEntre(c.verificacion.en, c.nota.fecha)))
     const ret = c.origen === 'RECOJO_POSTERIOR' ? retiroDe(c) : null
     if (ret) r[c.ambito].push(Math.max(0, diasEntre(c.creadoEn, ret)))
     if (c.verificacion && c.nota?.enviadaEn) ci[c.ambito].push(Math.max(0, diasEntre(c.verificacion.en, c.nota.enviadaEn)))
@@ -536,9 +552,103 @@ export function reporteDevoluciones(casos: readonly CasoDevolucion[], motivos: r
     recojo: { LIMA: tramo(r.LIMA), PROVINCIA: tramo(r.PROVINCIA) },
     cierre: { LIMA: tramo(ci.LIMA), PROVINCIA: tramo(ci.PROVINCIA) },
     porMotivo: [...conteo.entries()].map(([m, n]) => ({ motivo: motivoPorCodigo(m, motivos)?.nombre ?? m, casos: n })).sort((a, b) => b.casos - a.casos || a.motivo.localeCompare(b.motivo)),
-    total: casos.filter((c) => !c.ejemplo).length,
+    total: reales.length,
+    porEstado: ESTADOS_CASO.map((estado) => ({ estado, casos: reales.filter((c) => c.estado === estado).length })).filter((x) => x.casos > 0),
+    automaticas: reales.filter((c) => c.decision?.resultado === 'AUTOMATICA').length,
+    excepciones: {
+      total: reales.filter((c) => c.evaluacion?.resultado === 'EXCEPCION').length,
+      aprobadas: reales.filter((c) => c.decision?.resultado === 'EXCEPCION_APROBADA').length,
+      rechazadas: reales.filter((c) => c.decision?.resultado === 'RECHAZADA').length,
+      porAprobar: reales.filter((c) => c.estado === 'POR_APROBAR').length,
+    },
+    fuera72h: reales.filter((c) => c.evaluacion?.fuera72h).length,
+    diasANc: tramo(nc),
+    notasDemoradas: hoy ? reales.filter((c) => notaDemorada(c, hoy, p)).length : 0,
   }
 }
+
+/** Los casos creados entre dos fechas (YYYY-MM-DD, inclusive), para el reporte de un periodo. */
+export const casosDelPeriodo = (casos: readonly CasoDevolucion[], desde: string, hasta: string) => casos.filter((c) => c.creadoEn.slice(0, 10) >= desde && c.creadoEn.slice(0, 10) <= hasta)
+
+// ── Fase B: recojo, retiro, canje, formato y enlace ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Quién elabora el LS-POE.57.01 y quién lo firma (lo sanitario no cambia: acta organoléptica de Sandra y firma de Katia). */
+export const ELABORA_FORMATO = 'Sandra (Asistente de Dirección Técnica)'
+export const FIRMA_FORMATO = 'Katia (Directora Técnica)'
+/** El código del documento está por confirmar con Katia (el encabezado del formato mezcla LS-POE.13.05 y LS-POE.57.01). */
+export const NOTA_CODIGO_FORMATO = 'por confirmar con Katia'
+
+/**
+ * Lo aprobado que ya está en el Área de Devoluciones y se puede contar: sin la baja de guía pendiente; un recojo en Lima, con el retiro anotado; uno de provincia,
+ * con todos los hitos de Green (hasta la entrega en Lurín). La base (0088) exige lo mismo en `registrar_conteo_devolucion`.
+ */
+export function listoParaContar(c: Pick<CasoDevolucion, 'estado' | 'tareas' | 'origen' | 'ambito' | 'retiradoEn' | 'hitosGreen'>): boolean {
+  if (c.estado !== 'APROBADO') return false
+  if (c.tareas.some((t) => t.tipo === 'BAJA_GUIA' && !t.cerradaEn)) return false
+  if (c.origen === 'RECOJO_POSTERIOR' && c.ambito === 'LIMA') return !!c.retiradoEn
+  if (c.origen === 'RECOJO_POSTERIOR' && c.ambito === 'PROVINCIA') return siguienteHitoGreen(c.hitosGreen) === null
+  return true
+}
+
+/** Programar el recojo (Lima): solo un recojo posterior aprobado, sin retiro anotado, y en una fecha de hoy en adelante (se puede reprogramar). */
+export function validarProgramarRecojo(c: Pick<CasoDevolucion, 'estado' | 'origen' | 'ambito' | 'retiradoEn'>, fecha: string, hoy: string): string | null {
+  if (c.origen !== 'RECOJO_POSTERIOR' || c.ambito !== 'LIMA') return 'Solo se programa el recojo de un recojo posterior en Lima.'
+  if (c.estado !== 'APROBADO') return 'El recojo se programa cuando el caso está aprobado.'
+  if (c.retiradoEn) return 'La mercadería ya se retiró.'
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return 'Escribe la fecha del recojo.'
+  if (fecha < hoy) return 'La fecha del recojo no puede ser pasada.'
+  return null
+}
+
+/** Registrar el retiro (Lima): después de programar el recojo; la fecha no puede ser futura ni anterior a la creación del caso. */
+export function validarRetiro(c: Pick<CasoDevolucion, 'estado' | 'origen' | 'ambito' | 'retiradoEn' | 'recojoProgramado' | 'creadoEn'>, fecha: string, hoy: string): string | null {
+  if (c.origen !== 'RECOJO_POSTERIOR' || c.ambito !== 'LIMA') return 'Solo se registra el retiro de un recojo posterior en Lima.'
+  if (c.estado !== 'APROBADO') return 'El retiro se registra cuando el caso está aprobado.'
+  if (!c.recojoProgramado) return 'Primero programa el recojo.'
+  if (c.retiradoEn) return 'El retiro ya está registrado.'
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return 'Escribe la fecha del retiro.'
+  if (fecha > hoy) return 'La fecha del retiro no puede ser futura.'
+  if (fecha < c.creadoEn.slice(0, 10)) return 'La fecha del retiro no puede ser anterior al caso.'
+  return null
+}
+
+export interface EntradaCanje { recogido: string; entregado: string; documento: string }
+/** Canje: con el conteo verificado se anota el producto recogido, el entregado y su documento; cierra lo comercial sin nota de crédito. */
+export function validarCanje(c: Pick<CasoDevolucion, 'estado' | 'resolucion' | 'cierreComercial'>, e: EntradaCanje): string | null {
+  if (c.resolucion !== 'CANJE') return 'Este caso se resuelve con nota de crédito, no con canje.'
+  if (c.estado !== 'VERIFICADO') return 'El canje se registra después del conteo verificado.'
+  if (c.cierreComercial) return 'Lo comercial ya está cerrado.'
+  if (!e.recogido.trim()) return 'Escribe el producto que se recogió.'
+  if (!e.entregado.trim()) return 'Escribe el producto que se entregó a cambio.'
+  if (!e.documento.trim()) return 'Escribe el documento del canje (guía u otro).'
+  return null
+}
+
+/** El enlace público de provincia: `<origen><basePath>/devolucion/<token>`. */
+export const direccionEnlaceDevolucion = (origen: string, prefijo: string, token: string) => `${origen}${prefijo}/devolucion/${encodeURIComponent(token)}`
+
+/** El caso que ve el cliente desde el enlace (solo lo de su guía: ni personal, ni precios, ni ubicaciones). */
+export interface CasoParaCliente {
+  numero: string
+  cliente: string
+  guia?: string
+  lineas: { id: string; productoCodigo: string; producto: string; lote: string; vence?: string | null; despachada: number }[]
+}
+export type RespuestaEnlaceDevolucion =
+  | { estado: 'OK'; caso: CasoParaCliente; correo: string }
+  | { estado: 'ENVIADO'; numero: string; correo: string }
+  | { estado: 'NO_ENCONTRADO' }
+  | { estado: 'ESPERA'; esperaSegundos: number }
+  | { estado: 'ERROR' }
+export type RespuestaEnvioDevolucion =
+  | { estado: 'OK'; numero: string; resultado: 'AUTOMATICA' | 'EXCEPCION'; correo: string }
+  | { estado: 'INVALIDO'; mensaje: string }
+  | { estado: 'ENVIADO'; numero: string; correo: string }
+  | { estado: 'NO_ENCONTRADO' }
+  | { estado: 'ESPERA'; esperaSegundos: number }
+  | { estado: 'ERROR' }
+export const TEXTO_ENLACE_DEVOLUCION_INVALIDO = 'No encontramos una devolución con esos datos, o el enlace ya venció. Revisa tu RUC (11 números) o pide un enlace nuevo.'
+export const TEXTO_ERROR_DEVOLUCION = 'No pudimos abrir tu devolución en este momento. Intenta de nuevo en unos minutos.'
 
 // ── Lista: búsqueda y filtros ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 

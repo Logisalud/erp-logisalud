@@ -1,12 +1,15 @@
 // Devoluciones DEV-01 fase A en la demostración (memoria): mismas reglas que la migración 0088 (`orden_para_devolucion`, `crear_caso_devolucion`,
 // `decidir_excepcion_devolucion`, `registrar_conteo_devolucion`, `verificar_conteo_devolucion`, `registrar_nota_devolucion`, `cerrar_tarea_baja_guia`,
-// `marcar_aviso_devolucion`). Las órdenes de origen, los casos sembrados y las facturas de pista que no salen de la demo son de ejemplo y llevan «Ejemplo».
+// `marcar_aviso_devolucion`) y fase B (`programar_recojo_devolucion`, `registrar_retiro_devolucion`, `registrar_hito_devolucion`, `registrar_canje_devolucion`,
+// `revisar_notas_demoradas`, `crear_enlace_devolucion`, `devolucion_por_enlace`, `enviar_devolucion_por_enlace`). Las órdenes de origen, los casos sembrados y las facturas de pista que no salen de la demo son de ejemplo y llevan «Ejemplo».
+import { createHash, randomBytes } from 'node:crypto'
 import { hoyEnLima } from '@/domain/fechas'
 import {
-  ETIQUETA_ORIGEN, MOTIVOS_DE_FABRICA, PARAMETROS_DE_FABRICA, destinosDe, esRechazoTotal, evaluarMatriz, motivoPorCodigo, numeroCaso, puedeAprobarDevoluciones,
-  puedeContarDevolucion, puedeGestionarDevoluciones, puedeRegistrarNota, puedeVerDevoluciones, validarCaso, validarConteo,
-  type AvisoDevolucion, type CasoDevolucion, type ConteoLinea, type DestinoAviso, type EntradaCaso, type FacturaCandidata, type LineaCaso, type MotivoDevolucion,
-  type ParametrosDevolucion, type TipoAviso,
+  ETIQUETA_HITO_GREEN, ETIQUETA_ORIGEN, MOTIVOS_DE_FABRICA, PARAMETROS_DE_FABRICA, destinosDe, diasHabilesEntre, esRechazoTotal, evaluarMatriz, motivoPorCodigo, numeroCaso,
+  puedeAprobarDevoluciones, puedeContarDevolucion, puedeGestionarDevoluciones, puedeRegistrarNota, puedeVerDevoluciones, validarCanje, validarCaso, validarConteo,
+  validarEnvioCliente, validarHitoGreen, validarProgramarRecojo, validarRetiro,
+  type AvisoDevolucion, type CasoDevolucion, type ConteoLinea, type DestinoAviso, type EntradaCanje, type EntradaCaso, type EnvioCliente, type FacturaCandidata, type HitoGreen,
+  type LineaCaso, type MotivoDevolucion, type ParametrosDevolucion, type RespuestaEnlaceDevolucion, type RespuestaEnvioDevolucion, type TipoAviso,
 } from '@/domain/devoluciones'
 import { modoEjemplos } from '@/lib/demo'
 import { ahora, conIdsDeterministas, estadoE, falla, nuevoId } from './entradas-demo'
@@ -17,8 +20,19 @@ import type { Actor, ResultadoAccion } from '../repositorio'
 import type { NotaDevolucion, OrdenOrigenDevolucion, RepositorioDevoluciones, ResultadoCasoNuevo } from '../repositorio-devoluciones'
 
 interface OrdenEjemplo extends OrdenOrigenDevolucion { ejemplo: true }
-interface DevolucionesDemoEstado { casos: CasoDevolucion[]; avisos: AvisoDevolucion[]; ultimo: Record<number, number>; sembrado: boolean }
-const dev = (e: EstadoDemo): DevolucionesDemoEstado => ((e as EstadoDemo & { devoluciones?: DevolucionesDemoEstado }).devoluciones ??= { casos: [], avisos: [], ultimo: {}, sembrado: false })
+interface EnlaceDemo { id: string; casoId: string; hash: string; creadoEn: number; venceEn: number; revocadoEn?: number; usadoEn?: number }
+interface IntentoDemo { ip: string; clave: string; ok: boolean; en: number }
+interface DevolucionesDemoEstado { casos: CasoDevolucion[]; avisos: AvisoDevolucion[]; ultimo: Record<number, number>; sembrado: boolean; enlaces: EnlaceDemo[]; intentos: IntentoDemo[] }
+const dev = (e: EstadoDemo): DevolucionesDemoEstado => {
+  const d = ((e as EstadoDemo & { devoluciones?: DevolucionesDemoEstado }).devoluciones ??= { casos: [], avisos: [], ultimo: {}, sembrado: false, enlaces: [], intentos: [] })
+  d.enlaces ??= []; d.intentos ??= []
+  return d
+}
+const hash = (t: string) => createHash('sha256').update(t, 'utf8').digest('hex')
+const QUINCE_MIN = 15 * 60_000
+const DIA = 86_400_000
+/** Pruebas: lo que la demo guarda de los enlaces (solo hashes) y simular el vencimiento. */
+export const enlacesDevolucionDemo = (e: EstadoDemo) => dev(e).enlaces
 
 const diaMas = (dias: number, base = hoyEnLima()) => { const d = new Date(`${base}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10) }
 const horasAtras = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
@@ -118,6 +132,7 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
   /** El mismo cuerpo que `crear_caso_devolucion`: lo despachado sale de la guía, la matriz decide y el rechazo total deja la tarea de baja. */
   private crearEn(e: EstadoDemo, en: EntradaCaso, actor: Actor, origen: OrdenOrigenDevolucion | null): ResultadoAccion<ResultadoCasoNuevo> {
     if (en.origen === 'RECHAZO_ENTREGA' && !origen) return falla('El rechazo en la entrega sale de una orden con guía: búscala por guía, pedido u orden.')
+    if (en.esperarCliente) return this.crearEsperandoCliente(e, en, actor, origen)
     const lineas: LineaCaso[] = en.lineas.map((l) => {
       // lo despachado sale de la guía (producto y lote); sin orden o sin ese lote en la guía, no se sabe
       const enGuia = origen?.lineas.filter((x) => x.productoCodigo === l.productoCodigo.trim() && x.lote.toUpperCase() === l.lote.trim().toUpperCase()) ?? []
@@ -158,6 +173,30 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
     }
     registrar(e, actor, 'devolucion_creada', 'devolucion_casos', c.id, `${c.numero} · ${evaluacion.resultado}`)
     return { ok: true, id: c.id, numero: c.numero, resultado: evaluacion.resultado, fuera72h: evaluacion.fuera72h, rechazoTotal: total }
+  }
+
+  /** Provincia: el caso nace «Esperando al cliente» con las líneas de la guía en 0; el cliente las llena desde el enlace. */
+  private crearEsperandoCliente(e: EstadoDemo, en: EntradaCaso, actor: Actor, origen: OrdenOrigenDevolucion | null): ResultadoAccion<ResultadoCasoNuevo> {
+    if (en.origen !== 'RECOJO_POSTERIOR' || en.ambito !== 'PROVINCIA') return falla('El enlace para el cliente es solo para un recojo posterior de provincia')
+    if (!origen) return falla('Para mandar el enlace, busca la orden con guía del cliente')
+    const errores = validarCaso(en)
+    if (errores.length) return falla(errores[0])
+    const anio = Number(hoyEnLima().slice(0, 4))
+    const d = dev(e); d.ultimo[anio] = (d.ultimo[anio] ?? 0) + 1
+    const ahoraIso = ahora()
+    const c: CasoDevolucion = {
+      id: nuevoId(), numero: numeroCaso(anio, d.ultimo[anio]), origen: 'RECOJO_POSTERIOR', estado: 'ESPERANDO_CLIENTE', ambito: 'PROVINCIA', resolucion: en.resolucion,
+      cliente: { ruc: en.cliente.ruc.trim(), nombre: en.cliente.nombre.trim(), direccion: en.cliente.direccion?.trim() || undefined }, vendedor: en.vendedor?.trim() || undefined,
+      salidaId: origen.salidaId, salidaNumero: origen.salidaNumero, pedidoNumero: origen.pedidoNumero, guia: origen.guia, factura: en.factura,
+      entregadoEn: en.entregadoEn || (origen.entrega ? `${origen.entrega}T12:00:00-05:00` : null), creadoEn: ahoraIso, creadoPor: { id: actor.id, nombre: actor.nombre },
+      lineas: origen.lineas.map((l) => ({ id: nuevoId(), productoCodigo: l.productoCodigo, producto: l.producto, lote: l.lote, vence: l.vence, despachada: l.cantidad, aceptada: null, aDevolver: 0, guia: origen.guia, factura: null, motivo: '' })),
+      hitosGreen: [], tareas: [], eventos: [], observaciones: en.observaciones?.trim() || undefined, ejemplo: (origen as OrdenEjemplo).ejemplo || undefined,
+    }
+    d.casos.push(c)
+    this.evento(c, 'CREADO', actor.nombre, `${ETIQUETA_ORIGEN[c.origen]} · ${c.cliente.nombre}`)
+    this.evento(c, 'ESPERANDO_CLIENTE', actor.nombre, 'El cliente llena el enlace.')
+    registrar(e, actor, 'devolucion_creada', 'devolucion_casos', c.id, `${c.numero} · ESPERANDO_CLIENTE`)
+    return { ok: true, id: c.id, numero: c.numero, resultado: 'ESPERANDO_CLIENTE', fuera72h: false, rechazoTotal: false }
   }
 
   private caso(e: EstadoDemo, id: string) { return dev(e).casos.find((c) => c.id === id) }
@@ -216,6 +255,8 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
     const c = this.caso(e, id)
     if (!c) return falla('No encontramos ese caso')
     if (c.estado !== 'APROBADO') return falla('Solo se cuenta un caso aprobado')
+    if (c.origen === 'RECOJO_POSTERIOR' && c.ambito === 'LIMA' && !c.retiradoEn) return falla('Primero registra el retiro de la mercadería (recojo en Lima)')
+    if (c.origen === 'RECOJO_POSTERIOR' && c.ambito === 'PROVINCIA' && !c.hitosGreen.some((h) => h.hito === 'ENTREGA_LURIN')) return falla('Primero registra la entrega de Green en Lurín')
     const errores = validarConteo(c, conteo)
     if (errores.length) return falla(errores[0])
     for (const l of c.lineas.filter((x) => x.aDevolver > 0)) {
@@ -240,6 +281,7 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
     this.evento(c, 'VERIFICADO', actor.nombre, dif ? `Con diferencias: ${dif}` : 'Sin diferencias.')
     if (c.resolucion === 'NOTA_CREDITO')
       this.avisar(e, c, 'CONTEO_VERIFICADO', 'facturacion', `Devolución ${c.numero} (${c.cliente.nombre}): conteo verificado. Ya puedes emitir la nota de crédito por lo recibido${dif ? `. Diferencias: ${dif}` : ''}.`)
+    else this.avisar(e, c, 'CONTEO_VERIFICADO', 'gestor_devoluciones', `Devolución ${c.numero} (${c.cliente.nombre}): conteo verificado. Registra el canje (lo recogido, lo entregado y su documento)${dif ? `. Diferencias: ${dif}` : ''}.`)
     registrar(e, actor, 'devolucion_verificada', 'devolucion_casos', id, c.numero)
     return { ok: true }
   }
@@ -305,5 +347,168 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
     const delWms: FacturaCandidata[] = comprobantes.filter((c) => c.tipo === 'FACTURA' && c.estado === 'EMITIDO' && c.cliente.documento === ruc)
       .map((c) => ({ numero: c.numeroCompleto, fecha: c.fechaEmision, clienteRuc: ruc, comprobanteId: c.id, saldo: null, productos: c.lineas.map((l) => ({ codigo: l.productoCodigo, pendiente: l.cantidad })) }))
     return [...delWms, ...facturasEjemplo().filter((f) => f.clienteRuc === ruc)]
+  }
+
+  // ── Fase B ──
+  async programarRecojoDevolucion(id: string, fecha: string, actor: Actor): Promise<ResultadoAccion> {
+    const e = estadoE(); await this.sembrarDevoluciones(e)
+    if (!puedeGestionarDevoluciones(actor.roles)) return falla('No tienes permiso para programar el recojo')
+    const c = this.caso(e, id)
+    if (!c) return falla('No encontramos ese caso')
+    const error = validarProgramarRecojo(c, fecha, hoyEnLima())
+    if (error) return falla(error)
+    const re = !!c.recojoProgramado
+    c.recojoProgramado = { fecha, por: { id: actor.id, nombre: actor.nombre } }
+    this.evento(c, re ? 'RECOJO_REPROGRAMADO' : 'RECOJO_PROGRAMADO', actor.nombre, `Recojo el ${fecha}.`)
+    registrar(e, actor, 'devolucion_recojo_programado', 'devolucion_casos', id, `${c.numero} · ${fecha}`)
+    return { ok: true }
+  }
+
+  async registrarRetiroDevolucion(id: string, fecha: string, actor: Actor): Promise<ResultadoAccion> {
+    const e = estadoE(); await this.sembrarDevoluciones(e)
+    if (!puedeGestionarDevoluciones(actor.roles)) return falla('No tienes permiso para registrar el retiro')
+    const c = this.caso(e, id)
+    if (!c) return falla('No encontramos ese caso')
+    const error = validarRetiro(c, fecha, hoyEnLima())
+    if (error) return falla(error)
+    c.retiradoEn = `${fecha}T12:00:00-05:00`
+    this.evento(c, 'RETIRADO', actor.nombre, `Mercadería retirada el ${fecha}. Sigue el conteo en el Área de Devoluciones.`)
+    registrar(e, actor, 'devolucion_retiro', 'devolucion_casos', id, `${c.numero} · ${fecha}`)
+    return { ok: true }
+  }
+
+  async registrarHitoDevolucion(id: string, hito: HitoGreen, fecha: string, ticket: string, actor: Actor): Promise<ResultadoAccion> {
+    const e = estadoE(); await this.sembrarDevoluciones(e)
+    if (!puedeGestionarDevoluciones(actor.roles)) return falla('No tienes permiso para registrar los hitos de Green')
+    const c = this.caso(e, id)
+    if (!c) return falla('No encontramos ese caso')
+    if (c.origen !== 'RECOJO_POSTERIOR' || c.ambito !== 'PROVINCIA') return falla('Los hitos de Green son de un recojo de provincia')
+    if (c.estado !== 'APROBADO') return falla('Los hitos de Green se registran con el caso aprobado')
+    if (/^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha > hoyEnLima()) return falla('La fecha del hito no puede ser futura')
+    const error = validarHitoGreen(c.hitosGreen, { hito, fecha, ticket })
+    if (error) return falla(error)
+    c.hitosGreen.push({ hito, fecha, ticket: ticket.trim(), por: actor.nombre })
+    this.evento(c, 'HITO_GREEN', actor.nombre, `${ETIQUETA_HITO_GREEN[hito]}: ${fecha} · ticket ${ticket.trim()}.`)
+    registrar(e, actor, 'devolucion_hito_green', 'devolucion_casos', id, `${c.numero} · ${hito}`)
+    return { ok: true }
+  }
+
+  async registrarCanjeDevolucion(id: string, canje: EntradaCanje, actor: Actor): Promise<ResultadoAccion> {
+    const e = estadoE(); await this.sembrarDevoluciones(e)
+    if (!puedeGestionarDevoluciones(actor.roles)) return falla('No tienes permiso para registrar el canje')
+    const c = this.caso(e, id)
+    if (!c) return falla('No encontramos ese caso')
+    const error = validarCanje(c, canje)
+    if (error) return falla(error)
+    const en = ahora()
+    c.canje = { recogido: canje.recogido.trim(), entregado: canje.entregado.trim(), documento: canje.documento.trim(), en }
+    c.cierreComercial = { tipo: 'CANJE', en }
+    this.evento(c, 'CANJE', actor.nombre, `Recogido: ${c.canje.recogido} · Entregado: ${c.canje.entregado} · Documento ${c.canje.documento}.`)
+    for (const a of dev(e).avisos) if (a.casoId === id && a.tipo === 'CONTEO_VERIFICADO') a.leido = true
+    registrar(e, actor, 'devolucion_canje', 'devolucion_casos', id, `${c.numero} · ${c.canje.documento}`)
+    return { ok: true }
+  }
+
+  async revisarNotasDemoradas(actor: Actor): Promise<number> {
+    const e = estadoE(); await this.sembrarDevoluciones(e)
+    if (!puedeVerDevoluciones(actor.roles)) return 0
+    const d = dev(e); const hoy = hoyEnLima(); let n = 0
+    for (const c of d.casos) {
+      if (c.estado !== 'VERIFICADO' || c.resolucion !== 'NOTA_CREDITO' || c.cierreComercial || c.nota?.enviadaEn || !c.verificacion) continue
+      if (d.avisos.some((a) => a.casoId === c.id && a.tipo === 'NOTA_DEMORADA')) continue
+      const habiles = diasHabilesEntre(c.verificacion.en.slice(0, 10), hoy)
+      if (habiles <= PARAMETROS_DE_FABRICA.diasAlertaNc) continue
+      const msg = `Devolución ${c.numero} (${c.cliente.nombre}): la nota de crédito lleva ${habiles} días hábiles sin enviarse desde el conteo verificado.`
+      this.avisar(e, c, 'NOTA_DEMORADA', 'aprobador_devoluciones', msg); this.avisar(e, c, 'NOTA_DEMORADA', 'gestor_devoluciones', msg)
+      this.evento(c, 'NOTA_DEMORADA', undefined, `${habiles} días hábiles sin enviar la nota (alerta a partir de ${PARAMETROS_DE_FABRICA.diasAlertaNc}).`)
+      n++
+    }
+    return n
+  }
+
+  async crearEnlaceDevolucion(id: string, actor: Actor): Promise<ResultadoAccion<{ token: string; venceEn: string }>> {
+    const e = estadoE(); await this.sembrarDevoluciones(e)
+    if (!puedeGestionarDevoluciones(actor.roles)) return falla('No tienes permiso para generar el enlace de devolución')
+    const c = this.caso(e, id)
+    if (!c) return falla('No encontramos ese caso')
+    if (c.estado !== 'ESPERANDO_CLIENTE') return falla('El enlace es para un caso que espera al cliente')
+    const d = dev(e); const t = Date.now()
+    for (const x of d.enlaces) if (x.casoId === id && !x.revocadoEn && !x.usadoEn) x.revocadoEn = t
+    const token = randomBytes(24).toString('hex')
+    const venceEn = t + PARAMETROS_DE_FABRICA.diasVigenciaEnlace * DIA
+    d.enlaces.push({ id: nuevoId(), casoId: id, hash: hash(token), creadoEn: t, venceEn })
+    c.enlace = { venceEn: new Date(venceEn).toISOString(), usado: false }
+    const vence = new Date(venceEn).toISOString().slice(0, 10)
+    this.evento(c, 'ENLACE_CREADO', actor.nombre, `Enlace para el cliente; vence el ${vence.slice(8, 10)}/${vence.slice(5, 7)}/${vence.slice(0, 4)}.`)
+    registrar(e, actor, 'devolucion_enlace_creado', 'devolucion_enlaces', id, c.numero)
+    return { ok: true, token, venceEn: new Date(venceEn).toISOString() }
+  }
+
+  /** El mismo límite que `_seguimiento_espera` (0047): 5 fallos por enlace, 8 por IP y 300 en total, en 15 minutos. */
+  private esperaDevolucion(e: EstadoDemo, ip: string, clave: string): number {
+    const t = Date.now(); const fallos = dev(e).intentos.filter((i) => !i.ok && t - i.en < QUINCE_MIN)
+    let max = 0
+    for (const [lista, tope] of [[fallos.filter((i) => i.clave === clave), 5], [fallos.filter((i) => i.ip === ip), 8], [fallos, 300]] as const)
+      if (lista.length >= tope) max = Math.max(max, Math.ceil((Math.min(...lista.map((i) => i.en)) + QUINCE_MIN - t) / 1000))
+    return max
+  }
+  private intentoDevolucion(e: EstadoDemo, ip: string, clave: string, ok: boolean) {
+    const d = dev(e); d.intentos.push({ ip, clave, ok, en: Date.now() }); d.intentos = d.intentos.filter((i) => Date.now() - i.en < DIA)
+  }
+  /** Token + RUC: el enlace vigente de ese caso y ese RUC, o la razón de no darlo (con el mismo límite de intentos que la base). */
+  private accesoDevolucion(e: EstadoDemo, token: string, ruc: string, ipCruda: string): { enlace: EnlaceDemo; caso: CasoDevolucion; ip: string; clave: string } | { resp: { estado: 'ESPERA'; esperaSegundos: number } | { estado: 'NO_ENCONTRADO' } } {
+    const ip = hash(ipCruda); const clave = `devolucion:${hash(token.trim()).slice(0, 16)}`
+    const espera = this.esperaDevolucion(e, ip, clave)
+    if (espera > 0) return { resp: { estado: 'ESPERA', esperaSegundos: espera } }
+    const x = dev(e).enlaces.find((y) => y.hash === hash(token.trim()) && !y.revocadoEn && y.venceEn > Date.now())
+    const c = x ? this.caso(e, x.casoId) : undefined
+    if (!x || !c || !/^\d{11}$/.test(ruc.trim()) || c.cliente.ruc !== ruc.trim()) { this.intentoDevolucion(e, ip, clave, false); return { resp: { estado: 'NO_ENCONTRADO' } } }
+    this.intentoDevolucion(e, ip, clave, true)
+    return { enlace: x, caso: c, ip, clave }
+  }
+
+  async devolucionPorEnlace(token: string, ruc: string, ip: string): Promise<RespuestaEnlaceDevolucion> {
+    const e = estadoE(); await this.sembrarDevoluciones(e)
+    const a = this.accesoDevolucion(e, token, ruc, ip)
+    if ('resp' in a) return a.resp
+    const correo = PARAMETROS_DE_FABRICA.correoDevoluciones
+    if (a.enlace.usadoEn || a.caso.estado !== 'ESPERANDO_CLIENTE') return { estado: 'ENVIADO', numero: a.caso.numero, correo }
+    return {
+      estado: 'OK', correo,
+      caso: { numero: a.caso.numero, cliente: a.caso.cliente.nombre, guia: a.caso.guia, lineas: a.caso.lineas.map((l) => ({ id: l.id, productoCodigo: l.productoCodigo, producto: l.producto, lote: l.lote, vence: l.vence ?? null, despachada: l.despachada ?? 0 })) },
+    }
+  }
+
+  async enviarDevolucionPorEnlace(token: string, envio: EnvioCliente, ip: string): Promise<RespuestaEnvioDevolucion> {
+    const e = estadoE(); await this.sembrarDevoluciones(e)
+    const a = this.accesoDevolucion(e, token, envio.ruc, ip)
+    if ('resp' in a) return a.resp
+    const { caso: c, enlace } = a
+    const correo = PARAMETROS_DE_FABRICA.correoDevoluciones
+    if (enlace.usadoEn || c.estado !== 'ESPERANDO_CLIENTE') return { estado: 'ENVIADO', numero: c.numero, correo }
+    const errores = validarEnvioCliente(envio, c.lineas.map((l) => ({ id: l.id, despachada: l.despachada ?? 0 })))
+    if (errores.length) return { estado: 'INVALIDO', mensaje: errores[0] }
+    for (const x of envio.lineas.filter((y) => y.cantidad > 0)) {
+      const l = c.lineas.find((y) => y.id === x.lineaId)!
+      Object.assign(l, { aDevolver: x.cantidad, lote: x.lote.trim(), vence: x.vence, motivo: motivoPorCodigo(x.motivo)!.codigo, motivoTexto: x.motivoTexto?.trim() || null })
+    }
+    const ahoraIso = ahora()
+    const evaluacion = evaluarMatriz({ origen: c.origen, resolucion: c.resolucion, guia: c.guia, lineas: c.lineas.filter((l) => l.aDevolver > 0), entregadoEn: c.entregadoEn }, ahoraIso)
+    const aprobado = evaluacion.resultado === 'AUTOMATICA'
+    Object.assign(c, {
+      estado: aprobado ? 'APROBADO' : 'POR_APROBAR', evaluacion,
+      contacto: { nombre: envio.contacto.nombre.trim(), cargo: envio.contacto.cargo?.trim() || undefined, celular: envio.contacto.celular.replace(/\s/g, ''), correo: envio.contacto.correo?.trim() || undefined },
+      recojo: { direccion: envio.recojo.direccion.trim(), distrito: envio.recojo.distrito.trim(), provincia: envio.recojo.provincia.trim(), referencia: envio.recojo.referencia?.trim() || undefined },
+      decision: aprobado ? { resultado: 'AUTOMATICA', en: ahoraIso } : undefined, enlace: { venceEn: new Date(enlace.venceEn).toISOString(), usado: true },
+    })
+    enlace.usadoEn = Date.now()
+    this.evento(c, 'CLIENTE_ENVIO', envio.contacto.nombre.trim(), 'El cliente envió su devolución desde el enlace.')
+    if (aprobado) this.evento(c, 'APROBADO_AUTOMATICO', undefined, 'La matriz lo aprobó sola.')
+    else {
+      this.evento(c, 'EXCEPCION', undefined, evaluacion.fuera72h ? 'Fuera de 72 h: va a excepción (no se rechaza sola).' : 'La matriz lo mandó a excepción.')
+      this.avisar(e, c, 'POR_APROBAR', 'aprobador_devoluciones', `Devolución ${c.numero} (${c.cliente.nombre}) espera tu aprobación${evaluacion.fuera72h ? ': Fuera de 72 h' : ''}.`)
+    }
+    this.avisar(e, c, 'CLIENTE_ENVIO', 'gestor_devoluciones', `Devolución ${c.numero} (${c.cliente.nombre}): el cliente llenó el enlace. ${aprobado ? 'La matriz la aprobó sola.' : 'Va a excepción.'} Sigue pedir el recojo a Green.`)
+    return { estado: 'OK', numero: c.numero, resultado: evaluacion.resultado, correo }
   }
 }
