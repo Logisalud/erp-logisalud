@@ -6,6 +6,7 @@ import { ArrowLeft, Ban, Check, CheckCircle2, ListChecks, PackageCheck, Printer,
 import { registrarDiferenciaCargaAccion } from '@/app/acciones-ranking'
 import { cargarBultoAccion, confirmarSalidaRutaAccion, contarBultosCargadosAccion, excluirPedidoAccion, guardarChecklistAccion, liberarUnidadAccion, retirarBultoAccion } from '@/app/acciones-picking'
 import { ETIQUETA_ESTADO_CARGA, ETIQUETA_TIPO_EXCLUSION, conteoDePedido, type CargaRuta, type ItemChecklist, type TipoExclusion } from '@/domain/carga'
+import { TITULO_PENDIENTE_ANULAR } from '@/domain/facturacion'
 import { textoNoImpreso } from '@/domain/ls-fr-43-03'
 import { useAccion } from '../usar-accion'
 import { Aviso } from '../entradas/aviso'
@@ -16,7 +17,7 @@ const ROJO = 'border-red-200 bg-red-50 text-red-800'
 const hora = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' }) : '')
 
 /** La carga de una ruta: checklist del vehículo, escaneo de bultos, conciliación por pedido, liberar la unidad y confirmar la salida. */
-export function PanelCarga({ carga, puedeCargar, puedeLiberar, puedeConfirmar, noImpreso = false }: { carga: CargaRuta; puedeCargar: boolean; puedeLiberar: boolean; puedeConfirmar: boolean; noImpreso?: boolean }) {
+export function PanelCarga({ carga, puedeCargar, puedeLiberar, puedeConfirmar, noImpreso = false, pendientesAnular = {} }: { carga: CargaRuta; puedeCargar: boolean; puedeLiberar: boolean; puedeConfirmar: boolean; noImpreso?: boolean; /** 0086: salidaId → guía que hay que anular. */ pendientesAnular?: Record<string, string> }) {
   const { pendiente, mensaje, ejecutar } = useAccion()
   const enCarga = carga.estado === 'EN_CARGA'
   const [codigo, setCodigo] = useState('')
@@ -108,6 +109,7 @@ export function PanelCarga({ carga, puedeCargar, puedeLiberar, puedeConfirmar, n
                   : <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${ROJO}`}><XCircle className="h-3.5 w-3.5" aria-hidden />No está listo para carga</span>}
               </div>
               {p.excluida && <p className="mt-2 text-sm text-gray-700" data-testid="motivo-exclusion">Motivo: {p.motivoExclusion}</p>}
+              {p.excluida && pendientesAnular[p.salidaId] && <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-amber-900" data-testid="pendiente-anular-carga"><TriangleAlert className="h-4 w-4 shrink-0" aria-hidden />{TITULO_PENDIENTE_ANULAR} <span className="tabular">{pendientesAnular[p.salidaId]}</span> · <Link href={`/salidas/${p.salidaId}`} className="underline">Abrir la orden</Link></p>}
               {!p.excluida && !p.listo && <p className="mt-2 text-sm text-amber-900">Falta la guía aceptada por SUNAT, la conformidad o el embalaje. <Link href={`/salidas/${p.salidaId}`} className="underline">Abrir la salida</Link></p>}
               {!p.excluida && p.bultos.length > 0 && (() => {
                 const { cargados, esperados } = conteoDePedido(p)

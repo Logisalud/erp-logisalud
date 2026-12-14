@@ -12,6 +12,35 @@ async function elegirProducto(page: Page, fila: number, consulta = 'DEMO-001') {
 }
 
 test.describe('Nueva Orden de Salida', () => {
+  test('tipo A: sin saberse el número, busca el pedido por nombre o RUC, lo elige y se llenan el cliente, la dirección, el ubigeo y el vendedor', async ({ page }) => {
+    await entrarComo(page, 'jefe_transporte')
+    await page.goto('/wms/salidas/nueva')
+    await page.getByTestId('clase-A').click()
+    const campo = page.getByTestId('pedido-numero')
+    await campo.fill('botica')
+    await expect(page.getByTestId('opcion-pedido')).toHaveCount(1)
+    await expect(page.getByTestId('opcion-pedido')).toContainText('N.° 3611')
+    await expect(page.getByTestId('opcion-pedido')).toContainText('Excepción administrativa')
+    await page.getByTestId('opcion-pedido').click()
+    await expect(campo).toHaveValue('3611')
+    await expect(page.getByTestId('resultados-pedido')).toHaveCount(0)
+    await expect(page.getByTestId('cliente-ruc')).toHaveValue('20512345671')
+    await expect(page.getByTestId('cliente-razon-social')).toHaveValue('Botica Salud Total SAC')
+    await expect(page.getByTestId('cliente-ubigeo')).toHaveValue('120101')
+    await expect(page.locator('#vendedor')).toHaveValue('Rosa Paredes')
+    // por RUC y con el teclado
+    await campo.fill('20698765432')
+    await expect(page.getByTestId('opcion-pedido')).toContainText('Farmacia Los Ángeles')
+    await campo.press('ArrowDown'); await campo.press('Enter')
+    await expect(campo).toHaveValue('3598')
+    // quien se sabe el número lo sigue escribiendo; si no existe, se le dice sin bloquear
+    await campo.fill('zzz-no-existe')
+    await expect(page.getByTestId('pedido-sin-resultados')).toContainText('Ningún pedido coincide')
+    await campo.press('Escape')
+    await expect(page.getByTestId('resultados-pedido')).toHaveCount(0)
+    await expect(campo).toHaveValue('zzz-no-existe')
+  })
+
   test('el Jefe de Transporte ve los tres tipos explicados y crea una venta manual (A) con su número de pedido; el mismo número se rechaza al instante', async ({ page }, info) => {
     await entrarComo(page, 'jefe_transporte')
     await page.goto('/wms/salidas')

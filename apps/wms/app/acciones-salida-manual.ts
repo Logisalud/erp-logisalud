@@ -2,6 +2,8 @@
 
 import { exigirContexto } from '@/lib/contexto'
 import { repositorio } from '@/services/repositorio-actual'
+import { modoDemoActivo } from '@/lib/demo'
+import { buscarEnPedidos, buscarEnPedidosDemo } from '@/services/pedidos/buscar-pedidos'
 import { avisarGuia } from '@/services/avisos-guia'
 import { guardarArchivo } from '@/services/archivos'
 import { validarLineaSalidaCliente, validarPdfGre, type EntradaOrdenManual } from '@/domain/salida-manual'
@@ -22,6 +24,8 @@ async function quien(): Promise<Actor> {
 
 export async function buscarProductosSalidaAccion(consulta: string, propietarioId?: string) { await exigirContexto(); return repositorio().buscarProductosParaSalida(consulta, propietarioId) }
 export async function lotesParaSalidaAccion(propietarioId: string, productoId: string) { await exigirContexto(); return repositorio().lotesParaSalida(propietarioId, productoId) }
+/** Tipo A: buscar el pedido en Pedidos por número, RUC o razón social (nadie se sabe el número de memoria). Solo lectura. */
+export async function buscarPedidosAccion(q: string) { await exigirContexto(); return modoDemoActivo() ? buscarEnPedidosDemo(q) : buscarEnPedidos(q) }
 export async function ordenDelPedidoAccion(numeroPedido: string) { await exigirContexto(); return repositorio().ordenDelPedido(numeroPedido) }
 
 /** La validación inmediata de una línea con lote indicado (tipo B y devolución al proveedor): el dominio dice lo mismo que la base. */

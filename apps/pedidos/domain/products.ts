@@ -184,7 +184,11 @@ export function excedeElStock(cantidad: number, stock: number): boolean {
 }
 
 /** Cómo se escribe el stock en pantalla, con su unidad. */
-export function etiquetaDeStock(stock: number): string {
+export function etiquetaDeStock(stock: number, vencePronto = 0): string {
   if (stock <= 0) return "Sin stock";
-  return `Stock: ${stock.toLocaleString("es-PE")}`;
+  const base = `Stock: ${stock.toLocaleString("es-PE")}`;
+  // Con el stock del WMS (apagado hasta el go-live): los lotes que vencen en
+  // menos de 90 días se cuentan, pero el vendedor tiene que saberlo.
+  if (vencePronto > 0) return `${base} (${vencePronto.toLocaleString("es-PE")} vencen en menos de 90 días)`;
+  return base;
 }

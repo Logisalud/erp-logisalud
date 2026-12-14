@@ -21,6 +21,8 @@ import { avanceDeSalida } from '@/domain/pasos'
 import { PanelDocumentacion } from './panel-documentacion'
 import type { DatosGuia, EventoPedidos, ModoNubefact } from '@/domain/guia-electronica'
 import type { PreGuiaVista } from '@/domain/pre-guia'
+import { TITULO_PENDIENTE_ANULAR, pasoPendienteAnular, type GuiaPendienteAnular } from '@/domain/facturacion'
+import { ETIQUETA_TIPO_EXCLUSION } from '@/domain/carga'
 import { PanelPreGuia } from './panel-pre-guia'
 import { EditorLotes } from './editor-lotes'
 import { EtiquetasOrigen } from './etiquetas-origen'
@@ -40,7 +42,7 @@ const Lotes = ({ l }: { l: LineaSalidaVista }) => l.asignacion.length === 0
   ? <span className="text-gray-500">Sin lotes</span>
   : <ul className="space-y-0.5">{l.asignacion.map((a) => <li key={a.loteId} className="tabular"><Link href={`/lotes/${a.loteId}`} className="underline underline-offset-2" data-testid="lote-enlace">{a.lote}</Link> <span className="text-gray-600">· vence {a.vence ? mesAnio(a.vence) : '—'}</span> × <strong>{a.cantidad.toLocaleString('es-PE')}</strong></li>)}</ul>
 
-export function DetalleSalida({ salida, puedeEditar, puedePreparar, paquete, guia, roles, usuario = '', piloto = false, preGuia = null, puedeGestionarPreGuia = false }: { preGuia?: PreGuiaVista | null; puedeGestionarPreGuia?: boolean; salida: SalidaVista; usuario?: string; piloto?: boolean; puedeEditar: boolean; puedePreparar: boolean; paquete: PaqueteSalida | null; guia: { datos: DatosGuia | null; modo: ModoNubefact; bloqueo?: string; hoy: string; eventos: EventoPedidos[]; numeracion?: EstadoCorrelativo | null }; roles: readonly Rol[] }) {
+export function DetalleSalida({ salida, puedeEditar, puedePreparar, paquete, guia, roles, usuario = '', piloto = false, preGuia = null, puedeGestionarPreGuia = false, pendienteAnular = null }: { pendienteAnular?: GuiaPendienteAnular | null; preGuia?: PreGuiaVista | null; puedeGestionarPreGuia?: boolean; salida: SalidaVista; usuario?: string; piloto?: boolean; puedeEditar: boolean; puedePreparar: boolean; paquete: PaqueteSalida | null; guia: { datos: DatosGuia | null; modo: ModoNubefact; bloqueo?: string; hoy: string; eventos: EventoPedidos[]; numeracion?: EstadoCorrelativo | null }; roles: readonly Rol[] }) {
   const router = useRouter()
   const movil = useEsMovil()
   const { pendiente, mensaje, ejecutar } = useAccion()
@@ -98,6 +100,7 @@ export function DetalleSalida({ salida, puedeEditar, puedePreparar, paquete, gui
       {lineas.some((l) => l.estado === 'SIN_STOCK') && <Aviso tipo="error">Hay líneas sin stock suficiente. Mientras falte, no se puede generar el picking: abajo dice por qué falta y quién decide.</Aviso>}
       {(salida.faltantes?.length ?? 0) > 0 && <FaltaDeStock faltantes={salida.faltantes!} vendedor={salida.vendedor} aviso={salida.avisoVendedor} pedidoNumero={salida.pedidoNumero} piloto={piloto} />}
       {(salida.devoluciones?.length ?? 0) > 0 && <DevolverPicado salidaId={salida.id} devoluciones={salida.devoluciones!} roles={roles} cancelacionPendiente={salida.cancelacionPendiente} motivo={salida.pedidoCancelado?.motivo ?? salida.motivoCancelacion} />}
+      {pendienteAnular && <Aviso tipo="atencion" testid="pendiente-anular-guia"><p className="font-medium">{TITULO_PENDIENTE_ANULAR} <span className="tabular">{pendienteAnular.guia}</span></p><p>Motivo: {pendienteAnular.motivo} · {ETIQUETA_TIPO_EXCLUSION[pendienteAnular.tipo]}</p><p>{pasoPendienteAnular(pendienteAnular.esPreGuia)}</p></Aviso>}
       {salida.faltaGuiaVigente && <Aviso tipo="atencion" testid="falta-guia-vigente"><p className="font-medium">Guía anulada, falta guía vigente.</p><p>La orden ya salió y el stock no se tocó. Emite la guía nueva en «Documentación final». Si la mercadería vuelve al almacén, entra como una devolución.</p></Aviso>}
       {mensaje?.tipo === 'error' && <Aviso tipo="error">{mensaje.texto}</Aviso>}
 

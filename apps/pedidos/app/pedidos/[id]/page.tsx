@@ -5,7 +5,7 @@ import { getFulfillmentForOrder } from "@/services/fulfillments";
 import { requireSession } from "@/lib/auth/session";
 import { listProducts } from "@/services/products";
 import { listPaymentTerms } from "@/services/catalog";
-import { stockDisponiblePorProducto } from "@/services/stock";
+import { stockParaVender } from "@/services/stock";
 import { deudaDelCliente } from "@/services/credito";
 import { formatSoles } from "@/domain/order-email";
 import { displayRazonSocial } from "@/domain/customer-search";
@@ -60,7 +60,7 @@ export default async function OrderDetailPage({
     listPaymentTerms(),
     // El stock del almacén, para que el vendedor vea cuánto hay ANTES de
     // ofrecerlo. Solo hace falta mientras se arma el pedido.
-    isDraft ? stockDisponiblePorProducto() : Promise.resolve(new Map<string, number>()),
+    isDraft ? stockParaVender() : Promise.resolve(new Map<string, { disponible: number; vencePronto: number }>()),
     // La deuda se mira mientras se arma el pedido, que es cuando todavía se
     // puede decidir otra cosa.
     isDraft ? deudaDelCliente(order.customer?.ruc_o_documento ?? null) : Promise.resolve(null),
@@ -78,7 +78,8 @@ export default async function OrderDetailPage({
       presentacion: p.presentacion,
       // Sin fila en el archivo del almacén y en cero son lo mismo para
       // quien vende: las dos cosas significan que no hay nada que mandar.
-      stock: stock.get(p.id) ?? 0,
+      stock: stock.get(p.id)?.disponible ?? 0,
+      stockVencePronto: stock.get(p.id)?.vencePronto ?? 0,
     }));
 
   // Los que existen y están activos pero todavía no se pueden pedir. No van
@@ -136,7 +137,7 @@ export default async function OrderDetailPage({
             products={activeProducts}
             sinPrecio={sinPrecio}
             stockPorProducto={Object.fromEntries(
-              order.items.map((i) => [i.product_id, stock.get(i.product_id) ?? 0]),
+              order.items.map((i) => [i.product_id, stock.get(i.product_id)?.disponible ?? 0]),
             )}
             observaciones={order.observations}
             esAdmin={currentUser?.roles.includes("administrador") ?? false}

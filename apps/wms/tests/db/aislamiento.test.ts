@@ -366,6 +366,10 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     'elegir_cuarentena_prevista', 'revisar_stock_en_recepcion',
     // 0071: nombre del producto (excepción PIL-8), firma del acta organoléptica con destino y campos de la ficha que bloquean aprobar; `_campos_ficha_obligatorios` es interna
     'renombrar_producto', 'firmar_acta_organoleptica', 'cambiar_campos_ficha_obligatorios',
+    // 0087: stock del almacén hacia Pedidos (anon con token; apagado de fábrica)
+    'stock_para_pedidos',
+    // 0086: guías pendientes de anular porque el pedido se dejó fuera de la salida
+    'guias_pendientes_de_anular',
     // 0085: facturación desde la pre-guía (`_validar_comprobante` y `_comprobante_inmutable` son internas)
     'ordenes_por_facturar', 'contexto_factura', 'crear_factura', 'crear_nota_credito', 'reservar_numero_comprobante', 'registrar_emision_comprobante', 'devolver_numero_comprobante', 'descartar_comprobante',
     // 0084: el stock sale al emitir la guía; `_descontar_stock_por_guia`, `_reponer_stock_de_guia` y `_tr_guia_mueve_stock` son internas (no se conceden)
