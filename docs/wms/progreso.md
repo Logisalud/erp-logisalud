@@ -2,6 +2,9 @@
 
 Para que otra sesión retome sin contexto. Última actualización: 2026-10-08 (Batches 1 y 2 y addendum **mergeados a main** [PR #168, `537379e`]; Batch 3 construido en `feat/wms-batch-3`, pendiente de tu aprobación).
 
+
+- **14-dic-2026 · Facturación y orden tipo A.** (1) Error 500 de Pedidos al crear la factura de la TTT1-002: la consulta de precios pedía `customers.direccion`, que en la base de Pedidos es `direccion_fiscal`. Corregido y con registro del error. (2) Marycielo (mgarcia@logisalud.com) ya tiene el rol `facturacion`; falta que inicie sesión. (3) Orden tipo A: el «N.° de pedido» busca en Pedidos por número, RUC o razón social y llena el cliente (ruta nueva de solo lectura `buscar-pedidos` en Pedidos). (4) Playwright: la facturación de punta a punta (por facturar → borrador → emitida → nota de crédito emitida) pasa en 1440×900 y 390×844, y la búsqueda del pedido pasa en los dos.
+
 ## Estado
 - **Batches 1 y 2 y addendum de ingreso: aprobados y mergeados a `main` (PR #168, 2026-10-08).** El merge no creó deploys de producción del WMS (guarda en `apps/wms/vercel.json`) y los builds de compras, cobranzas, pedidos y auth quedaron READY.
 - **Batch 3 (inventario en operación): construido; ver «Batch 3» abajo; espera tu aprobación.**

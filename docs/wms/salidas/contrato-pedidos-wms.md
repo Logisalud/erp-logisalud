@@ -111,3 +111,10 @@ Una venta que no llegó por la bandeja se crea en el WMS con el **número de ped
 3. **Las líneas** de la orden se comparan con las del pedido; las diferencias las decide el vendedor del pedido (SA-3).
 4. Al conciliar: `por_conciliar = false`, la referencia pasa a `pedido_id` y se vincula `pedidos_despacho.salida_id`.
 El aviso de guía emitida a Pedidos lleva `pedido_numero` aunque la orden siga por conciliar (campo `por_conciliar`): con él Pedidos encuentra su pedido y factura. A Pedidos solo se le avisa de ventas.
+
+## Búsqueda de pedidos para la orden tipo A (14-dic-2026)
+
+`GET /api/integracion/wms/buscar-pedidos?q=<texto>`: misma firma HMAC y mismo secreto que `pedidos-listos`; **solo lectura**.
+- `q` de 3 a 80 caracteres: «3611» o «PED-3611» busca por número; 8 a 11 dígitos, por RUC o DNI del cliente; lo demás, por razón social (`ilike`, sin comodines).
+- Devuelve `{ pedidos: [...] }`, hasta 8, los más recientes primero, **sin borradores** (`DRAFT`): `pedidoId`, `numero`, `estado`, `fecha`, `cliente { ruc, razonSocial, direccion, ubigeo }`, `vendedor`.
+- En el WMS, el campo «N.° de pedido» de la orden tipo A busca desde 3 letras y, al elegir, llena el cliente, la dirección, el ubigeo y el vendedor. Se puede seguir escribiendo el número a mano. Un pedido que ya llegó por la bandeja o que ya tiene orden sigue mostrando su aviso.
