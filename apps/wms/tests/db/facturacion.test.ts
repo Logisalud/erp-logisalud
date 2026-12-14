@@ -78,4 +78,20 @@ describe('0085 · facturación desde la pre-guía', () => {
     await comoFac((c) => c.query(`select wms.descartar_comprobante($1, 'Me equivoqué')`, [n1]))
     expect(await nc('07', datos([linea(1, 3, 30)]))).toBeTruthy()
   })
+
+  it('0086 · el pedido dejado fuera de la carga deja su pre-guía «pendiente de anular» con el motivo; no se factura y se limpia al cancelarla', async () => {
+    const s = await ordenConPreGuia()
+    const ruta = (await uno(`insert into wms.rutas (numero, fecha, estado, creada_por) values ($1, current_date, 'LIBERADA', $2) returning id`, [`RUT-PA-${randomUUID().slice(0, 6)}`, jt])).id as string
+    await q(`insert into wms.carga_exclusiones (ruta_id, salida_id, motivo, por, tipo) values ($1, $2, 'El cliente cerró el local', $3, 'REPROGRAMADO')`, [ruta, s, jt])
+    const pend = await base.como(jt, async (c) => (await c.query(`select * from wms.guias_pendientes_de_anular()`)).rows)
+    expect(pend.find((p) => p.salida_id === s)).toMatchObject({ es_pre_guia: true, motivo: 'El cliente cerró el local', tipo: 'REPROGRAMADO' })
+    await expect(crearFactura(s, datos([linea(1, 1, 10)]))).rejects.toThrow(/pendiente de anular/)
+    await base.como(jt, (c) => c.query(`select wms.cancelar_pre_guia($1, 'Pedido fuera de la salida')`, [s]))
+    const despues = await base.como(jt, async (c) => (await c.query(`select * from wms.guias_pendientes_de_anular()`)).rows)
+    expect(despues.some((p) => p.salida_id === s)).toBe(false)
+    // una pre-guía nueva, hecha después de dejarlo fuera, ya no está pendiente
+    await base.como(jt, (c) => c.query(`select wms.crear_pre_guia('TTT1', 'PRUEBA', $1)`, [s]))
+    const nueva = await base.como(jt, async (c) => (await c.query(`select * from wms.guias_pendientes_de_anular()`)).rows)
+    expect(nueva.some((p) => p.salida_id === s)).toBe(false)
+  })
 })

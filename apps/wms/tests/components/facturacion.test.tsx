@@ -35,6 +35,15 @@ describe('facturación — lista', () => {
     fireEvent.click(screen.getByTestId('quitar-filtros-por-facturar'))
     expect(guias()).toEqual(['TTT1-77', 'TTT1-80'])
   })
+  it('0086: la guía de un pedido dejado fuera dice «Pendiente anular esta guía» con el motivo y no ofrece facturar', () => {
+    render(<ListaFacturacion porFacturar={[{ ...pf, pendienteAnular: { motivo: 'El cliente cerró el local', tipo: 'REPROGRAMADO' } }]} comprobantes={[]} />)
+    const tabla = screen.getByTestId('tabla-por-facturar')
+    expect(within(tabla).getByTestId('pendiente-anular')).toHaveTextContent('Pendiente anular esta guía')
+    expect(within(tabla).getByTestId('pendiente-anular')).toHaveTextContent('Motivo: El cliente cerró el local')
+    expect(within(tabla).queryByTestId('facturar-orden')).toBeNull()
+    expect(within(tabla).getByTestId('anular-en-la-orden')).toHaveAttribute('href', `/salidas/${pf.salidaId}`)
+  })
+
   it('«Por facturar» lleva a la vista previa; «Facturas» y «Notas de crédito» son tablas separadas', () => {
     render(<ListaFacturacion porFacturar={[pf]} comprobantes={[comp(), comp({ id: 'n1', tipo: 'NOTA_CREDITO', serie: 'FC01', numeroCompleto: 'FC01-370', referenciaId: 'c1', referenciaNumero: 'FFF1-3315', motivo: '07', estado: 'BORRADOR' })]} />)
     expect(within(screen.getByTestId('tabla-por-facturar')).getByTestId('facturar-orden')).toHaveAttribute('href', '/facturacion/nueva?salida=s1')

@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
-import { FileSearch, Search } from 'lucide-react'
-import { ETIQUETA_ESTADO_COMPROBANTE, MOTIVOS_NOTA_CREDITO, fechaCorta, filtrarComprobantes, formatoSoles, type ComprobanteVista, type EstadoComprobante, type FiltroComprobantes, type PorFacturarVista, type TipoComprobante } from '@/domain/facturacion'
+import { CircleAlert, FileSearch, Search } from 'lucide-react'
+import { ETIQUETA_ESTADO_COMPROBANTE, MOTIVOS_NOTA_CREDITO, fechaCorta, filtrarComprobantes, formatoSoles, type ComprobanteVista, type EstadoComprobante, type FiltroComprobantes, type PorFacturarVista, type TipoComprobante, TITULO_PENDIENTE_ANULAR } from '@/domain/facturacion'
 import { TAB_ACTIVA, TAB_INACTIVA } from '../estilos-opcion'
 import { ChipEstadoComprobante } from './documento-comprobante'
 
@@ -15,6 +15,16 @@ const clave = (c: ComprobanteVista, col: Columna): string | number => (col === '
 
 function Vacio({ children, testid }: { children: React.ReactNode; testid: string }) {
   return <p className="rounded-lg border border-gray-200 bg-white px-4 py-8 text-center text-gray-700" data-testid={testid}><FileSearch className="mx-auto mb-2 h-8 w-8 text-gray-400" aria-hidden />{children}</p>
+}
+
+/** 0086: el pedido se dejó fuera de la salida; la guía se anula y no se factura. Texto + ícono, no solo color. */
+function PendienteAnular({ motivo }: { motivo: string }) {
+  return (
+    <span className="mt-1 flex items-start gap-1 text-xs font-medium text-amber-900" data-testid="pendiente-anular">
+      <CircleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+      <span>{TITULO_PENDIENTE_ANULAR}<span className="block font-normal text-gray-700">Motivo: {motivo}</span></span>
+    </span>
+  )
 }
 
 /** Facturación: lo que falta facturar (órdenes con pre-guía), las facturas y las notas de crédito, cada una en su tabla. */
@@ -79,12 +89,14 @@ export function ListaFacturacion({ porFacturar, comprobantes, inicial = 'por-fac
                   <tbody className="divide-y divide-gray-100">
                     {pendientes.map((o) => (
                       <tr key={o.salidaId} data-testid="fila-por-facturar">
-                        <td className="px-3 py-2 font-medium tabular text-gray-900">{o.guia}{o.esPreGuia && <span className="block text-xs font-normal text-gray-600">pre-guía</span>}</td>
+                        <td className="px-3 py-2 font-medium tabular text-gray-900">{o.guia}{o.esPreGuia && <span className="block text-xs font-normal text-gray-600">pre-guía</span>}{o.pendienteAnular && <PendienteAnular motivo={o.pendienteAnular.motivo} />}</td>
                         <td className="px-3 py-2 tabular">{fechaCorta(o.fecha)}</td>
                         <td className="px-3 py-2"><Link href={`/salidas/${o.salidaId}`} className="text-gray-900 underline-offset-2 hover:underline">{o.salidaNumero}</Link>{o.pedidoNumero && <span className="block text-xs text-gray-600">{o.pedidoNumero}</span>}</td>
                         <td className="px-3 py-2 text-gray-900">{o.cliente}{o.ruc && <span className="block text-xs tabular text-gray-600">RUC {o.ruc}</span>}</td>
                         <td className="px-3 py-2 text-right tabular">{o.lineas} · {o.unidades.toLocaleString('es-PE')}</td>
-                        <td className="px-3 py-2 text-right"><Link href={`/facturacion/nueva?salida=${o.salidaId}`} className="font-medium text-green-800 underline-offset-2 hover:underline" data-testid="facturar-orden">Facturar</Link></td>
+                        <td className="px-3 py-2 text-right">{o.pendienteAnular
+                          ? <Link href={`/salidas/${o.salidaId}`} className="font-medium text-gray-900 underline-offset-2 hover:underline" data-testid="anular-en-la-orden">Anular en la orden</Link>
+                          : <Link href={`/facturacion/nueva?salida=${o.salidaId}`} className="font-medium text-green-800 underline-offset-2 hover:underline" data-testid="facturar-orden">Facturar</Link>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -93,10 +105,11 @@ export function ListaFacturacion({ porFacturar, comprobantes, inicial = 'por-fac
               <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white md:hidden" data-testid="filas-por-facturar-telefono">
                 {pendientes.map((o) => (
                   <li key={o.salidaId}>
-                    <Link href={`/facturacion/nueva?salida=${o.salidaId}`} className="block px-3 py-3 active:bg-gray-50">
+                    <Link href={o.pendienteAnular ? `/salidas/${o.salidaId}` : `/facturacion/nueva?salida=${o.salidaId}`} className="block px-3 py-3 active:bg-gray-50">
                       <p className="flex justify-between gap-2 text-sm"><span className="font-medium tabular text-gray-900">{o.guia}</span><span className="tabular text-gray-600">{fechaCorta(o.fecha)}</span></p>
                       <p className="text-sm text-gray-900">{o.cliente}</p>
-                      <p className="text-xs text-gray-600">{o.salidaNumero}{o.pedidoNumero ? ` · ${o.pedidoNumero}` : ''} · {o.lineas} líneas · <span className="font-medium text-green-800">Facturar</span></p>
+                      <p className="text-xs text-gray-600">{o.salidaNumero}{o.pedidoNumero ? ` · ${o.pedidoNumero}` : ''} · {o.lineas} líneas · {o.pendienteAnular ? <span className="font-medium text-gray-900">Anular en la orden</span> : <span className="font-medium text-green-800">Facturar</span>}</p>
+                      {o.pendienteAnular && <PendienteAnular motivo={o.pendienteAnular.motivo} />}
                     </Link>
                   </li>
                 ))}

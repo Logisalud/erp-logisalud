@@ -1,6 +1,7 @@
 // Facturación desde la pre-guía (0085, decisión de Sebas 2026-12-11): Facturación (Arlette y Marycielo) arma la factura con lo DESPACHADO (las líneas de la
 // pre-guía, por lote) y los precios que Pedidos tiene en ese momento; la nota de crédito sale de una factura emitida. En el piloto se emite solo en la cuenta
 // DEMO de Nubefact. Todo lo de aquí es puro: cálculo, validación y el payload de Nubefact.
+import type { TipoExclusion } from './carga'
 import type { LineaGuia } from './documentacion'
 
 export type TipoComprobante = 'FACTURA' | 'NOTA_CREDITO'
@@ -125,7 +126,25 @@ export interface PorFacturarVista {
   fecha: string
   unidades: number
   lineas: number
+  /** 0086: el pedido se dejó fuera de la salida después de hacer esta guía: se anula y no se factura. */
+  pendienteAnular?: { motivo: string; tipo: TipoExclusion }
 }
+
+/** 0086: guía (o pre-guía) viva de un pedido que se dejó fuera de la salida en la carga: hay que anularla. */
+export interface GuiaPendienteAnular {
+  salidaId: string
+  salidaNumero: string
+  guia: string
+  esPreGuia: boolean
+  motivo: string
+  tipo: TipoExclusion
+  desde: string
+}
+
+export const TITULO_PENDIENTE_ANULAR = 'Pendiente anular esta guía'
+/** Qué hacer con ella: la pre-guía se cancela (su número no llegó a Nubefact); la guía se anula. */
+export const pasoPendienteAnular = (esPreGuia: boolean) =>
+  esPreGuia ? 'Cancela la pre-guía en la orden: el pedido no salió con ella. No se factura.' : 'Anula la guía en la orden («me equivoqué en los datos»): el pedido no salió con ella. No se factura.'
 
 export const BONIFICACION_REFERENCIAL = 0.1
 
