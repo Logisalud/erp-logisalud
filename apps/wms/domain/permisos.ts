@@ -15,6 +15,8 @@ export const ETIQUETA_ROL: Record<Rol, string> = {
   usuario_cliente: 'Usuario de cliente',
   dt_cliente: 'DT de cliente',
   facturacion: 'Facturación',
+  gestor_devoluciones: 'Gestor de devoluciones',
+  aprobador_devoluciones: 'Aprueba devoluciones',
 }
 
 /** Espejo de wms.permisos_rol (la base de datos es la que manda; esto solo oculta botones). */
@@ -32,7 +34,7 @@ const PERMISOS: Record<Rol, readonly Accion[]> = {
   // (aprobar, ajustar, autorizar_baja, registrar_dictamen_cliente, marcar_antecedentes_calidad, liberar_stock_propietario, validar producto): esas son solo de Dirección Técnica.
   admin_wms: ['inspeccion_unidad', 'ver', 'ejecutar', 'verificar', 'configurar', 'exportar', 'auditar', 'dar_conformidad', 'cambiar_lote_asignado', 'imprimir_paquete_documental', 'autorizar_salida_sin_venta',
     'preparar_salidas', 'confirmar_salida', 'planificar_ruta', 'registrar_documentacion', 'embalar', 'cargar_ruta', 'liberar_unidad', 'reservar_lote', 'anular_guia',
-    'solicitar_baja', 'cerrar_ruta', 'registrar_ls_fr', 'originar_retorno', 'crear_orden_venta_manual', 'entregar_al_transportista_cliente', 'gestionar_documentos_regulatorios', 'facturar'],
+    'solicitar_baja', 'cerrar_ruta', 'registrar_ls_fr', 'originar_retorno', 'crear_orden_venta_manual', 'entregar_al_transportista_cliente', 'gestionar_documentos_regulatorios', 'facturar', 'gestionar_devoluciones', 'aprobar_devoluciones', 'registrar_nota_devolucion'],
   jefe_transporte: conAuxiliar('inspeccion_unidad', 'imprimir_paquete_documental', 'preparar_salidas', 'confirmar_salida', 'registrar_documentacion', 'liberar_unidad', 'reservar_lote', 'anular_guia', 'cerrar_ruta', 'registrar_ls_fr', 'originar_retorno', 'crear_orden_venta_manual', 'entregar_al_transportista_cliente'),
   conductor: ['mis_rutas', 'inspeccion_unidad'], // «Mis rutas» (S9 y S10): solo lo suyo, por funciones que reconocen a la persona; no lee el inventario
   auxiliar_transporte: ['mis_rutas', 'inspeccion_unidad'],
@@ -43,7 +45,10 @@ const PERMISOS: Record<Rol, readonly Accion[]> = {
   // `acceso_clientes_habilitado` esté apagado, y no es personal (no lee el inventario).
   dt_cliente: ['liberar_stock_propietario'],
   // 0085: Facturación (Arlette y Marycielo) arma y emite la factura y la nota de crédito desde la pre-guía; lee, no mueve stock
-  facturacion: ['ver', 'facturar'],
+  facturacion: ['ver', 'facturar', 'registrar_nota_devolucion'],
+  // DEV-01 (0086): Marycielo, Roberto y Arlette (mismos poderes) gestionan los casos; Natalia ve y aprueba todo. Ninguno decide lo sanitario (sigue en Dirección Técnica).
+  gestor_devoluciones: ['ver', 'gestionar_devoluciones'],
+  aprobador_devoluciones: ['ver', 'aprobar_devoluciones'],
 }
 
 /**
@@ -53,6 +58,7 @@ const PERMISOS: Record<Rol, readonly Accion[]> = {
 export const ROLES_DE_PERSONAL: readonly Rol[] = [
   'direccion_tecnica', 'asistente_dt', 'jefe_almacen', 'auxiliar', 'auditoria_lectura', 'admin_wms',
   'jefe_transporte', 'conformidad_despacho', 'autoriza_salidas_sin_venta', 'facturacion',
+  'gestor_devoluciones', 'aprobador_devoluciones',
 ]
 export const esPersonal = (roles: readonly Rol[]) => roles.some((r) => ROLES_DE_PERSONAL.includes(r))
 
