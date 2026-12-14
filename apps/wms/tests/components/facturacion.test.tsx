@@ -24,6 +24,17 @@ const comp = (o: Partial<ComprobanteVista> = {}): ComprobanteVista => ({
 const pf: PorFacturarVista = { salidaId: 's1', salidaNumero: 'SAL-1', pedidoNumero: 'PED-9', cliente: 'Botica Uno SAC', ruc: '20123456789', guia: 'TTT1-77', esPreGuia: true, fecha: '2026-12-11', unidades: 12, lineas: 2 }
 
 describe('facturación — lista', () => {
+  it('«Por facturar» se filtra por la fecha de la guía y se quitan los filtros', () => {
+    render(<ListaFacturacion porFacturar={[pf, { ...pf, salidaId: 's2', salidaNumero: 'SAL-2', guia: 'TTT1-80', fecha: '2026-12-14' }]} comprobantes={[]} />)
+    const guias = () => within(screen.getByTestId('tabla-por-facturar')).getAllByTestId('fila-por-facturar').map((x) => x.textContent?.match(/TTT1-\d+/)?.[0])
+    expect(guias()).toEqual(['TTT1-77', 'TTT1-80'])
+    fireEvent.change(screen.getByTestId('desde-por-facturar'), { target: { value: '2026-12-12' } })
+    expect(guias()).toEqual(['TTT1-80'])
+    fireEvent.change(screen.getByTestId('hasta-por-facturar'), { target: { value: '2026-12-13' } })
+    expect(screen.getByTestId('por-facturar-sin-coincidencias')).toHaveTextContent('en esas fechas')
+    fireEvent.click(screen.getByTestId('quitar-filtros-por-facturar'))
+    expect(guias()).toEqual(['TTT1-77', 'TTT1-80'])
+  })
   it('«Por facturar» lleva a la vista previa; «Facturas» y «Notas de crédito» son tablas separadas', () => {
     render(<ListaFacturacion porFacturar={[pf]} comprobantes={[comp(), comp({ id: 'n1', tipo: 'NOTA_CREDITO', serie: 'FC01', numeroCompleto: 'FC01-370', referenciaId: 'c1', referenciaNumero: 'FFF1-3315', motivo: '07', estado: 'BORRADOR' })]} />)
     expect(within(screen.getByTestId('tabla-por-facturar')).getByTestId('facturar-orden')).toHaveAttribute('href', '/facturacion/nueva?salida=s1')

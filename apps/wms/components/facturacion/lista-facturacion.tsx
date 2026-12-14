@@ -21,12 +21,20 @@ function Vacio({ children, testid }: { children: React.ReactNode; testid: string
 export function ListaFacturacion({ porFacturar, comprobantes, inicial = 'por-facturar' }: { porFacturar: PorFacturarVista[]; comprobantes: ComprobanteVista[]; inicial?: Pestana }) {
   const [tab, setTab] = useState<Pestana>(inicial)
   const [q, setQ] = useState('')
+  const [desde, setDesde] = useState('')
+  const [hasta, setHasta] = useState('')
   const facturas = useMemo(() => comprobantes.filter((c) => c.tipo === 'FACTURA'), [comprobantes])
   const notas = useMemo(() => comprobantes.filter((c) => c.tipo === 'NOTA_CREDITO'), [comprobantes])
   const pendientes = useMemo(() => {
     const t = q.trim().toLowerCase()
-    return t ? porFacturar.filter((o) => `${o.salidaNumero} ${o.pedidoNumero ?? ''} ${o.cliente} ${o.ruc ?? ''} ${o.guia}`.toLowerCase().includes(t)) : porFacturar
-  }, [porFacturar, q])
+    return porFacturar.filter((o) => {
+      const dia = o.fecha.slice(0, 10)
+      if (desde && dia < desde) return false
+      if (hasta && dia > hasta) return false
+      return !t || `${o.salidaNumero} ${o.pedidoNumero ?? ''} ${o.cliente} ${o.ruc ?? ''} ${o.guia}`.toLowerCase().includes(t)
+    })
+  }, [porFacturar, q, desde, hasta])
+  const conFiltros = !!(q.trim() || desde || hasta)
 
   const pestana = (id: Pestana, titulo: string, n: number) => (
     <button type="button" role="tab" aria-selected={tab === id} aria-controls={`panel-${id}`} id={`tab-${id}`} onClick={() => setTab(id)}
@@ -45,13 +53,20 @@ export function ListaFacturacion({ porFacturar, comprobantes, inicial = 'por-fac
 
       {tab === 'por-facturar' ? (
         <section id="panel-por-facturar" role="tabpanel" aria-labelledby="tab-por-facturar" className="space-y-3">
-          <div className="max-w-md">
-            <label htmlFor="q-por-facturar" className="etiqueta">Buscar</label>
-            <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" aria-hidden />
-              <input id="q-por-facturar" type="search" className="campo pl-10" placeholder="Orden, pedido, cliente, RUC o guía" value={q} onChange={(e) => setQ(e.target.value)} data-testid="buscar-por-facturar" /></div>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-full sm:max-w-md sm:flex-1">
+              <label htmlFor="q-por-facturar" className="etiqueta">Buscar</label>
+              <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" aria-hidden />
+                <input id="q-por-facturar" type="search" className="campo pl-10" placeholder="Orden, pedido, cliente, RUC o guía" value={q} onChange={(e) => setQ(e.target.value)} data-testid="buscar-por-facturar" /></div>
+            </div>
+            <div className="grid flex-1 grid-cols-2 gap-3 sm:flex-none">
+              <div><label htmlFor="desde-por-facturar" className="etiqueta">Guía desde</label><input id="desde-por-facturar" type="date" className="campo tabular" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} data-testid="desde-por-facturar" /></div>
+              <div><label htmlFor="hasta-por-facturar" className="etiqueta">Hasta</label><input id="hasta-por-facturar" type="date" className="campo tabular" value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} data-testid="hasta-por-facturar" /></div>
+            </div>
+            {conFiltros && <button type="button" className="btn-secondary" onClick={() => { setQ(''); setDesde(''); setHasta('') }} data-testid="quitar-filtros-por-facturar">Quitar filtros</button>}
           </div>
           {porFacturar.length === 0 ? <Vacio testid="por-facturar-vacio">No hay órdenes por facturar. Aparecen aquí cuando almacén crea la pre-guía.</Vacio>
-            : pendientes.length === 0 ? <Vacio testid="por-facturar-sin-coincidencias">Ninguna orden coincide con lo que buscas.</Vacio> : (
+            : pendientes.length === 0 ? <Vacio testid="por-facturar-sin-coincidencias">Ninguna orden coincide con lo que buscas{desde || hasta ? ' en esas fechas' : ''}.</Vacio> : (
             <>
               <div className="hidden overflow-x-auto rounded-lg border border-gray-200 bg-white md:block">
                 <table className="w-full min-w-[56rem] text-left text-sm" data-testid="tabla-por-facturar">
