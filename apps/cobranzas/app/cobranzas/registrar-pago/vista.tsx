@@ -59,7 +59,10 @@ interface Pago {
   voucher_path: string | null;
   tipo?: 'pago' | 'retencion';
   registrado_por?: string | null;
-  medio_cobro?: 'transferencia' | 'efectivo' | 'compensacion';
+  medio_cobro?: 'transferencia' | 'efectivo' | 'compensacion' | 'cheque';
+  cheque_numero?: string | null;
+  cheque_banco?: string | null;
+  cheque_fecha?: string | null;
   cuenta_bancaria_codigo?: string | null;
   estado_efectivo?: 'cobrado_por_depositar' | 'depositado' | null;
   fecha_deposito?: string | null;
@@ -156,7 +159,10 @@ export default function RegistrarPagoVista({ puedeEditarContado, puedeDarDeBaja 
   const [fechaPago, setFechaPago]       = useState(hoy());
   const [referencia, setReferencia]     = useState('');
   const [registradoPor, setRegistradoPor] = useState('');
-  const [medioCobro, setMedioCobro]     = useState<'transferencia' | 'efectivo' | 'compensacion'>('transferencia');
+  const [medioCobro, setMedioCobro]     = useState<'transferencia' | 'efectivo' | 'compensacion' | 'cheque'>('transferencia');
+  const [chequeNumero, setChequeNumero] = useState('');
+  const [chequeBanco,  setChequeBanco]  = useState('');
+  const [chequeFecha,  setChequeFecha]  = useState('');
   const [cuentasBancarias, setCuentasBancarias] = useState<CuentaBancaria[]>([]);
   const [cuentaBancaria, setCuentaBancaria] = useState('');
   const [archivo, setArchivo]           = useState<File | null>(null);
@@ -404,6 +410,10 @@ export default function RegistrarPagoVista({ puedeEditarContado, puedeDarDeBaja 
     if (medioCobro === 'transferencia' && cuentasBancarias.length > 0 && !cuentaBancaria) {
       setErrMsg('Indica a qué cuenta llegó el pago.'); return;
     }
+    if (medioCobro === 'cheque') {
+      if (!chequeNumero.trim()) { setErrMsg('Indica el número del cheque.'); return; }
+      if (!chequeFecha)         { setErrMsg('Indica la fecha del cheque: es desde cuándo se puede depositar.'); return; }
+    }
     localStorage.setItem('registrado_por', registradoPor.trim());
     enviandoRef.current = true;
     setGuardando(true); setErrMsg(''); setExitoMsg('');
@@ -421,6 +431,11 @@ export default function RegistrarPagoVista({ puedeEditarContado, puedeDarDeBaja 
           ...(voucherPath ? { voucher_path: voucherPath } : {}),
           ...(conRetencion && Number(retencion) > 0 ? { retencion: Number(retencion) } : {}),
           ...(medioCobro === 'transferencia' && cuentaBancaria ? { cuenta_bancaria_codigo: cuentaBancaria } : {}),
+          ...(medioCobro === 'cheque' ? {
+            cheque_numero: chequeNumero.trim(),
+            cheque_banco: chequeBanco.trim() || undefined,
+            cheque_fecha: chequeFecha,
+          } : {}),
         }),
       });
       const d = await res.json();
@@ -1068,6 +1083,17 @@ export default function RegistrarPagoVista({ puedeEditarContado, puedeDarDeBaja 
                       </button>
                       <button
                         type="button"
+                        onClick={() => { setMedioCobro('cheque'); setCuentaBancaria(''); }}
+                        className={`flex-1 py-2 rounded-lg text-sm font-medium border transition ${
+                          medioCobro === 'cheque'
+                            ? 'bg-sky-50 border-sky-400 text-sky-700'
+                            : 'border-gray-200 text-gray-500 hover:bg-gray-50'
+                        }`}
+                      >
+                        🧾 Cheque
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => { setMedioCobro('compensacion'); setCuentaBancaria(''); }}
                         className={`flex-1 py-2 rounded-lg text-sm font-medium border transition ${
                           medioCobro === 'compensacion'
@@ -1082,6 +1108,39 @@ export default function RegistrarPagoVista({ puedeEditarContado, puedeDarDeBaja 
                       <p className="text-[11px] text-amber-600 mt-1">
                         Queda como &quot;cobrado, por depositar&quot; hasta que alguien lo marque como depositado.
                       </p>
+                    )}
+                    {medioCobro === 'cheque' && (
+                      <>
+                        <p className="text-[11px] text-sky-700 mt-1">
+                          Queda como &quot;por depositar&quot; hasta la fecha del cheque. El saldo de la factura baja
+                          ahora: si el cheque rebota hay que revertir este pago a mano.
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
+                          <div>
+                            <label className="block text-xs text-gray-500 mb-1">N° de cheque *</label>
+                            <input
+                              type="text" value={chequeNumero} onChange={e => setChequeNumero(e.target.value)}
+                              placeholder="00123456"
+                              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-logisalud-teal"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs text-gray-500 mb-1">Fecha del cheque *</label>
+                            <input
+                              type="date" value={chequeFecha} onChange={e => setChequeFecha(e.target.value)}
+                              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-logisalud-teal"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs text-gray-500 mb-1">Banco (opcional)</label>
+                            <input
+                              type="text" value={chequeBanco} onChange={e => setChequeBanco(e.target.value)}
+                              placeholder="BCP"
+                              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-logisalud-teal"
+                            />
+                          </div>
+                        </div>
+                      </>
                     )}
                     {medioCobro === 'compensacion' && (
                       <p className="text-[11px] text-violet-700 mt-1">
@@ -1393,6 +1452,13 @@ export default function RegistrarPagoVista({ puedeEditarContado, puedeDarDeBaja 
                                   🔁 Compensación · sin movimiento de banco
                                 </span>
                               </div>
+                            )}
+                            {p.medio_cobro === 'cheque' && (
+                              <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-sky-100 text-sky-700">
+                                🧾 Cheque {p.cheque_numero}
+                                {p.cheque_fecha && ` · ${p.cheque_fecha.split('-').reverse().join('/')}`}
+                                {p.estado_efectivo === 'depositado' ? ' · depositado' : ' · por depositar'}
+                              </span>
                             )}
                             {p.medio_cobro === 'efectivo' && (
                               <div className="mt-1.5">

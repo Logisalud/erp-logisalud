@@ -7,6 +7,20 @@ interface ClienteBuscado {
   razon_social: string;
 }
 
+interface LetraCliente {
+  letra_id: string;
+  numero_letra: string;
+  estado: string;
+  banco: string | null;
+  fecha_vencimiento: string | null;
+  saldo_pendiente: number;
+  en_canje_activo: boolean;
+  en_factoring: boolean;
+  monto_canje: number | null;
+  /** Una letra protestada o pagada no se factoriza. */
+  factorizable: boolean;
+}
+
 interface FacturaCliente {
   id: string;
   comprobante: string;
@@ -16,6 +30,92 @@ interface FacturaCliente {
   en_canje_activo: boolean;
   en_factoring: boolean;
   monto_canje: number | null;
+  letras: LetraCliente[];
+}
+
+/**
+ * Lo que de verdad se factoriza: una factura entera, o una letra suya.
+ * La pantalla trabaja con esto para no duplicar la lógica de selección,
+ * montos, retención y vencimiento en dos ramas paralelas.
+ */
+interface Factorizable {
+  clave: string;
+  documento_id: string;
+  letra_id: string | null;
+  etiqueta: string;
+  detalle: string;
+  fecha_vencimiento: string | null;
+  saldo_pendiente: number;
+  deshabilitada: boolean;
+  motivoDeshabilitada: string | null;
+}
+
+/**
+ * Lo que está canjeado y espera el ingreso al banco: la factura entera, o
+ * las letras suyas que se canjearon. Misma forma que `factorizablesDe` para
+ * que la Parte 2 no tenga que saber de la diferencia.
+ */
+function enFactoringDe(f: FacturaCliente): Factorizable[] {
+  const letras = (f.letras ?? []).filter(l => l.en_factoring).map(l => ({
+    clave: claveDe(f.id, l.letra_id),
+    documento_id: f.id,
+    letra_id: l.letra_id,
+    etiqueta: `${f.comprobante} · Letra ${l.numero_letra}`,
+    detalle: `Vence ${fmtFecha(l.fecha_vencimiento)} · canjeada por ${fmt(l.monto_canje ?? l.saldo_pendiente)}`,
+    fecha_vencimiento: l.fecha_vencimiento,
+    saldo_pendiente: l.monto_canje ?? l.saldo_pendiente,
+    deshabilitada: false,
+    motivoDeshabilitada: null,
+  }));
+  if (letras.length > 0) return letras;
+  if (!f.en_factoring) return [];
+  return [{
+    clave: claveDe(f.id, null),
+    documento_id: f.id,
+    letra_id: null,
+    etiqueta: f.comprobante,
+    detalle: `Vence ${fmtFecha(f.fecha_vencimiento)} · canjeada por ${fmt(f.monto_canje ?? f.saldo_pendiente)}`,
+    fecha_vencimiento: f.fecha_vencimiento,
+    saldo_pendiente: f.monto_canje ?? f.saldo_pendiente,
+    deshabilitada: false,
+    motivoDeshabilitada: null,
+  }];
+}
+
+/** Misma clave que el servidor (`lib/factoring.ts`). */
+const claveDe = (documentoId: string, letraId: string | null) => `${documentoId}::${letraId ?? ''}`;
+
+/**
+ * Una factura canjeada por letras NO se factoriza entera: su saldo son las
+ * letras, así que lo que se ofrece son sus letras, una por una.
+ */
+function factorizablesDe(f: FacturaCliente): Factorizable[] {
+  if (f.tiene_letras) {
+    return f.letras.map(l => ({
+      clave: claveDe(f.id, l.letra_id),
+      documento_id: f.id,
+      letra_id: l.letra_id,
+      etiqueta: `${f.comprobante} · Letra ${l.numero_letra}`,
+      detalle: `Vence ${fmtFecha(l.fecha_vencimiento)} · saldo ${fmt(l.saldo_pendiente)}${l.banco ? ` · ${l.banco}` : ''}`,
+      fecha_vencimiento: l.fecha_vencimiento,
+      saldo_pendiente: l.saldo_pendiente,
+      deshabilitada: !l.factorizable || l.en_canje_activo,
+      motivoDeshabilitada: l.estado === 'protestada' ? 'protestada — no se factoriza'
+        : l.en_canje_activo ? 'ya en factoring'
+        : !l.factorizable ? 'sin saldo' : null,
+    }));
+  }
+  return [{
+    clave: claveDe(f.id, null),
+    documento_id: f.id,
+    letra_id: null,
+    etiqueta: f.comprobante,
+    detalle: `Vence ${fmtFecha(f.fecha_vencimiento)} · saldo ${fmt(f.saldo_pendiente)}`,
+    fecha_vencimiento: f.fecha_vencimiento,
+    saldo_pendiente: f.saldo_pendiente,
+    deshabilitada: f.en_canje_activo,
+    motivoDeshabilitada: f.en_canje_activo ? 'ya en factoring' : null,
+  }];
 }
 
 interface CanjeFactura {
@@ -313,28 +413,28 @@ function TabCanjear({ puedeAnular }: { puedeAnular: boolean }) {
   // Al marcar una factura, el valor a factorizar arranca en su saldo
   // pendiente completo pero queda editable — no siempre se factoriza el
   // 100% (retención, % parcial acordado con el factor, etc.).
-  const toggle = (f: FacturaCliente) => {
+  const toggle = (f: Factorizable) => {
     setSeleccionadas(prev => {
       const s = new Set(prev);
-      if (s.has(f.id)) s.delete(f.id); else s.add(f.id);
+      if (s.has(f.clave)) s.delete(f.clave); else s.add(f.clave);
       return s;
     });
     setMontosCanje(prev => {
-      if (prev[f.id] !== undefined) {
-        const { [f.id]: _omit, ...resto } = prev;
+      if (prev[f.clave] !== undefined) {
+        const { [f.clave]: _omit, ...resto } = prev;
         return resto;
       }
-      return { ...prev, [f.id]: f.saldo_pendiente.toFixed(2) };
+      return { ...prev, [f.clave]: f.saldo_pendiente.toFixed(2) };
     });
     setVencimientos(prev => {
-      if (prev[f.id] !== undefined) {
-        const { [f.id]: _omit, ...resto } = prev;
+      if (prev[f.clave] !== undefined) {
+        const { [f.clave]: _omit, ...resto } = prev;
         return resto;
       }
-      return { ...prev, [f.id]: vencimientoGeneral || f.fecha_vencimiento || '' };
+      return { ...prev, [f.clave]: vencimientoGeneral || f.fecha_vencimiento || '' };
     });
     setRetenciones(prev => {
-      const { [f.id]: _omit, ...resto } = prev;
+      const { [f.clave]: _omit, ...resto } = prev;
       return resto;
     });
   };
@@ -344,11 +444,11 @@ function TabCanjear({ puedeAnular }: { puedeAnular: boolean }) {
    * el cliente retiene no se factoriza. Queda editable igual, por si el
    * acuerdo con el factor es otro.
    */
-  const cambiarRetencion = (f: FacturaCliente, valor: string) => {
-    setRetenciones(prev => ({ ...prev, [f.id]: valor }));
+  const cambiarRetencion = (f: Factorizable, valor: string) => {
+    setRetenciones(prev => ({ ...prev, [f.clave]: valor }));
     const ret = Number(valor) || 0;
     if (ret < 0 || ret > f.saldo_pendiente) return;
-    setMontosCanje(prev => ({ ...prev, [f.id]: (f.saldo_pendiente - ret).toFixed(2) }));
+    setMontosCanje(prev => ({ ...prev, [f.clave]: (f.saldo_pendiente - ret).toFixed(2) }));
   };
 
   /** Todas vencen el mismo día: lo normal, y si no se edita una y listo. */
@@ -368,12 +468,12 @@ function TabCanjear({ puedeAnular }: { puedeAnular: boolean }) {
 
   const registrar = async () => {
     if (!b.seleccionado) { setErrMsg('Selecciona un cliente.'); return; }
-    if (seleccionadas.size === 0) { setErrMsg('Selecciona al menos una factura.'); return; }
+    if (seleccionadas.size === 0) { setErrMsg('Selecciona al menos una factura o letra.'); return; }
     if (!registradoPor.trim()) { setErrMsg('Indica quién registra el canje.'); return; }
     for (const id of seleccionadas) {
       const monto = Number(montosCanje[id]);
-      if (!monto || monto <= 0) { setErrMsg('Indica el valor a factorizar de cada factura seleccionada.'); return; }
-      if (!vencimientos[id]) { setErrMsg('Indica la fecha de vencimiento del factoring de cada factura: es la que toma la entidad financiera.'); return; }
+      if (!monto || monto <= 0) { setErrMsg('Indica el valor a factorizar de cada documento seleccionado.'); return; }
+      if (!vencimientos[id]) { setErrMsg('Indica la fecha de vencimiento del factoring de cada documento: es la que toma la entidad financiera.'); return; }
       const ret = Number(retenciones[id]) || 0;
       if (ret < 0) { setErrMsg('La retención no puede ser negativa.'); return; }
     }
@@ -386,19 +486,23 @@ function TabCanjear({ puedeAnular }: { puedeAnular: boolean }) {
         body: JSON.stringify({
           cliente_ruc: b.seleccionado.cliente_ruc,
           fecha_canje: fechaCanje,
-          facturas: Array.from(seleccionadas).map(id => ({
-            documento_id: id,
-            monto_canje: Number(montosCanje[id]),
-            fecha_vencimiento: vencimientos[id] || null,
-            retencion: Number(retenciones[id]) || 0,
-          })),
+          facturas: Array.from(seleccionadas).map(clave => {
+            const [documento_id, letraId] = clave.split('::');
+            return {
+              documento_id,
+              letra_id: letraId || null,
+              monto_canje: Number(montosCanje[clave]),
+              fecha_vencimiento: vencimientos[clave] || null,
+              retencion: Number(retenciones[clave]) || 0,
+            };
+          }),
           observaciones: observaciones.trim() || undefined,
           registrado_por: registradoPor.trim(),
         }),
       });
       const d = await res.json();
       if (d.error) { setErrMsg(d.error); return; }
-      setExitoMsg(`✓ ${seleccionadas.size} ${seleccionadas.size === 1 ? 'factura canjeada' : 'facturas canjeadas'} a factoring.`);
+      setExitoMsg(`✓ ${seleccionadas.size} ${seleccionadas.size === 1 ? 'documento canjeado' : 'documentos canjeados'} a factoring.`);
       // El canje se guardó aunque la retención haya fallado: se avisa, no se
       // esconde detrás del tilde verde.
       if (d.aviso) setErrMsg(d.aviso);
@@ -432,7 +536,7 @@ function TabCanjear({ puedeAnular }: { puedeAnular: boolean }) {
     <div className="space-y-6">
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
         <div className="px-5 py-4 border-b border-gray-100">
-          <h3 className="font-oswald text-base text-gray-700 tracking-wide">Canjear facturas a factoring</h3>
+          <h3 className="font-oswald text-base text-gray-700 tracking-wide">Canjear facturas y letras a factoring</h3>
           <p className="text-xs text-gray-400 mt-0.5">Solo cambia su estado — el saldo no se toca hasta que se registre el ingreso al banco.</p>
         </div>
         <div className="p-5 space-y-4">
@@ -445,11 +549,11 @@ function TabCanjear({ puedeAnular }: { puedeAnular: boolean }) {
             <div className="rounded-lg border border-gray-200 divide-y divide-gray-100">
               {facturas.length === 0 ? (
                 <p className="text-sm text-gray-400 p-3">Este cliente no tiene facturas con saldo pendiente.</p>
-              ) : facturas.map(f => {
-                const deshabilitada = f.tiene_letras || f.en_canje_activo;
-                const seleccionada = seleccionadas.has(f.id);
+              ) : facturas.flatMap(factorizablesDe).map(f => {
+                const deshabilitada = f.deshabilitada;
+                const seleccionada = seleccionadas.has(f.clave);
                 return (
-                  <div key={f.id} className={`flex flex-wrap items-center justify-between gap-3 px-3 py-2 ${deshabilitada ? 'opacity-50' : 'hover:bg-gray-50'}`}>
+                  <div key={f.clave} className={`flex flex-wrap items-center justify-between gap-3 px-3 py-2 ${deshabilitada ? 'opacity-50' : 'hover:bg-gray-50'} ${f.letra_id ? 'pl-6 border-l-2 border-l-logisalud-teal/30' : ''}`}>
                     <label className={`flex items-center gap-3 min-w-0 flex-1 ${deshabilitada ? '' : 'cursor-pointer'}`}>
                       <input
                         type="checkbox" disabled={deshabilitada}
@@ -457,11 +561,10 @@ function TabCanjear({ puedeAnular }: { puedeAnular: boolean }) {
                         onChange={() => toggle(f)}
                       />
                       <div className="min-w-0">
-                        <span className="font-mono text-sm text-gray-700">{f.comprobante}</span>
+                        <span className="font-mono text-sm text-gray-700">{f.etiqueta}</span>
                         <p className="text-xs text-gray-400">
-                          Vence {fmtFecha(f.fecha_vencimiento)} · saldo {fmt(f.saldo_pendiente)}
-                          {f.tiene_letras && <span className="text-red-500"> · tiene letras</span>}
-                          {f.en_canje_activo && <span className="text-amber-600"> · ya en factoring</span>}
+                          {f.detalle}
+                          {f.motivoDeshabilitada && <span className="text-amber-600"> · {f.motivoDeshabilitada}</span>}
                         </p>
                       </div>
                     </label>
@@ -471,8 +574,8 @@ function TabCanjear({ puedeAnular }: { puedeAnular: boolean }) {
                           <label className="block text-[10px] text-gray-400 mb-0.5">Vence (factoring)</label>
                           <input
                             type="date"
-                            value={vencimientos[f.id] ?? ''}
-                            onChange={e => setVencimientos(prev => ({ ...prev, [f.id]: e.target.value }))}
+                            value={vencimientos[f.clave] ?? ''}
+                            onChange={e => setVencimientos(prev => ({ ...prev, [f.clave]: e.target.value }))}
                             onBlur={e => { if (seleccionadas.size > 1 && e.target.value) aplicarVencimientoATodas(e.target.value); }}
                             className="w-36 px-2 py-1 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-logisalud-teal"
                           />
@@ -481,7 +584,7 @@ function TabCanjear({ puedeAnular }: { puedeAnular: boolean }) {
                           <label className="block text-[10px] text-gray-400 mb-0.5">Retención IGV</label>
                           <input
                             type="number" min="0" max={f.saldo_pendiente} step="0.01" placeholder="0.00"
-                            value={retenciones[f.id] ?? ''}
+                            value={retenciones[f.clave] ?? ''}
                             onChange={e => cambiarRetencion(f, e.target.value)}
                             className="w-24 px-2 py-1 border border-gray-200 rounded-lg text-sm text-right focus:outline-none focus:ring-2 focus:ring-logisalud-teal"
                           />
@@ -490,8 +593,8 @@ function TabCanjear({ puedeAnular }: { puedeAnular: boolean }) {
                           <label className="block text-[10px] text-gray-400 mb-0.5">Valor a factorizar</label>
                           <input
                             type="number" min="0.01" max={f.saldo_pendiente} step="0.01"
-                            value={montosCanje[f.id] ?? ''}
-                            onChange={e => setMontosCanje(prev => ({ ...prev, [f.id]: e.target.value }))}
+                            value={montosCanje[f.clave] ?? ''}
+                            onChange={e => setMontosCanje(prev => ({ ...prev, [f.clave]: e.target.value }))}
                             className="w-28 px-2 py-1 border border-gray-200 rounded-lg text-sm text-right font-semibold focus:outline-none focus:ring-2 focus:ring-logisalud-teal"
                           />
                         </div>
@@ -554,7 +657,7 @@ function TabCanjear({ puedeAnular }: { puedeAnular: boolean }) {
           <button onClick={registrar} disabled={guardando}
             className="w-full py-2.5 rounded-lg text-sm font-medium text-white disabled:opacity-50 transition"
             style={{ background: 'linear-gradient(135deg, #4BB168 0%, #4ABCC2 100%)' }}>
-            {guardando ? 'Guardando…' : `Canjear ${seleccionadas.size || ''} factura(s) a factoring`}
+            {guardando ? 'Guardando…' : `Canjear ${seleccionadas.size || ''} documento(s) a factoring`}
           </button>
         </div>
       </div>
@@ -792,7 +895,9 @@ function TabIngreso({ puedeAnular }: { puedeAnular: boolean }) {
     (async () => {
       const res = await fetch(`/api/factoring/facturas-cliente?cliente_ruc=${b.seleccionado!.cliente_ruc}`, { cache: 'no-store' });
       const d = await res.json();
-      setFacturas((d.facturas ?? []).filter((f: FacturaCliente) => f.en_factoring));
+      // Una factura entra si ella misma está en factoring, o si alguna de
+      // sus letras lo está.
+      setFacturas((d.facturas ?? []).filter((f: FacturaCliente) => enFactoringDe(f).length > 0));
       setSeleccionadas(new Set());
     })();
   }, [b.seleccionado]);
@@ -803,7 +908,10 @@ function TabIngreso({ puedeAnular }: { puedeAnular: boolean }) {
     return s;
   });
 
-  const totalSeleccionado = facturas.filter(f => seleccionadas.has(f.id)).reduce((s, f) => s + (f.monto_canje ?? f.saldo_pendiente), 0);
+  const lineasEnFactoring = facturas.flatMap(enFactoringDe);
+  const totalSeleccionado = lineasEnFactoring
+    .filter(l => seleccionadas.has(l.clave))
+    .reduce((s, l) => s + l.saldo_pendiente, 0);
 
   const limpiarForm = () => {
     setSeleccionadas(new Set()); setEntidad(''); setFechaIngreso(hoy()); setMontoNeto('');
@@ -814,7 +922,7 @@ function TabIngreso({ puedeAnular }: { puedeAnular: boolean }) {
 
   const registrar = async () => {
     if (!b.seleccionado) { setErrMsg('Selecciona un cliente.'); return; }
-    if (seleccionadas.size === 0) { setErrMsg('Selecciona al menos una factura en factoring.'); return; }
+    if (seleccionadas.size === 0) { setErrMsg('Selecciona al menos una factura o letra en factoring.'); return; }
     if (!entidad.trim()) { setErrMsg('Indica la entidad de factoring.'); return; }
     if (!montoNeto || Number(montoNeto) < 0) { setErrMsg('Indica el monto neto recibido.'); return; }
     if (!registradoPor.trim()) { setErrMsg('Indica quién registra el ingreso.'); return; }
@@ -833,12 +941,16 @@ function TabIngreso({ puedeAnular }: { puedeAnular: boolean }) {
         body: JSON.stringify({
           entidad: entidad.trim(), fecha_ingreso: fechaIngreso, monto_neto_recibido: Number(montoNeto),
           referencia: referencia.trim() || undefined, observaciones: observaciones.trim() || undefined,
-          registrado_por: registradoPor.trim(), documento_ids: Array.from(seleccionadas), gastos,
+          registrado_por: registradoPor.trim(), gastos,
+          lineas: Array.from(seleccionadas).map(clave => {
+            const [documento_id, letraId] = clave.split('::');
+            return { documento_id, letra_id: letraId || null };
+          }),
         }),
       });
       const d = await res.json();
       if (d.error) { setErrMsg(d.error); return; }
-      setExitoMsg(`✓ Ingreso registrado: ${seleccionadas.size} ${seleccionadas.size === 1 ? 'factura' : 'facturas'} por ${fmt(totalSeleccionado)}.`);
+      setExitoMsg(`✓ Ingreso registrado: ${seleccionadas.size} ${seleccionadas.size === 1 ? 'documento' : 'documentos'} por ${fmt(totalSeleccionado)}.`);
       limpiarForm();
       await cargarHistorial();
     } finally { setGuardando(false); }
@@ -874,22 +986,17 @@ function TabIngreso({ puedeAnular }: { puedeAnular: boolean }) {
           {b.seleccionado && (
             <div className="rounded-lg border border-gray-200 divide-y divide-gray-100">
               {facturas.length === 0 ? (
-                <p className="text-sm text-gray-400 p-3">Este cliente no tiene facturas en factoring (canjéalas primero en el paso 1).</p>
-              ) : facturas.map(f => (
-                <label key={f.id} className="flex items-center justify-between gap-3 px-3 py-2 cursor-pointer hover:bg-gray-50">
+                <p className="text-sm text-gray-400 p-3">Este cliente no tiene facturas ni letras en factoring (canjéalas primero en el paso 1).</p>
+              ) : lineasEnFactoring.map(l => (
+                <label key={l.clave} className={`flex items-center justify-between gap-3 px-3 py-2 cursor-pointer hover:bg-gray-50 ${l.letra_id ? 'pl-6 border-l-2 border-l-logisalud-teal/30' : ''}`}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <input type="checkbox" checked={seleccionadas.has(f.id)} onChange={() => toggle(f.id)} />
+                    <input type="checkbox" checked={seleccionadas.has(l.clave)} onChange={() => toggle(l.clave)} />
                     <div className="min-w-0">
-                      <span className="font-mono text-sm text-gray-700">{f.comprobante}</span>
-                      <p className="text-xs text-gray-400">
-                        Vence {fmtFecha(f.fecha_vencimiento)}
-                        {f.monto_canje != null && f.monto_canje < f.saldo_pendiente && (
-                          <span className="text-gray-400"> · saldo factura {fmt(f.saldo_pendiente)}</span>
-                        )}
-                      </p>
+                      <span className="font-mono text-sm text-gray-700">{l.etiqueta}</span>
+                      <p className="text-xs text-gray-400">{l.detalle}</p>
                     </div>
                   </div>
-                  <span className="text-sm font-semibold text-gray-800 shrink-0">{fmt(f.monto_canje ?? f.saldo_pendiente)}</span>
+                  <span className="text-sm font-semibold text-gray-800 shrink-0">{fmt(l.saldo_pendiente)}</span>
                 </label>
               ))}
               {seleccionadas.size > 0 && (

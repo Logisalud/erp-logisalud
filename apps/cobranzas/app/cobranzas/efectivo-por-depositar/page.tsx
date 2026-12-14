@@ -17,7 +17,14 @@ interface Fila {
   fecha_deposito: string | null;
   referencia: string | null;
   dias_sin_depositar: number | null;
+  medio_cobro: 'efectivo' | 'cheque';
+  cheque_numero: string | null;
+  cheque_banco: string | null;
+  cheque_fecha: string | null;
+  dias_para_depositar: number | null;
 }
+
+interface CuentaBancaria { codigo_interno: string; banco: string; numero_cuenta: string }
 
 const fmt = (n: number) => 'S/ ' + new Intl.NumberFormat('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 const fmtFecha = (s: string) => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
@@ -26,6 +33,10 @@ const hoy = () => new Date().toISOString().split('T')[0];
 export default function EfectivoPorDepositarPage() {
   const [filas, setFilas]           = useState<Fila[]>([]);
   const [total, setTotal]           = useState(0);
+  const [totalEfectivo, setTotalEfectivo] = useState(0);
+  const [totalCheques, setTotalCheques]   = useState(0);
+  const [cuentas, setCuentas]       = useState<CuentaBancaria[]>([]);
+  const [cuentaDep, setCuentaDep]   = useState('');
   const [cargando, setCargando]     = useState(true);
   const [verDepositados, setVerDepositados] = useState(false);
   const [depositandoId, setDepositandoId] = useState<string | null>(null);
@@ -45,12 +56,23 @@ export default function EfectivoPorDepositarPage() {
       const d = await res.json();
       setFilas(d.filas ?? []);
       setTotal(d.total ?? 0);
+      setTotalEfectivo(d.total_efectivo ?? 0);
+      setTotalCheques(d.total_cheques ?? 0);
     } finally {
       setCargando(false);
     }
   }, [verDepositados]);
 
   useEffect(() => { cargar(); }, [cargar]);
+
+  // Las cuentas solo hacen falta para depositar un cheque: el efectivo va
+  // siempre a la misma y por eso nunca tuvo selector.
+  useEffect(() => {
+    fetch('/api/cuentas-bancarias', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(d => setCuentas(d.cuentas ?? []))
+      .catch(() => setCuentas([]));
+  }, []);
 
   // El Excel trae SIEMPRE todo el efectivo —depositado o no— aunque la
   // pantalla esté mostrando solo lo pendiente: la pregunta que contesta es
@@ -91,6 +113,7 @@ export default function EfectivoPorDepositarPage() {
     setArchivoDep(null);
     setVoucherDepPath(null);
     setReferenciaDep('');
+    setCuentaDep('');
     setMsg(null);
   };
 
@@ -121,11 +144,12 @@ export default function EfectivoPorDepositarPage() {
           fecha_deposito: fechaDeposito,
           ...(voucherDepPath ? { voucher_deposito_path: voucherDepPath } : {}),
           ...(referenciaDep.trim() ? { referencia: referenciaDep.trim() } : {}),
+          ...(cuentaDep ? { cuenta_bancaria_codigo: cuentaDep } : {}),
         }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error ?? 'Error');
-      setMsg({ texto: '✓ Marcado como depositado.', ok: true });
+      setMsg({ texto: d.aviso ? `✓ Marcado como depositado. ${d.aviso}` : '✓ Marcado como depositado.', ok: true });
       setDepositandoId(null);
       await cargar();
     } catch (e) {
@@ -141,21 +165,29 @@ export default function EfectivoPorDepositarPage() {
         <div className="max-w-5xl mx-auto flex items-center justify-between">
           <div>
             <h1 className="text-white text-2xl font-oswald tracking-wide">LOGISALUD</h1>
-            <p className="text-white/70 text-sm">Efectivo por depositar</p>
+            <p className="text-white/70 text-sm">Efectivo y cheques por depositar</p>
           </div>
           <a href="/cobranzas" className="text-white/80 hover:text-white text-sm">&larr; Menú</a>
         </div>
       </header>
 
       <main className="max-w-5xl mx-auto mt-6 px-4 pb-16">
-        <div className="grid grid-cols-2 gap-2.5 mb-5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5">
           <div className="bg-white rounded-xl border border-gray-200 p-4">
-            <p className="text-xs uppercase tracking-wider text-gray-400">Pagos pendientes de depositar</p>
+            <p className="text-xs uppercase tracking-wider text-gray-400">Pendientes de depositar</p>
             <p className="font-oswald text-2xl text-gray-800">{filas.filter(f => f.estado_efectivo === 'cobrado_por_depositar').length}</p>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-4">
             <p className="text-xs uppercase tracking-wider text-gray-400">Monto total pendiente</p>
             <p className="font-oswald text-2xl text-amber-600">{fmt(total)}</p>
+          </div>
+          <div className="bg-white rounded-xl border border-gray-200 p-4">
+            <p className="text-xs uppercase tracking-wider text-gray-400">💵 En efectivo</p>
+            <p className="font-oswald text-2xl text-amber-600">{fmt(totalEfectivo)}</p>
+          </div>
+          <div className="bg-white rounded-xl border border-gray-200 p-4">
+            <p className="text-xs uppercase tracking-wider text-gray-400">🧾 En cheques</p>
+            <p className="font-oswald text-2xl text-sky-600">{fmt(totalCheques)}</p>
           </div>
         </div>
 
@@ -186,7 +218,7 @@ export default function EfectivoPorDepositarPage() {
           <div className="text-center py-16 text-gray-400 text-sm">Cargando…</div>
         ) : filas.length === 0 ? (
           <div className="text-center py-16 text-gray-400 text-sm bg-white rounded-xl border border-gray-200">
-            No hay efectivo pendiente de depositar. 🎉
+            No hay efectivo ni cheques pendientes de depositar. 🎉
           </div>
         ) : (
           <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
@@ -206,16 +238,32 @@ export default function EfectivoPorDepositarPage() {
                               </span>
                               {f.referencia && <span className="text-xs text-gray-500">Ref: {f.referencia}</span>}
                             </>
-                          ) : (
+                          ) : f.dias_para_depositar !== null ? (
+                            // Cheque que todavía no llegó a su fecha: no es atraso, es espera.
+                            <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-sky-100 text-sky-700">
+                              🧾 Se puede depositar en {f.dias_para_depositar} {f.dias_para_depositar === 1 ? 'día' : 'días'}
+                            </span>
+                          ) : f.dias_sin_depositar !== null ? (
                             <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-700">
-                              💵 {f.dias_sin_depositar} {f.dias_sin_depositar === 1 ? 'día' : 'días'} sin depositar
+                              {f.medio_cobro === 'cheque' ? '🧾' : '💵'} {f.dias_sin_depositar} {f.dias_sin_depositar === 1 ? 'día' : 'días'} sin depositar
+                            </span>
+                          ) : (
+                            <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-sky-100 text-sky-700">
+                              {f.medio_cobro === 'cheque' ? '🧾 Ya se puede depositar' : '💵 Listo para depositar'}
                             </span>
                           )}
                         </div>
                         <p className="text-gray-700 text-sm font-medium mt-0.5">{f.razon_social}</p>
                         <p className="text-gray-400 text-xs">RUC {f.cliente_ruc}</p>
+                        {f.medio_cobro === 'cheque' && (
+                          <p className="text-xs text-sky-700 mt-1 font-medium">
+                            Cheque N° {f.cheque_numero}
+                            {f.cheque_banco && ` · ${f.cheque_banco}`}
+                            {f.cheque_fecha && ` · fecha ${fmtFecha(f.cheque_fecha)}`}
+                          </p>
+                        )}
                         <p className="text-xs text-gray-400 mt-1">
-                          Cobrado el {fmtFecha(f.fecha_pago)}
+                          {f.medio_cobro === 'cheque' ? 'Recibido el ' : 'Cobrado el '}{fmtFecha(f.fecha_pago)}
                           {f.registrado_por && <> · por <span className="text-gray-600">{f.registrado_por}</span></>}
                         </p>
                         <div className="flex items-center gap-3 mt-1.5">
@@ -265,6 +313,23 @@ export default function EfectivoPorDepositarPage() {
                               className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-logisalud-teal"
                             />
                           </div>
+                          {f.medio_cobro === 'cheque' && cuentas.length > 0 && (
+                            <div>
+                              <label className="block text-xs text-gray-500 mb-1">¿A qué cuenta entró?</label>
+                              <select
+                                value={cuentaDep}
+                                onChange={e => setCuentaDep(e.target.value)}
+                                className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-logisalud-teal"
+                              >
+                                <option value="">Elegir…</option>
+                                {cuentas.map(c => (
+                                  <option key={c.codigo_interno} value={c.codigo_interno}>
+                                    {c.banco} — {c.numero_cuenta}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
                           <div>
                             <label className="flex items-center gap-2 px-3 py-2 border border-dashed border-gray-300 rounded-lg cursor-pointer hover:border-logisalud-teal transition text-xs">
                               <span>📎</span>

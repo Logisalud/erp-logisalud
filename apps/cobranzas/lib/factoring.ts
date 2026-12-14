@@ -7,6 +7,18 @@ export { retencionesPorDocumento };
 interface CanjeActivoInfo { canjeId: string; montoCanje: number }
 
 /**
+ * Clave del par (documento, letra) — la unidad de factoring desde que se
+ * pueden factorizar letras. `letraId` nulo significa "la factura entera",
+ * que es como funcionó siempre.
+ *
+ * Una letra puede estar repartida entre varias facturas (`letra_documento`
+ * es muchos a muchos) y `v_cobros` calcula su saldo POR FACTURA, así que la
+ * letra sola no alcanza como clave: hay que decir de qué factura.
+ */
+export const claveFactoring = (documentoId: string, letraId: string | null | undefined) =>
+  `${documentoId}::${letraId ?? ''}`;
+
+/**
  * Para los documentos dados, el canje a factoring ACTIVO (canje no
  * anulado) con su monto_canje — el valor que se acordó factorizar, que no
  * siempre es el saldo_pendiente completo (retención, % parcial, etc.).
@@ -14,8 +26,11 @@ interface CanjeActivoInfo { canjeId: string; montoCanje: number }
 async function canjesActivosPorDocumento(db: SupabaseClient, documentoIds: string[]): Promise<Map<string, CanjeActivoInfo>> {
   if (documentoIds.length === 0) return new Map();
 
+  // `.is('letra_id', null)`: estas funciones hablan del factoring de la
+  // FACTURA. Un canje de una letra puntual no debe bloquear la factura
+  // entera — tiene sus propias funciones, más abajo.
   const canjeFacturas = await fetchAll<{ documento_id: string; canje_id: string; monto_canje: number }>((from, to) =>
-    db.from('factoring_canje_facturas').select('documento_id, canje_id, monto_canje').in('documento_id', documentoIds).order('id').range(from, to)
+    db.from('factoring_canje_facturas').select('documento_id, canje_id, monto_canje').in('documento_id', documentoIds).is('letra_id', null).order('id').range(from, to)
   );
   if (canjeFacturas.length === 0) return new Map();
 
@@ -41,7 +56,7 @@ export async function documentosYaIngresados(db: SupabaseClient, documentoIds: s
   if (documentoIds.length === 0) return new Set();
 
   const ingresoFacturas = await fetchAll<{ documento_id: string; ingreso_id: string }>((from, to) =>
-    db.from('factoring_ingreso_facturas').select('documento_id, ingreso_id').in('documento_id', documentoIds).order('id').range(from, to)
+    db.from('factoring_ingreso_facturas').select('documento_id, ingreso_id').in('documento_id', documentoIds).is('letra_id', null).order('id').range(from, to)
   );
   if (ingresoFacturas.length === 0) return new Set();
 
@@ -74,6 +89,82 @@ export async function documentosPendientesDeIngreso(db: SupabaseClient, document
   for (const [docId, info] of canjesActivos) {
     if (!yaIngresados.has(docId)) resultado.set(docId, info.montoCanje);
   }
+  return resultado;
+}
+
+/* ------------------------------------------------------------------ *
+ * Factoring de letras
+ *
+ * Mismo circuito que el de facturas, con la clave (documento, letra). Lo
+ * que lo hace barato es que `pagos.letra_id` y la rama de letras de
+ * `v_cobros` ya existen: el ingreso al banco de una letra factorizada es
+ * un pago con `letra_id`, y la letra baja sola.
+ * ------------------------------------------------------------------ */
+
+interface CanjeLetraInfo { canjeId: string; montoCanje: number; documentoId: string; letraId: string }
+
+async function canjesActivosDeLetras(db: SupabaseClient, documentoIds: string[]): Promise<Map<string, CanjeLetraInfo>> {
+  if (documentoIds.length === 0) return new Map();
+
+  const filas = await fetchAll<{ documento_id: string; letra_id: string; canje_id: string; monto_canje: number }>((from, to) =>
+    db.from('factoring_canje_facturas')
+      .select('documento_id, letra_id, canje_id, monto_canje')
+      .in('documento_id', documentoIds).not('letra_id', 'is', null).order('id').range(from, to)
+  );
+  if (filas.length === 0) return new Map();
+
+  const canjeIds = Array.from(new Set(filas.map(f => f.canje_id)));
+  const { data: canjes } = await db.from('factoring_canjes').select('id, anulado').in('id', canjeIds);
+  const activos = new Set((canjes ?? []).filter(c => !c.anulado).map(c => c.id));
+
+  const resultado = new Map<string, CanjeLetraInfo>();
+  for (const f of filas) {
+    if (!activos.has(f.canje_id)) continue;
+    resultado.set(claveFactoring(f.documento_id, f.letra_id), {
+      canjeId: f.canje_id, montoCanje: Number(f.monto_canje) || 0,
+      documentoId: f.documento_id, letraId: f.letra_id,
+    });
+  }
+  return resultado;
+}
+
+/** Pares (documento, letra) con un canje de letra ACTIVO, haya tenido ingreso o no. */
+export async function letrasEnFactoringActivo(db: SupabaseClient, documentoIds: string[]): Promise<Set<string>> {
+  return new Set((await canjesActivosDeLetras(db, documentoIds)).keys());
+}
+
+/** Pares (documento, letra) que ya tuvieron su ingreso al banco ACTIVO. */
+export async function letrasYaIngresadas(db: SupabaseClient, documentoIds: string[]): Promise<Set<string>> {
+  if (documentoIds.length === 0) return new Set();
+
+  const filas = await fetchAll<{ documento_id: string; letra_id: string; ingreso_id: string }>((from, to) =>
+    db.from('factoring_ingreso_facturas')
+      .select('documento_id, letra_id, ingreso_id')
+      .in('documento_id', documentoIds).not('letra_id', 'is', null).order('id').range(from, to)
+  );
+  if (filas.length === 0) return new Set();
+
+  const ingresoIds = Array.from(new Set(filas.map(f => f.ingreso_id)));
+  const { data: ingresos } = await db.from('factoring_ingresos').select('id, anulado').in('id', ingresoIds);
+  const activos = new Set((ingresos ?? []).filter(i => !i.anulado).map(i => i.id));
+
+  const resultado = new Set<string>();
+  for (const f of filas) if (activos.has(f.ingreso_id)) resultado.add(claveFactoring(f.documento_id, f.letra_id));
+  return resultado;
+}
+
+/**
+ * Pares (documento, letra) canjeados que TODAVÍA esperan el ingreso al
+ * banco. Son los únicos sobre los que /api/pagos debe bloquear un abono
+ * normal: el cobro ya no le corresponde al cliente sino al factor.
+ */
+export async function letrasPendientesDeIngreso(db: SupabaseClient, documentoIds: string[]): Promise<Map<string, number>> {
+  const canjes = await canjesActivosDeLetras(db, documentoIds);
+  if (canjes.size === 0) return new Map();
+  const ingresadas = await letrasYaIngresadas(db, documentoIds);
+
+  const resultado = new Map<string, number>();
+  for (const [clave, info] of canjes) if (!ingresadas.has(clave)) resultado.set(clave, info.montoCanje);
   return resultado;
 }
 

@@ -22,6 +22,10 @@ interface PagoEfectivo {
   voucher_path: string | null;
   voucher_deposito_path: string | null;
   estado_efectivo: 'cobrado_por_depositar' | 'depositado' | null;
+  medio_cobro: 'efectivo' | 'cheque';
+  cheque_numero: string | null;
+  cheque_banco: string | null;
+  cheque_fecha: string | null;
   fecha_deposito: string | null;
   referencia: string | null;
   documentos: {
@@ -61,9 +65,10 @@ export async function GET(_req: NextRequest) {
         .select(`
           id, documento_id, monto, fecha_pago, registrado_por,
           voucher_path, voucher_deposito_path, estado_efectivo, fecha_deposito, referencia,
+          medio_cobro, cheque_numero, cheque_banco, cheque_fecha,
           documentos:documento_id ( serie, numero, cliente_ruc, clientes:cliente_ruc ( razon_social ) )
         `)
-        .eq('medio_cobro', 'efectivo')
+        .in('medio_cobro', ['efectivo', 'cheque'])
         .order('fecha_pago', { ascending: false })
         .order('id')
         .range(from, to)
@@ -77,6 +82,10 @@ export async function GET(_req: NextRequest) {
         'Comprobante':   p.documentos ? `${p.documentos.serie}-${p.documentos.numero}` : '—',
         'RUC Cliente':   p.documentos?.cliente_ruc ?? '',
         'Razón Social':  p.documentos?.clientes?.razon_social ?? '',
+        'Medio':         p.medio_cobro === 'cheque' ? 'Cheque' : 'Efectivo',
+        'N° de cheque':  p.cheque_numero ?? '',
+        'Banco del cheque': p.cheque_banco ?? '',
+        'Fecha del cheque': toDate(p.cheque_fecha),
         'Monto':         Number(p.monto) || 0,
         'Fecha de cobro': toDate(p.fecha_pago),
         'Cobrado por':   p.registrado_por ?? '',
@@ -84,9 +93,13 @@ export async function GET(_req: NextRequest) {
         // Solo para lo pendiente: en lo ya depositado el número sería la
         // antigüedad de algo que ya se resolvió, y se leería como una
         // demora que no existe.
+        // Para un cheque el reloj arranca en su fecha, no cuando se recibió:
+        // antes de esa fecha no se puede depositar, así que no hay demora.
         'Días sin depositar': depositado
           ? ''
-          : Math.floor((hoy - new Date(p.fecha_pago).getTime()) / 86_400_000),
+          : Math.max(0, Math.floor((hoy - new Date(
+              p.medio_cobro === 'cheque' && p.cheque_fecha ? p.cheque_fecha : p.fecha_pago
+            ).getTime()) / 86_400_000)),
         'Fecha de depósito':  toDate(p.fecha_deposito),
         'Referencia depósito': p.referencia ?? '',
         'Voucher de cobro':    p.voucher_path ? 'Sí' : 'No',
