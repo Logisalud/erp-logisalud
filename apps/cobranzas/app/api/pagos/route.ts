@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   if (!auth.ok) return auth.respuesta;
 
   const body = await req.json();
-  const { documento_id, letra_id, monto, fecha_pago, referencia, voucher_path, retencion, solo_retencion, registrado_por, medio_cobro, cuenta_bancaria_codigo } = body as {
+  const { documento_id, letra_id, monto, fecha_pago, referencia, voucher_path, retencion, solo_retencion, registrado_por, medio_cobro, cuenta_bancaria_codigo, cheque_numero, cheque_banco, cheque_fecha } = body as {
     documento_id: string;
     letra_id?: string;       // abono a una letra puntual de una factura canjeada
     monto: number;
@@ -41,8 +41,11 @@ export async function POST(req: NextRequest) {
     retencion?: number;      // monto de retención de IGV (3%), opcional
     solo_retencion?: boolean; // si true, inserta SOLO la retención (el pago ya existe)
     registrado_por?: string; // quién registra el pago (sin sistema de login, es texto libre)
-    medio_cobro?: 'transferencia' | 'efectivo' | 'compensacion';
-    cuenta_bancaria_codigo?: string; // a qué cuenta llegó (solo aplica con medio_cobro='transferencia')
+    medio_cobro?: 'transferencia' | 'efectivo' | 'compensacion' | 'cheque';
+    cuenta_bancaria_codigo?: string; // a qué cuenta llegó (transferencia, o la cuenta donde se depositará un cheque)
+    cheque_numero?: string;  // solo con medio_cobro='cheque'
+    cheque_banco?: string;
+    cheque_fecha?: string;   // fecha del cheque: a partir de ahí se puede depositar
   };
 
   if (!documento_id || !monto || !fecha_pago)
@@ -54,10 +57,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'El monto debe ser mayor a 0' }, { status: 400 });
   if (retencion !== undefined && Number(retencion) < 0)
     return NextResponse.json({ error: 'La retención no puede ser negativa' }, { status: 400 });
-  if (medio_cobro !== undefined && !['transferencia', 'efectivo', 'compensacion'].includes(medio_cobro))
+  if (medio_cobro !== undefined && !['transferencia', 'efectivo', 'compensacion', 'cheque'].includes(medio_cobro))
     return NextResponse.json({ error: 'medio_cobro inválido' }, { status: 400 });
-  if (cuenta_bancaria_codigo && medio_cobro !== 'transferencia')
-    return NextResponse.json({ error: 'cuenta_bancaria_codigo solo aplica a pagos por transferencia' }, { status: 400 });
+  if (cuenta_bancaria_codigo && medio_cobro !== 'transferencia' && medio_cobro !== 'cheque')
+    return NextResponse.json({ error: 'cuenta_bancaria_codigo solo aplica a transferencias y cheques' }, { status: 400 });
+
+  // Un cheque sin número ni fecha no se puede buscar en el talonario ni se
+  // sabe cuándo se puede depositar: los dos son obligatorios. El banco
+  // girador queda opcional porque no siempre se lee claro en el papel.
+  const esCheque = medio_cobro === 'cheque';
+  if (esCheque) {
+    if (!(cheque_numero ?? '').trim())
+      return NextResponse.json({ error: 'Un cheque necesita su número.' }, { status: 400 });
+    if (!cheque_fecha)
+      return NextResponse.json({ error: 'Un cheque necesita su fecha: es la que dice desde cuándo se puede depositar.' }, { status: 400 });
+  } else if (cheque_numero || cheque_banco || cheque_fecha) {
+    return NextResponse.json({ error: 'Los datos del cheque solo aplican con medio de cobro «cheque».' }, { status: 400 });
+  }
   // La referencia es obligatoria en una compensación y solo ahí. En un
   // depósito el voucher cuenta la historia; acá no hay voucher ni extracto
   // donde mirar, así que lo único que va a quedar dentro de seis meses es
@@ -72,6 +88,10 @@ export async function POST(req: NextRequest) {
   // nadie tenga que marcarlo manualmente en el momento del registro.
   const esEfectivo = medio_cobro === 'efectivo';
   const esCompensacion = medio_cobro === 'compensacion';
+  // Un cheque entra igual que el efectivo: «cobrado, por depositar». La
+  // diferencia es CUÁNDO se puede depositar — la dice `cheque_fecha`, no el
+  // día en que se recibió.
+  const enMano = esEfectivo || esCheque;
 
   const db = supabaseAdmin();
 
@@ -217,14 +237,19 @@ export async function POST(req: NextRequest) {
     afuera y la otra adentro.
   */
   const medioYEstado: Record<string, unknown> = {
-    medio_cobro: esEfectivo ? 'efectivo' : esCompensacion ? 'compensacion' : 'transferencia',
+    medio_cobro: esCheque ? 'cheque' : esEfectivo ? 'efectivo' : esCompensacion ? 'compensacion' : 'transferencia',
     // Una compensación nace confirmada: no pasó por el banco, así que no hay
     // extracto contra el cual conciliarla. Dejarla pendiente la mandaría para
     // siempre a /pagos-sin-confirmar, donde nadie podría sacarla nunca y
     // terminaría tapando los pagos que sí hay que revisar.
     estado_verificacion: esCompensacion ? 'confirmado' : 'pendiente_confirmar',
     ...(esCompensacion ? { confirmado_en: new Date().toISOString() } : {}),
-    ...(esEfectivo ? { estado_efectivo: 'cobrado_por_depositar' } : {}),
+    ...(enMano ? { estado_efectivo: 'cobrado_por_depositar' } : {}),
+    ...(esCheque ? {
+      cheque_numero: (cheque_numero ?? '').trim(),
+      cheque_banco: (cheque_banco ?? '').trim() || null,
+      cheque_fecha,
+    } : {}),
     // La retención sigue al abono: si el pago bajó una letra, su retención
     // tiene que bajar la misma letra y no la factura entera.
     ...(letra_id ? { letra_id } : {}),
