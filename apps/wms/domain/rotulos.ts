@@ -1,7 +1,7 @@
 // «Rótulos de caja saldo» (formato LS.ET.07, «STATUS DEL PRODUCTO (Cajas Saldo)»): el sistema llena lo que sabe (cliente, producto, R.S., lote, vencimiento y status) y deja en blanco lo que
 // se hace a mano: la CANTIDAD de cada conteo y la FIRMA. La fecha de conteo viene con el día de hoy. Dos rótulos por hoja A4. Puro: lo usan la pantalla, la ruta y el PDF.
 import { ETIQUETA_ESTADO } from './estados'
-import type { Estado } from './tipos'
+import type { Estado, TipoArea } from './tipos'
 import { puede } from './permisos'
 import type { Rol } from './tipos'
 
@@ -14,6 +14,12 @@ export const MAXIMO_ROTULOS = 40
 
 /** Los auxiliares, los jefes de almacén (Charlie y Jasury) y quien opera el almacén. */
 export const puedeImprimirRotulos = (roles: readonly Rol[]) => puede(roles, 'ejecutar')
+
+/**
+ * Charlie (14-dic-2026): solo se rotula lo que está APROBADO y ubicado en un área de Aprobados. Lo que está en Cuarentena, Recepción, Devoluciones, Bajas
+ * o Despacho no lleva rótulo de caja saldo.
+ */
+export const esRotulable = (estado: Estado, tipoArea: TipoArea) => estado === 'APROBADO' && tipoArea === 'APROBADOS'
 
 /** Una caja saldo que se puede rotular: un lote con stock en un estado sanitario. */
 export interface CajaSaldo {

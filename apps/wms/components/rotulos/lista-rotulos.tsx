@@ -30,7 +30,7 @@ export function ListaRotulos({ cajas }: { cajas: CajaSaldo[] }) {
     <div className="mx-auto max-w-5xl space-y-5" data-testid="rotulos">
       <header>
         <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">Rótulos para cajas con saldo</h1>
-        <p className="mt-1 max-w-3xl text-gray-600">Formato {ROTULO_CODIGO} «Status del producto (cajas saldo)». Elige las cajas: el rótulo sale con el cliente (Logisalud, Diphasac, AJR, Medic Pharma…), el producto, el R.S., el lote, el vencimiento y el status. <strong>La cantidad y la firma quedan en blanco</strong> para llenarlas a mano; la fecha del conteo viene con el día de hoy y la puedes cambiar.</p>
+        <p className="mt-1 max-w-3xl text-gray-600">Formato {ROTULO_CODIGO} «Status del producto (cajas saldo)». Solo aparece lo <strong>aprobado que está en un área de Aprobados</strong>. Elige las cajas: el rótulo sale con el cliente (Logisalud, Diphasac, AJR, Medic Pharma…), el producto, el R.S., el lote, el vencimiento y el status. <strong>La cantidad y la firma quedan en blanco</strong> para llenarlas a mano; la fecha del conteo viene con el día de hoy y la puedes cambiar.</p>
       </header>
 
       <div>
@@ -45,7 +45,7 @@ export function ListaRotulos({ cajas }: { cajas: CajaSaldo[] }) {
       </div>
 
       {cajas.length === 0 ? (
-        <p className="rounded-lg border border-gray-200 bg-white px-6 py-10 text-center text-gray-700" data-testid="rotulos-vacio">No hay stock para rotular.</p>
+        <p className="rounded-lg border border-gray-200 bg-white px-6 py-10 text-center text-gray-700" data-testid="rotulos-vacio">No hay stock aprobado en las áreas de Aprobados para rotular.</p>
       ) : visibles.length === 0 ? (
         <p className="rounded-lg border border-gray-200 bg-white px-6 py-10 text-center text-gray-700" data-testid="rotulos-sin-resultados">No encontramos cajas con eso. Prueba con el código o el lote.</p>
       ) : (
