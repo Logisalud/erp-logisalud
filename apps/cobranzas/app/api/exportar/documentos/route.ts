@@ -40,7 +40,7 @@ export async function GET(_req: NextRequest) {
       ),
       fetchAll((from, to) =>
         db.from('pagos')
-          .select('id, documento_id, monto, fecha_pago, referencia, created_at, tipo, medio_cobro, cuenta_bancaria_codigo, estado_efectivo')
+          .select('id, documento_id, monto, fecha_pago, referencia, created_at, tipo, medio_cobro, cuenta_bancaria_codigo, estado_efectivo, cheque_numero')
           .order('fecha_pago', { ascending: false })
           .order('id').range(from, to)
       ),
@@ -57,9 +57,18 @@ export async function GET(_req: NextRequest) {
     // transferencias (incluye Yape/Plin, que cae en Interbank), "Efectivo"
     // para cobros en efectivo (con nota si aún no se depositó), y vacío para
     // pagos históricos de antes de este campo (set-2026).
-    const bancoDePago = (p: { medio_cobro: string | null; cuenta_bancaria_codigo: string | null; estado_efectivo: string | null }) => {
+    const bancoDePago = (p: { medio_cobro: string | null; cuenta_bancaria_codigo: string | null; estado_efectivo: string | null; cheque_numero?: string | null }) => {
       if (p.medio_cobro === 'efectivo') {
         return p.estado_efectivo === 'depositado' ? 'Efectivo (depositado)' : 'Efectivo (por depositar)';
+      }
+      // Un cheque depositado ya tiene cuenta: se informa la cuenta y el número
+      // del cheque, que es lo que permite rastrearlo en el extracto.
+      if (p.medio_cobro === 'cheque') {
+        const cuenta = p.cuenta_bancaria_codigo ? (bancoMap.get(p.cuenta_bancaria_codigo) ?? p.cuenta_bancaria_codigo) : '';
+        const num = p.cheque_numero ? ` N° ${p.cheque_numero}` : '';
+        return p.estado_efectivo === 'depositado'
+          ? `Cheque${num} (depositado${cuenta ? ` en ${cuenta}` : ''})`
+          : `Cheque${num} (por depositar)`;
       }
       if (p.cuenta_bancaria_codigo) return bancoMap.get(p.cuenta_bancaria_codigo) ?? p.cuenta_bancaria_codigo;
       return '';

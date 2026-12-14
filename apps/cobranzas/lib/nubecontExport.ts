@@ -36,6 +36,16 @@ import { fetchAll } from './fetchAll';
  * este período". Su código de medio de pago es '001' (depósito en cuenta),
  * no un código de "efectivo" — ya que para cuando aparece acá, el dinero ya
  * está en el banco.
+ *
+ * Cheques diferidos: misma regla que el efectivo —entran recién cuando están
+ * DEPOSITADOS y con `fecha_deposito` como fecha efectiva—, con una sola
+ * diferencia: la cuenta financiera NO es fija. Un cheque se deposita en la
+ * cuenta que elija quien lo lleva al banco, así que sale de
+ * `cuenta_bancaria_codigo` (lo pide la pantalla de depósito), igual que una
+ * transferencia. El código de medio de pago es '001' (depósito en cuenta) por
+ * el mismo motivo que el efectivo: para cuando esto llega a Nubecont, lo que
+ * hubo fue un depósito. **Pendiente de confirmar con la contadora** si
+ * prefiere un código propio de cheque.
  */
 
 export const HEADERS_PLANTILLA = [
@@ -66,7 +76,7 @@ interface PagoCrudo {
   monto: number;
   fecha_pago: string;
   referencia: string | null;
-  medio_cobro: 'transferencia' | 'efectivo' | 'compensacion';
+  medio_cobro: 'transferencia' | 'efectivo' | 'compensacion' | 'cheque';
   cuenta_bancaria_codigo: string | null;
   estado_efectivo: 'cobrado_por_depositar' | 'depositado' | null;
   fecha_deposito: string | null;
@@ -85,7 +95,7 @@ export async function construirFilasNubecont(db: SupabaseClient, desde: string, 
   // el dinero realmente entró al banco), fecha_pago para todo lo demás. Un
   // efectivo sin depositar queda fuera — no es un movimiento de banco aún.
   const fechaEfectiva = (p: PagoCrudo): string | null =>
-    p.medio_cobro === 'efectivo' ? p.fecha_deposito : p.fecha_pago;
+    p.medio_cobro === 'efectivo' || p.medio_cobro === 'cheque' ? p.fecha_deposito : p.fecha_pago;
 
   const pagosValidos = pagos.filter(p => {
     if (!p.documentos) return false;
@@ -97,7 +107,9 @@ export async function construirFilasNubecont(db: SupabaseClient, desde: string, 
     // abajo. Queda afuera hasta que Contabilidad defina contra qué cuenta se
     // asienta.
     if (p.medio_cobro === 'compensacion') return false;
-    if (p.medio_cobro === 'efectivo' && p.estado_efectivo !== 'depositado') return false;
+    // Efectivo y cheque: mientras no estén depositados no son un movimiento de
+    // banco todavía, así que no tienen nada que reportarle a Nubecont.
+    if ((p.medio_cobro === 'efectivo' || p.medio_cobro === 'cheque') && p.estado_efectivo !== 'depositado') return false;
     const fecha = fechaEfectiva(p);
     return !!fecha && fecha >= desde && fecha <= hasta;
   });
@@ -118,7 +130,10 @@ export async function construirFilasNubecont(db: SupabaseClient, desde: string, 
   for (const p of pagosValidos) {
     const doc = p.documentos!;
     const esTransferencia = p.medio_cobro === 'transferencia';
-    const codigoCuenta = esTransferencia ? (p.cuenta_bancaria_codigo ?? '') : CUENTA_EFECTIVO_DEPOSITADO;
+    // La cuenta la trae el pago salvo en efectivo, que siempre va a la misma.
+    const codigoCuenta = p.medio_cobro === 'efectivo'
+      ? CUENTA_EFECTIVO_DEPOSITADO
+      : (p.cuenta_bancaria_codigo ?? '');
     const codigoMedioPago = esTransferencia ? '003' : '001';
     const total = totalesPorGrupo.get(grupoDe(p)) ?? (Number(p.monto) || 0);
 
