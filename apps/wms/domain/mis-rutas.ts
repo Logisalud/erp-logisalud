@@ -156,4 +156,20 @@ export function datosParaLsFr(eventos: readonly EventoParadaVista[]): { horaEntr
   return { horaEntrega: t?.evento === 'ENTREGADO' ? t.hora : undefined, observaciones: partes.length ? partes.join(' · ') : undefined }
 }
 
+/**
+ * Los estados del pedido tal como los marca el transportista en «Mis rutas», en orden y con lo que pasa después. Lo lee el Jefe de Transporte en
+ * «Así la ve el transportista» para saber qué significa cada uno (pedido de Sebas, 2026-12-11).
+ */
+export interface EstadoExplicado { estado: EstadoParadaMia; etiqueta: string; boton?: string; queSignifica: string; pide?: string; motivos?: readonly string[]; despues: string }
+export const ESTADOS_EXPLICADOS: readonly EstadoExplicado[] = [
+  { estado: 'PENDIENTE', etiqueta: 'Por visitar', queSignifica: 'El pedido va en la ruta y todavía no llegan al cliente.', despues: 'Al llegar, el transportista toca «Llegué».' },
+  { estado: 'LLEGUE', etiqueta: 'Llegué', boton: 'Llegué', queSignifica: 'El transportista ya está en el local del cliente. Todavía no hay resultado.', despues: 'Elige uno de los cuatro resultados de abajo.' },
+  { estado: 'ENTREGADO', etiqueta: 'Entregado', boton: 'Entregado completo', queSignifica: AYUDA_RESULTADO.ENTREGADO, pide: 'Quién recibió: nombre y DNI.', despues: 'El pedido queda entregado. No vuelve nada al almacén.' },
+  { estado: 'ENTREGADO', etiqueta: 'Entregado con diferencia', boton: 'Entregado con diferencia', queSignifica: AYUDA_RESULTADO.ENTREGADO_DIFERENCIA, pide: 'Quién recibió (nombre y DNI) y qué no coincidió: cantidad, descripción, lote o documento, con el detalle.', despues: 'Cuenta como entregado; la diferencia queda anotada en el pedido y en el LS-FR.43.03 para revisarla.' },
+  { estado: 'RECHAZADO', etiqueta: 'Rechazado por el cliente', boton: 'Rechazado por el cliente', queSignifica: AYUDA_RESULTADO.RECHAZADO, motivos: MOTIVOS_RESULTADO.RECHAZADO, despues: 'La mercadería vuelve al almacén como devolución. Te avisamos para que registres el retorno (Orden de Salida → Devoluciones).' },
+  { estado: 'NO_ENTREGADO', etiqueta: 'No se pudo entregar', boton: 'No se pudo entregar', queSignifica: AYUDA_RESULTADO.NO_ENTREGADO, motivos: MOTIVOS_RESULTADO.NO_ENTREGADO, despues: 'La mercadería vuelve al almacén y el pedido se reprograma. Te avisamos para que registres el retorno.' },
+]
+export const NOTA_INCIDENCIA = '«Anotar incidencia» es solo una nota (tráfico, demora, algo que contar): no cambia el estado del pedido.'
+export const NOTA_FIN_DE_RUTA = 'Cuando todos los pedidos de la ruta tienen resultado (entregado, rechazado o no se pudo entregar), la ruta pasa sola a «Pendiente de cierre».'
+
 export const AVISO_RETORNO_POR_ORIGINAR = 'Avisamos al Jefe de Transporte para que registre el retorno de este pedido (Orden de Salida → Devoluciones). Tú no tienes que hacer nada más.'

@@ -1,0 +1,174 @@
+'use client'
+
+import Link from 'next/link'
+import { useMemo, useState } from 'react'
+import { FileSearch, Search } from 'lucide-react'
+import { ETIQUETA_ESTADO_COMPROBANTE, ETIQUETA_TIPO_COMPROBANTE, fechaCorta, filtrarComprobantes, formatoSoles, type ComprobanteVista, type EstadoComprobante, type FiltroComprobantes, type PorFacturarVista, type TipoComprobante } from '@/domain/facturacion'
+import { TAB_ACTIVA, TAB_INACTIVA } from '../estilos-opcion'
+import { ChipEstadoComprobante } from './documento-comprobante'
+
+const VACIO: FiltroComprobantes = { tipo: '', estado: '', q: '', desde: '', hasta: '' }
+type Pestana = 'por-facturar' | 'comprobantes'
+type Columna = 'numero' | 'emision' | 'total'
+type Orden = { columna: Columna; sentido: 'asc' | 'desc' }
+const clave = (c: ComprobanteVista, col: Columna): string | number => (col === 'total' ? c.totales.total : col === 'emision' ? `${c.fechaEmision}${c.creadoEn}` : c.numeroCompleto)
+
+function Vacio({ children, testid }: { children: React.ReactNode; testid: string }) {
+  return <p className="rounded-lg border border-gray-200 bg-white px-4 py-8 text-center text-gray-700" data-testid={testid}><FileSearch className="mx-auto mb-2 h-8 w-8 text-gray-400" aria-hidden />{children}</p>
+}
+
+/** Facturación: lo que falta facturar (órdenes con pre-guía) y los comprobantes, en tablas densas. */
+export function ListaFacturacion({ porFacturar, comprobantes, inicial = 'por-facturar' }: { porFacturar: PorFacturarVista[]; comprobantes: ComprobanteVista[]; inicial?: Pestana }) {
+  const [tab, setTab] = useState<Pestana>(inicial)
+  const [q, setQ] = useState('')
+  const [f, setF] = useState<FiltroComprobantes>(VACIO)
+  const [filtrosAbiertos, setFiltrosAbiertos] = useState(false)
+  const set = <K extends keyof FiltroComprobantes>(k: K, v: FiltroComprobantes[K]) => setF((x) => ({ ...x, [k]: v }))
+
+  const pendientes = useMemo(() => {
+    const t = q.trim().toLowerCase()
+    return t ? porFacturar.filter((o) => `${o.salidaNumero} ${o.pedidoNumero ?? ''} ${o.cliente} ${o.ruc ?? ''} ${o.guia}`.toLowerCase().includes(t)) : porFacturar
+  }, [porFacturar, q])
+  const [orden, setOrden] = useState<Orden>({ columna: 'emision', sentido: 'desc' })
+  const vistos = useMemo(() => {
+    const m = orden.sentido === 'asc' ? 1 : -1
+    return [...filtrarComprobantes(comprobantes, f)].sort((a, b) => { const x = clave(a, orden.columna), y = clave(b, orden.columna); return (x < y ? -1 : x > y ? 1 : 0) * m })
+  }, [comprobantes, f, orden])
+  const ordenarPor = (c: Columna) => setOrden((o) => (o.columna === c ? { columna: c, sentido: o.sentido === 'asc' ? 'desc' : 'asc' } : { columna: c, sentido: c === 'numero' ? 'asc' : 'desc' }))
+  const th = (c: Columna, titulo: string, derecha = false) => (
+    <th scope="col" className={`px-3 py-2 ${derecha ? 'text-right' : ''}`} aria-sort={orden.columna === c ? (orden.sentido === 'asc' ? 'ascending' : 'descending') : undefined}>
+      <button type="button" className="font-semibold uppercase" onClick={() => ordenarPor(c)} data-testid={`ordenar-${c}`}>{titulo}{orden.columna === c ? (orden.sentido === 'asc' ? ' ▲' : ' ▼') : ''}</button>
+    </th>
+  )
+  const hayFiltro = JSON.stringify(f) !== JSON.stringify(VACIO)
+
+  const pestana = (id: Pestana, titulo: string, n: number) => (
+    <button type="button" role="tab" aria-selected={tab === id} aria-controls={`panel-${id}`} id={`tab-${id}`} onClick={() => setTab(id)}
+      className={`min-h-11 rounded-md px-4 text-sm font-medium ${tab === id ? TAB_ACTIVA : TAB_INACTIVA}`} data-testid={`tab-${id}`}>
+      {titulo} <span className="tabular text-gray-600">({n})</span>
+    </button>
+  )
+
+  return (
+    <div className="space-y-4" data-testid="lista-facturacion">
+      <div role="tablist" aria-label="Facturación" className="flex flex-wrap gap-1 border-b border-gray-200 pb-2">
+        {pestana('por-facturar', 'Por facturar', porFacturar.length)}
+        {pestana('comprobantes', 'Comprobantes', comprobantes.length)}
+      </div>
+
+      {tab === 'por-facturar' ? (
+        <section id="panel-por-facturar" role="tabpanel" aria-labelledby="tab-por-facturar" className="space-y-3">
+          <div className="max-w-md">
+            <label htmlFor="q-por-facturar" className="etiqueta">Buscar</label>
+            <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" aria-hidden />
+              <input id="q-por-facturar" type="search" className="campo pl-10" placeholder="Orden, pedido, cliente, RUC o guía" value={q} onChange={(e) => setQ(e.target.value)} data-testid="buscar-por-facturar" /></div>
+          </div>
+          {porFacturar.length === 0 ? <Vacio testid="por-facturar-vacio">No hay órdenes por facturar. Aparecen aquí cuando almacén crea la pre-guía.</Vacio>
+            : pendientes.length === 0 ? <Vacio testid="por-facturar-sin-coincidencias">Ninguna orden coincide con lo que buscas.</Vacio> : (
+            <>
+              <div className="hidden overflow-x-auto rounded-lg border border-gray-200 bg-white md:block">
+                <table className="w-full min-w-[56rem] text-left text-sm" data-testid="tabla-por-facturar">
+                  <thead className="border-b border-gray-200 bg-gray-50 text-xs uppercase tracking-wide text-gray-700">
+                    <tr>
+                      <th scope="col" className="px-3 py-2">Guía</th><th scope="col" className="px-3 py-2">Fecha</th><th scope="col" className="px-3 py-2">Orden / Pedido</th>
+                      <th scope="col" className="px-3 py-2">Cliente</th><th scope="col" className="px-3 py-2 text-right">Líneas · unid.</th><th scope="col" className="px-3 py-2"><span className="sr-only">Acción</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {pendientes.map((o) => (
+                      <tr key={o.salidaId} data-testid="fila-por-facturar">
+                        <td className="px-3 py-2 font-medium tabular text-gray-900">{o.guia}{o.esPreGuia && <span className="block text-xs font-normal text-gray-600">pre-guía</span>}</td>
+                        <td className="px-3 py-2 tabular">{fechaCorta(o.fecha)}</td>
+                        <td className="px-3 py-2"><Link href={`/salidas/${o.salidaId}`} className="text-gray-900 underline-offset-2 hover:underline">{o.salidaNumero}</Link>{o.pedidoNumero && <span className="block text-xs text-gray-600">{o.pedidoNumero}</span>}</td>
+                        <td className="px-3 py-2 text-gray-900">{o.cliente}{o.ruc && <span className="block text-xs tabular text-gray-600">RUC {o.ruc}</span>}</td>
+                        <td className="px-3 py-2 text-right tabular">{o.lineas} · {o.unidades.toLocaleString('es-PE')}</td>
+                        <td className="px-3 py-2 text-right"><Link href={`/facturacion/nueva?salida=${o.salidaId}`} className="font-medium text-green-800 underline-offset-2 hover:underline" data-testid="facturar-orden">Facturar</Link></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white md:hidden" data-testid="filas-por-facturar-telefono">
+                {pendientes.map((o) => (
+                  <li key={o.salidaId}>
+                    <Link href={`/facturacion/nueva?salida=${o.salidaId}`} className="block px-3 py-3 active:bg-gray-50">
+                      <p className="flex justify-between gap-2 text-sm"><span className="font-medium tabular text-gray-900">{o.guia}</span><span className="tabular text-gray-600">{fechaCorta(o.fecha)}</span></p>
+                      <p className="text-sm text-gray-900">{o.cliente}</p>
+                      <p className="text-xs text-gray-600">{o.salidaNumero}{o.pedidoNumero ? ` · ${o.pedidoNumero}` : ''} · {o.lineas} líneas · <span className="font-medium text-green-800">Facturar</span></p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      ) : (
+        <section id="panel-comprobantes" role="tabpanel" aria-labelledby="tab-comprobantes" className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+            <div className="sm:col-span-2 lg:col-span-1">
+              <label htmlFor="q-comprobantes" className="etiqueta">Buscar</label>
+              <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" aria-hidden />
+                <input id="q-comprobantes" type="search" className="campo pl-10" placeholder="Número, cliente, RUC, pedido o guía" value={f.q} onChange={(e) => set('q', e.target.value)} data-testid="buscar-comprobantes" /></div>
+            </div>
+            <button type="button" className="btn-secondary w-full sm:col-span-2 md:hidden" aria-expanded={filtrosAbiertos} aria-controls="filtros-comprobantes" onClick={() => setFiltrosAbiertos((x) => !x)} data-testid="abrir-filtros">Filtros{hayFiltro ? ' (activos)' : ''}</button>
+            <div id="filtros-comprobantes" className={`contents ${filtrosAbiertos ? '' : 'max-md:[&>*]:hidden'}`}>
+            <div><label htmlFor="tipo-comprobantes" className="etiqueta">Tipo</label>
+              <select id="tipo-comprobantes" className="campo" value={f.tipo} onChange={(e) => set('tipo', e.target.value as '' | TipoComprobante)} data-testid="filtro-tipo-comprobante">
+                <option value="">Todos</option><option value="FACTURA">Facturas</option><option value="NOTA_CREDITO">Notas de crédito</option>
+              </select></div>
+            <div><label htmlFor="estado-comprobantes" className="etiqueta">Estado</label>
+              <select id="estado-comprobantes" className="campo" value={f.estado} onChange={(e) => set('estado', e.target.value as '' | EstadoComprobante)} data-testid="filtro-estado-comprobante">
+                <option value="">Todos</option>{(Object.keys(ETIQUETA_ESTADO_COMPROBANTE) as EstadoComprobante[]).map((x) => <option key={x} value={x}>{ETIQUETA_ESTADO_COMPROBANTE[x]}</option>)}
+              </select></div>
+            <div><label htmlFor="desde-comprobantes" className="etiqueta">Desde</label><input id="desde-comprobantes" type="date" className="campo tabular" value={f.desde} max={f.hasta || undefined} onChange={(e) => set('desde', e.target.value)} /></div>
+            <div><label htmlFor="hasta-comprobantes" className="etiqueta">Hasta</label><input id="hasta-comprobantes" type="date" className="campo tabular" value={f.hasta} min={f.desde || undefined} onChange={(e) => set('hasta', e.target.value)} /></div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-700">
+            <p aria-live="polite" data-testid="comprobantes-contador">{vistos.length === comprobantes.length ? `${comprobantes.length} ${comprobantes.length === 1 ? 'comprobante' : 'comprobantes'}` : `${vistos.length} de ${comprobantes.length} comprobantes`}</p>
+            {hayFiltro && <button type="button" className="btn-secondary" onClick={() => setF(VACIO)}>Quitar filtros</button>}
+          </div>
+          {comprobantes.length === 0 ? <Vacio testid="comprobantes-vacio">Todavía no hay comprobantes. Factura una orden desde «Por facturar».</Vacio>
+            : vistos.length === 0 ? <Vacio testid="comprobantes-sin-coincidencias">Ningún comprobante coincide con lo que buscas. Prueba con menos filtros.</Vacio> : (
+            <>
+              <div className="hidden overflow-x-auto rounded-lg border border-gray-200 bg-white md:block">
+                <table className="w-full min-w-[60rem] text-left text-sm" data-testid="tabla-comprobantes">
+                  <thead className="border-b border-gray-200 bg-gray-50 text-xs uppercase tracking-wide text-gray-700">
+                    <tr>
+                      {th('numero', 'Número')}<th scope="col" className="px-3 py-2">Tipo</th>{th('emision', 'Emisión')}
+                      <th scope="col" className="px-3 py-2">Cliente</th><th scope="col" className="px-3 py-2">Guía / Ref.</th>{th('total', 'Total', true)}<th scope="col" className="px-3 py-2">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {vistos.map((c) => (
+                      <tr key={c.id} data-testid="fila-comprobante" className={c.estado === 'DESCARTADO' ? 'text-gray-600' : ''}>
+                        <td className="px-3 py-2"><Link href={`/facturacion/${c.id}`} className="font-medium tabular text-gray-900 underline-offset-2 hover:underline" data-testid="comprobante-numero">{c.numeroCompleto}</Link></td>
+                        <td className="px-3 py-2">{ETIQUETA_TIPO_COMPROBANTE[c.tipo]}</td>
+                        <td className="px-3 py-2 tabular">{fechaCorta(c.fechaEmision)}</td>
+                        <td className="px-3 py-2 text-gray-900">{c.cliente.nombre}<span className="block text-xs tabular text-gray-600">RUC {c.cliente.documento}</span></td>
+                        <td className="px-3 py-2 tabular">{c.tipo === 'NOTA_CREDITO' ? `Fact. ${c.referenciaNumero ?? '—'}` : (c.guia ?? '—')}</td>
+                        <td className="px-3 py-2 text-right tabular font-medium">{c.tipo === 'NOTA_CREDITO' ? '−' : ''}{formatoSoles(c.totales.total)}</td>
+                        <td className="px-3 py-2"><ChipEstadoComprobante estado={c.estado} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white md:hidden" data-testid="filas-comprobantes-telefono">
+                {vistos.map((c) => (
+                  <li key={c.id}>
+                    <Link href={`/facturacion/${c.id}`} className="block px-3 py-3 active:bg-gray-50">
+                      <p className="flex flex-wrap items-center justify-between gap-2"><span className="font-medium tabular text-gray-900">{c.numeroCompleto}</span><ChipEstadoComprobante estado={c.estado} /></p>
+                      <p className="text-sm text-gray-900">{c.cliente.nombre}</p>
+                      <p className="flex justify-between gap-2 text-xs text-gray-600"><span>{ETIQUETA_TIPO_COMPROBANTE[c.tipo]} · {fechaCorta(c.fechaEmision)}</span><span className="tabular font-medium text-gray-900">S/ {c.tipo === 'NOTA_CREDITO' ? '−' : ''}{formatoSoles(c.totales.total)}</span></p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}

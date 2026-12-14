@@ -3,11 +3,12 @@ import 'server-only'
 import { formatoNumeroGuia, mensajeHumanoSunat, type PayloadConsulta, type PayloadNubefact, type RespuestaConsulta, type RespuestaEmision } from '@/domain/guia-electronica'
 import type { CausaNubefact } from '@/domain/numeracion-guias'
 import type { ClienteNubefact, ResultadoPruebaConexion } from './cliente'
+import type { PayloadComprobante, RespuestaComprobante } from '@/domain/facturacion'
 
 /** Una guía simulada, para mostrarla en pantalla como «PDF» (no existe ante SUNAT). */
 export interface GuiaSimulada { numero: string; serie: string; correlativo: number; emitidaEn: string; payload: PayloadNubefact; consultas: number; /** 'PANEL': la emitió alguien desde el panel de Nubefact (prueba de la numeración). */ origen?: 'WMS' | 'PANEL' }
 
-interface Almacen { guias: Map<string, GuiaSimulada>; consultasPendientes: number; rechazoDe: Map<string, string>; anuladas: Set<string>; ultimoPorSerie: Map<string, number>; fallosDeRed: number; fallosLlegan: boolean }
+interface Almacen { comprobantes?: Map<string, PayloadComprobante>; guias: Map<string, GuiaSimulada>; consultasPendientes: number; rechazoDe: Map<string, string>; anuladas: Set<string>; ultimoPorSerie: Map<string, number>; fallosDeRed: number; fallosLlegan: boolean }
 const g = globalThis as { __wmsNubefactSimulado?: Almacen }
 const almacen = (): Almacen => (g.__wmsNubefactSimulado ??= { guias: new Map(), consultasPendientes: 0, rechazoDe: new Map(), anuladas: new Set(), ultimoPorSerie: new Map(), fallosDeRed: 0, fallosLlegan: false })
 
@@ -77,6 +78,26 @@ export class SimuladorNubefact implements ClienteNubefact {
       ok: true, estadoSunat: 'ACEPTADA', enlace: `/simulador-nubefact/${numero}`, enlaceXml: `/simulador-nubefact/${numero}?formato=xml`, enlaceCdr: `/simulador-nubefact/${numero}?formato=cdr`,
       hash: `SIM${Buffer.from(numero).toString('base64').replace(/=/g, '')}`, cruda: { simulado: true, aceptada_por_sunat: true, serie: c.serie, numero: c.numero },
     }
+  }
+
+  /** 0085: valida lo básico de una factura o nota de crédito (RUC, ítems, totales) y la guarda; no existe ante SUNAT. */
+  async emitirComprobante(p: PayloadComprobante): Promise<RespuestaComprobante> {
+    const a = almacen(); const m = (a.comprobantes ??= new Map())
+    const no = (texto: string, yaExiste = false): RespuestaComprobante => ({ ok: false, error: mensajeHumanoSunat(undefined, texto), reintentable: false, yaExiste })
+    if (!/^F[A-Z0-9]{3}$/.test(p.serie)) return no('La serie de una factura o nota de crédito empieza con F')
+    if (!rucValido(String(p.cliente_numero_de_documento ?? ''))) return no('RUC del cliente inválido')
+    const items = (p.items ?? []) as { cantidad: number; total: number }[]
+    if (items.length === 0 || items.some((i) => !(Number(i.cantidad) > 0))) return no('El comprobante necesita ítems con cantidad')
+    const clave = `${p.tipo_de_comprobante}:${p.serie}-${p.numero}`
+    if (m.has(clave)) return no('El comprobante ya fue registrado', true)
+    m.set(clave, p)
+    return { ok: true, aceptada: true, hash: `SIM-${p.serie}-${p.numero}` }   // sin PDF: el detalle del comprobante en el WMS es su representación
+  }
+
+  async consultarComprobante(tipo: 1 | 3, serie: string, numero: number): Promise<RespuestaComprobante> {
+    const p = almacen().comprobantes?.get(`${tipo}:${serie}-${numero}`)
+    if (!p) return { ok: false, error: `Nubefact no tiene el comprobante ${serie}-${numero}`, reintentable: false }
+    return { ok: true, aceptada: true, hash: `SIM-${serie}-${numero}` }
   }
 
   async probarConexion(): Promise<ResultadoPruebaConexion> { return { ok: true, detalle: 'No hay conexión real con Nubefact: las guías no existen ante SUNAT.' } }

@@ -16,11 +16,13 @@ afterEach(() => { delete process.env.WMS_MODO_PILOTO; delete process.env.WMS_PED
 describe('P1(a): el WMS no envía nada a Pedidos en el piloto', () => {
   it('lista cerrada de las salidas HTTP del código del WMS: solo Nubefact, la lectura de Pedidos y el aviso a Pedidos (retenido en el piloto)', () => {
     const conFetch = codigo(['app', 'services', 'domain', 'lib', 'components']).filter((f) => /\bfetch\s*\(|fetchFn\s*\?\?\s*fetch|XMLHttpRequest|axios|\bgot\(/.test(f.texto)).map((f) => f.ruta).sort()
-    expect(conFetch).toEqual(['components/inventario/informe-carga.tsx', 'services/nubefact/http.ts', 'services/pedidos/fuente-pedidos.ts', 'services/pedidos/notificar.ts'])
+    expect(conFetch).toEqual(['components/inventario/informe-carga.tsx', 'services/nubefact/http.ts', 'services/pedidos/fuente-pedidos.ts', 'services/pedidos/notificar.ts', 'services/pedidos/precios-pedido.ts'])
     // (el informe de la carga llama a su propia ruta del WMS, mismo origen: no sale a ningún servicio externo)
     expect(readFileSync(join(RAIZ, 'components/inventario/informe-carga.tsx'), 'utf8')).toContain('fetch(`${base}/carga-inicial/informe`')
     // la lectura de Pedidos es solo GET; el único POST hacia Pedidos es el aviso, que pasa por la retención del piloto
     expect(readFileSync(join(RAIZ, 'services/pedidos/fuente-pedidos.ts'), 'utf8')).not.toMatch(/method:\s*'(POST|PUT|PATCH|DELETE)'/)
+    // 0085: los precios del pedido al facturar también son solo lectura (GET)
+    expect(readFileSync(join(RAIZ, 'services/pedidos/precios-pedido.ts'), 'utf8')).not.toMatch(/method:\s*'(POST|PUT|PATCH|DELETE)'/)
     expect(readFileSync(join(RAIZ, 'services/pedidos/notificar.ts'), 'utf8').match(/method:\s*'POST'/g)).toHaveLength(1)
     const usanNotificador = codigo(['app', 'services', 'components', 'lib']).filter((f) => /notificadorPedidos\(\)|NotificadorPedidosHttp/.test(f.texto) && !f.ruta.endsWith('pedidos/notificar.ts')).map((f) => f.ruta)
     expect(usanNotificador).toEqual(['services/guia-electronica.ts'])

@@ -161,7 +161,7 @@ describe('anular la guía por casos', () => {
     expect(await saldoEnZona(o.prod, 'DESPACHO')).toBe(0)
     expect(await saldoEn(o.prod, 'F-7.1')).toBe(100)                              // de vuelta en su ubicación
     const movs = await q(`select tipo, cantidad from wms.salida_movimientos where salida_id = $1 order by creado_en`, [o.salida])
-    expect(movs.map((m) => m.tipo)).toEqual(['STAGING', 'REVERSA_STAGING'])
+    expect(movs.map((m) => m.tipo)).toEqual(['STAGING', 'SALIDA', 'REVERSA_SALIDA', 'REVERSA_STAGING'])   // 0084: salió con la guía y volvió antes de reabrir
     expect((await uno(`select count(*)::int n from wms.ordenes_picking_lineas where orden_id = $1 and conformidad = 'PENDIENTE'`, [o.op])).n).toBeGreaterThan(0)
     expect(await uno('select bultos_conformidad, conformada_por from wms.salidas where id = $1', [o.salida])).toMatchObject({ bultos_conformidad: null, conformada_por: null })
     expect((await uno(`select count(*)::int n from wms.bultos where salida_id = $1 and estado = 'EMBALADO'`, [o.salida])).n).toBe(0)
@@ -307,5 +307,72 @@ describe('0076: corregir la dirección y el ubigeo de entrega de la guía', () =
     await aRuta(o.salida)
     await emitir(jt, o.salida)
     expect((await falla(corregir(jt, o.salida, 'Av. Los Olivos 999', '150117', 'Otra corrección'))).message).toMatch(/ya tiene su guía/)
+  })
+})
+
+describe('0084: el stock sale al emitir la guía', () => {
+  const pasos = (salida: string) => q(`select tipo, cantidad, guia_id, reversa_de from wms.salida_movimientos where salida_id = $1 order by creado_en, id`, [salida])
+  const reservas = async (salida: string) => (await q(`select r.estado from wms.reservas r join wms.salida_lineas sl on sl.id = r.linea_id where sl.salida_id = $1 order by r.id`, [salida])).map((x) => x.estado)
+
+  it('al emitir la guía el stock baja de despacho con su guía; la salida confirmada no descuenta otra vez', async () => {
+    const o = await orden('F-9.1', 12)
+    await conformar(sandra, o.op, 2); const { ruta } = await aRuta(o.salida)
+    expect(await saldoEnZona(o.prod, 'DESPACHO')).toBe(12)
+    const id = await emitir(jt, o.salida)
+    expect(await saldoEnZona(o.prod, 'DESPACHO')).toBe(0)
+    expect(await saldoEn(o.prod, 'F-9.1')).toBe(88)
+    expect(await reservas(o.salida)).toEqual(['CONSUMIDA'])
+    expect((await uno('select estado from wms.salidas where id = $1', [o.salida])).estado).toBe('ABIERTA')   // la orden sigue abierta hasta que la ruta sale
+    const p = await pasos(o.salida)
+    expect(p.map((x) => x.tipo)).toEqual(['STAGING', 'SALIDA'])
+    expect(p[1].guia_id).toBe(id)
+    expect((await uno(`select m.tipo, m.motivo from wms.movimientos m join wms.salida_movimientos sm on sm.movimiento_id = m.id where sm.salida_id = $1 and sm.tipo = 'SALIDA'`, [o.salida]))).toMatchObject({ tipo: 'SALIDA', motivo: expect.stringContaining('guía TTT1-') })
+    // la salida confirmada cierra la orden sin volver a descontar
+    await base.admin.query(`update wms.rutas set estado = 'LIBERADA' where id = $1`, [ruta])
+    await como(jt, (c) => c.query('select wms.confirmar_salida_ruta($1)', [ruta]))
+    expect((await uno('select estado from wms.salidas where id = $1', [o.salida])).estado).toBe('CONFIRMADA')
+    expect((await pasos(o.salida)).map((x) => x.tipo)).toEqual(['STAGING', 'SALIDA'])
+    expect(await saldoEn(o.prod, 'F-9.1')).toBe(88)
+    expect(await saldoEnZona(o.prod, 'DESPACHO')).toBe(0)
+  })
+
+  it('si la guía se anula antes de salir, el stock vuelve a despacho con una reversa vinculada; la guía nueva lo vuelve a descontar', async () => {
+    const o = await orden('F-9.2', 7)
+    await conformar(sandra, o.op, 1); await aRuta(o.salida)
+    const id = await emitir(jt, o.salida)
+    expect(await saldoEnZona(o.prod, 'DESPACHO')).toBe(0)
+    await anular(jt, id, 1, 'El vehículo cambió')
+    expect(await saldoEnZona(o.prod, 'DESPACHO')).toBe(7)
+    expect(await reservas(o.salida)).toEqual(['EN_STAGING'])
+    const p = await pasos(o.salida)
+    expect(p.map((x) => x.tipo)).toEqual(['STAGING', 'SALIDA', 'REVERSA_SALIDA'])
+    const salidaMov = (await uno(`select movimiento_id from wms.salida_movimientos where salida_id = $1 and tipo = 'SALIDA'`, [o.salida])).movimiento_id
+    expect((await uno(`select m.tipo, m.reversa_de from wms.movimientos m join wms.salida_movimientos sm on sm.movimiento_id = m.id where sm.salida_id = $1 and sm.tipo = 'REVERSA_SALIDA'`, [o.salida]))).toMatchObject({ tipo: 'REVERSA', reversa_de: salidaMov })
+    // la guía nueva descuenta otra vez
+    await emitir(jt, o.salida)
+    expect(await saldoEnZona(o.prod, 'DESPACHO')).toBe(0)
+    expect((await pasos(o.salida)).map((x) => x.tipo)).toEqual(['STAGING', 'SALIDA', 'REVERSA_SALIDA', 'SALIDA'])
+  })
+
+  it('si no sube al camión: se anula la guía, el stock vuelve y «Ya no sale» deja la devolución por verificar', async () => {
+    const o = await orden('F-9.3', 5)
+    await conformar(sandra, o.op, 1); await aRuta(o.salida)
+    const id = await emitir(jt, o.salida)
+    expect((await falla(como(jt, (c) => c.query('select wms.ya_no_sale($1, $2)', [o.salida, 'El cliente canceló'])))).message).toMatch(/anula la guía primero/)
+    await anular(jt, id, 1, 'El pedido no sube al camión')
+    expect(await saldoEnZona(o.prod, 'DESPACHO')).toBe(5)
+    const r = await como(jt, async (c) => (await c.query('select wms.ya_no_sale($1, $2) r', [o.salida, 'El cliente canceló'])).rows[0].r as Record<string, unknown>)
+    expect(r).toMatchObject({ por_devolver: 5, cancelada: false })
+    expect((await uno(`select count(*)::int n from wms.devoluciones_picking where salida_id = $1 and estado = 'POR_DEVOLVER'`, [o.salida])).n).toBeGreaterThan(0)
+  })
+
+  it('si SUNAT rechaza la guía, el stock también vuelve a despacho', async () => {
+    const o = await orden('F-9.4', 4)
+    await conformar(sandra, o.op, 1); await aRuta(o.salida)
+    const id = await emitir(jt, o.salida, undefined, 'PENDIENTE')
+    expect(await saldoEnZona(o.prod, 'DESPACHO')).toBe(0)
+    await como(jt, (c) => c.query(`select wms.actualizar_estado_guia($1, 'RECHAZADA', null, null, null, null, null, 'Placa inválida')`, [id]))
+    expect(await saldoEnZona(o.prod, 'DESPACHO')).toBe(4)
+    expect(await reservas(o.salida)).toEqual(['EN_STAGING'])
   })
 })

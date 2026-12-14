@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fechaDeConteo, MAXIMO_ROTULOS, codificarPedido, datosDeRotulo, decodificarPedido, fechaDDMMAAAA, puedeImprimirRotulos, statusDeRotulo, textoVencimiento, totalRotulos, validarPedidoRotulos, type CajaSaldo } from '@/domain/rotulos'
+import { esRotulable, fechaDeConteo, MAXIMO_ROTULOS, codificarPedido, datosDeRotulo, decodificarPedido, fechaDDMMAAAA, puedeImprimirRotulos, statusDeRotulo, textoVencimiento, totalRotulos, validarPedidoRotulos, type CajaSaldo } from '@/domain/rotulos'
 
 const caja = (p: Partial<CajaSaldo> = {}): CajaSaldo => ({ clave: 'l1:APROBADO', loteId: 'l1', estado: 'APROBADO', productoId: 'p1', productoCodigo: 'DHP106', producto: 'DAPHA 10 10 MG CJA X 30 TAB. REC.', registroSanitario: 'EE-01234', lote: 'L-77', vence: '2028-06-30', propietario: 'Diphasac', cantidad: 30, ...p })
 
@@ -12,6 +12,11 @@ describe('rótulos de caja saldo (LS.ET.07)', () => {
   it('el vencimiento muestra lo que escribió la persona (mes y año) o el mes y el año de la fecha', () => {
     expect(textoVencimiento({ vence: '2028-06-30', venceTexto: '06/2028' })).toBe('06/2028'); expect(textoVencimiento({ vence: '2028-06-30' })).toBe('06/2028'); expect(textoVencimiento({})).toBe('')
     expect(fechaDDMMAAAA('2026-11-05')).toBe('05/11/2026'); expect(fechaDDMMAAAA(undefined)).toBe('')
+  })
+  it('solo se rotula lo aprobado que está en un área de Aprobados (Charlie, 14-dic-2026)', () => {
+    expect(esRotulable('APROBADO', 'APROBADOS')).toBe(true)
+    for (const a of ['RECEPCION', 'CUARENTENA', 'DEVOLUCIONES', 'BAJAS_RECHAZADOS', 'CONTRAMUESTRA', 'DESPACHO'] as const) expect(esRotulable('APROBADO', a), a).toBe(false)
+    for (const e of ['CUARENTENA', 'DEVOLUCIONES', 'BAJAS_RECHAZADOS'] as const) expect(esRotulable(e, 'APROBADOS'), e).toBe(false)
   })
   it('otro estado dice cuál es y no va en verde', () => {
     expect(statusDeRotulo('CUARENTENA').texto).toBe('CUARENTENA'); expect(statusDeRotulo('CUARENTENA').color).not.toBe('#6aa84f')

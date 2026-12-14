@@ -38,7 +38,7 @@ test.describe('rutas (S4)', () => {
     await capturar(page, info, 'rutas-editor', { completa: true })
   })
 
-  test('el formato LS-FR.43.03 nace con la ruta confirmada: panel con sus pendientes de Dirección Técnica y PDF horizontal; la ruta en borrador todavía no lo tiene', async ({ page }, info) => {
+  test('el formato LS-FR.43.03 nace con la ruta confirmada: panel sin el cierre con la temperatura y PDF horizontal; la ruta en borrador todavía no lo tiene', async ({ page }, info) => {
     await entrarComo(page, 'jefe_transporte')
     await page.goto('/wms/rutas')
     const planificada = page.getByTestId(esTelefono(info) ? 'fila-ruta-movil' : 'fila-ruta').filter({ hasText: 'Planificada' }).first()
@@ -47,8 +47,7 @@ test.describe('rutas (S4)', () => {
     // D-155: el formato lleva a quien figura en documentos (por ahora Michele) y deja claro quién es el conductor real
     await expect(page.getByTestId('lsfr-conductor-documentos')).toContainText('El formato lleva a Michele Yermain Mauriello Diaz')
     await expect(page.getByTestId('lsfr-conductor-documentos')).toContainText('El conductor real de la ruta es Luis Quispe')
-    await page.getByTestId('lsfr-definiciones').locator('summary').click()
-    await expect(page.getByTestId('lsfr-definiciones')).toContainText('Qué se hace con la mercadería cuando el data logger supera el límite')
+    await expect(page.getByTestId('paso-cierre')).toHaveCount(0) // el cierre con la temperatura salió de la pantalla (2026-12-11)
     await sinDesborde(page)
     await capturar(page, info, 'rutas-lsfr-panel', { completa: true })
     const href = await page.getByTestId('ver-lsfr').getAttribute('href')

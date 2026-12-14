@@ -1,11 +1,12 @@
 import 'server-only'
 import { filasDeStock, type Panorama } from '@/domain/panorama'
-import type { CajaSaldo } from '@/domain/rotulos'
+import { esRotulable, type CajaSaldo } from '@/domain/rotulos'
 
-/** Las cajas que se pueden rotular: un lote con stock en un estado sanitario (se suman sus posiciones). */
+/** Las cajas que se pueden rotular: un lote APROBADO en un área de Aprobados (se suman sus posiciones). Lo demás no se rotula, tampoco por la dirección del PDF. */
 export function cajasSaldoDe(p: Panorama): CajaSaldo[] {
   const m = new Map<string, CajaSaldo>()
   for (const f of filasDeStock(p)) {
+    if (!esRotulable(f.saldo.estado, f.posicion.tipoArea)) continue
     const clave = `${f.lote.id}:${f.saldo.estado}`
     const previa = m.get(clave)
     if (previa) { previa.cantidad += f.saldo.cantidad; continue }

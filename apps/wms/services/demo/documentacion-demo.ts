@@ -192,6 +192,7 @@ export class DocumentacionDemo extends DocumentosDemo implements RepositorioDocu
       origen: 'PANEL', enlace: r.enlace?.trim() || undefined, estadoSunat: r.estado, fechaEmision: r.fechaEmision, bultos: s.bultosConformidad,
     }
     guias(e).push({ id: guia.id, salidaId: s.id, guia })
+    this.alCrearGuia(e, s, guia, actor)
     this.encolarEvento(e, s, guia, 'GUIA_EMITIDA')
     registrar(e, actor, 'guia_panel_registrada', 'guias_remision', guia.id, `Guía ${n} · ${s.numero} (panel, ${r.fechaEmision}, ${r.estado})`)
     return { ok: true, id: guia.id, numero: n }
@@ -201,6 +202,11 @@ export class DocumentacionDemo extends DocumentosDemo implements RepositorioDocu
     const r = await this.anularGuia(guiaId, 1, motivo, actor)
     return r.ok ? { ok: true } : r
   }
+
+  /** 0084: el stock sale al crearse la guía (WMS o panel). Lo implementa la carga (`CargaDemo_`), que es quien sabe descontar. */
+  protected alCrearGuia(_e: EstadoDemo, _s: SalidaDemo, _guia: GuiaVista, _actor: Actor): void {}
+  /** 0084: la guía se anuló y la orden no salió: lo que salió por esa guía vuelve a despacho (reversa vinculada). */
+  protected alAnularGuia(_e: EstadoDemo, _s: SalidaDemo, _guia: GuiaVista, _motivo: string, _actor: Actor): void {}
 
   // ── OS-3: guía electrónica, anulación por casos y avisos a Pedidos ─────────────────────────────────────────────────────────
 
@@ -284,6 +290,7 @@ export class DocumentacionDemo extends DocumentosDemo implements RepositorioDocu
     if (r.entorno === 'PRODUCCION' && !numeracion?.confirmado) { guias(e).pop(); return falla(MENSAJE_SIN_CORRELATIVO(serieG)) }
     const reservado = numeracion?.numeros.find((x) => x.numero === Number(numG) && x.estado === 'RESERVADO')
     if (reservado) reservado.estado = 'USADO'
+    this.alCrearGuia(e, s, guia, actor)
     if (r.estadoSunat === 'ACEPTADA') this.encolarEvento(e, s, guia, 'GUIA_EMITIDA')
     registrar(e, actor, 'guia_electronica_emitida', 'guias_remision', guia.id, `Guía ${r.numero} · ${s.numero} (${r.entorno})`)
     // D-156: cada uso del conductor en documentos se audita junto al conductor real
@@ -460,6 +467,7 @@ export class DocumentacionDemo extends DocumentosDemo implements RepositorioDocu
     if (c.anuladaEnNubefact) {
       if (g.guia.estado === 'ANULADA') return { ok: true, estadoSunat: 'ANULADA' }
       Object.assign(g.guia, { estado: 'ANULADA', anuladaMotivo: 'Se dio de baja en el panel de Nubefact', anuladaEn: ahora(), bajaSunat: 'HECHA' })
+      this.alAnularGuia(e, s, g.guia, 'Se dio de baja en el panel de Nubefact', actor)
       this.encolarEvento(e, s, g.guia, 'GUIA_ANULADA')
       registrar(e, actor, 'guia_anulada_en_nubefact', 'guias_remision', guiaId, `Guía ${g.guia.numero} dada de baja en el panel de Nubefact`)
       return { ok: true, estadoSunat: 'ANULADA' }
@@ -473,6 +481,7 @@ export class DocumentacionDemo extends DocumentosDemo implements RepositorioDocu
     } else if (c.estadoSunat === 'RECHAZADA') {
       if (!c.error) return falla('Indica por qué SUNAT rechazó la guía')
       Object.assign(g.guia, { estadoSunat: 'RECHAZADA', estado: 'ANULADA', anuladaMotivo: `SUNAT rechazó la guía: ${c.error}`, anuladaEn: ahora(), bajaSunat: 'NO_APLICA' })
+      this.alAnularGuia(e, s, g.guia, `SUNAT rechazó la guía: ${c.error}`, actor)
       registrar(e, actor, 'guia_electronica_rechazada', 'guias_remision', guiaId, `Guía ${g.guia.numero} rechazada por SUNAT`, c.error)
     }
     return { ok: true, estadoSunat: g.guia.estadoSunat ?? 'PENDIENTE' }
@@ -488,8 +497,12 @@ export class DocumentacionDemo extends DocumentosDemo implements RepositorioDocu
     if (caso === 2) {
       const cargados = desp(e).carga ? Object.values(desp(e).carga!).some((c) => c.cargados.some((x) => x.estado === 'CARGADO' && bultosCodigos(e, s.id).includes(x.codigo))) : false
       if (cargados) return falla('Ya hay bultos de este pedido cargados en el vehículo: retíralos de la carga antes de corregir el contenido')
+    }
+    // 0084: el stock salió con la guía; si la orden no salió, vuelve a despacho antes de todo lo demás
+    if (s.estado === 'ABIERTA') this.alAnularGuia(e, s, g.guia, motivo.trim(), actor)
+    if (caso === 2) {
       const mal = this.reabrirConformidadDe(e, s.id, motivo.trim(), actor)
-      if (mal) return falla(mal)
+      if (mal) { if (s.estado === 'ABIERTA') this.alCrearGuia(e, s, g.guia, actor); return falla(mal) }   // como la base: si falla, nada cambia
     }
     const baja = g.guia.origen === 'NUBEFACT' ? 'PENDIENTE' : 'NO_APLICA'
     Object.assign(g.guia, { estado: 'ANULADA', anuladaMotivo: motivo.trim(), anuladaEn: ahora(), casoAnulacion: caso, bajaSunat: baja })

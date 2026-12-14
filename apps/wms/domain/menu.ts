@@ -12,6 +12,7 @@ import { puedeCargar } from './carga'
 import { puedeVerProveedores } from './vencimiento'
 import { puedeVerListasDeActas } from './listas-documentos'
 import { puedeVerTransportistas } from './transportistas'
+import { puedeFacturar } from './facturacion'
 
 // Estructura del menú lateral (D-131 a D-133). Dominio puro: el layout solo le pasa los roles y las alertas.
 // Es un ESPEJO de lo que cada rol ya puede hacer: no concede nada, solo decide qué enlaces se muestran.
@@ -19,7 +20,7 @@ import { puedeVerTransportistas } from './transportistas'
 export type IconoNav =
   | 'inicio' | 'almacen' | 'entradas' | 'productos' | 'calidad' | 'alertas' | 'expedientes' | 'propietarios' | 'auditoria' | 'movimientos'
   | 'conteos' | 'kardex' | 'vencimientos' | 'carga' | 'revision' | 'reportes' | 'pedidos' | 'rutas' | 'documentos' | 'salidas' | 'nuevasalida' | 'guias' | 'ranking'
-  | 'picking' | 'conformidad' | 'embalaje' | 'cargaunidad' | 'bajas' | 'retornos' | 'inspeccion' | 'rotulo'
+  | 'picking' | 'conformidad' | 'embalaje' | 'cargaunidad' | 'bajas' | 'retornos' | 'inspeccion' | 'rotulo' | 'facturacion'
 
 export interface ItemMenu {
   href: string
@@ -81,6 +82,14 @@ export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embala
     ]
   }
 
+  // 0085: quien solo factura ve Facturación y las guías (no opera el almacén). Es solo lo que se muestra: los permisos no cambian.
+  if (roles.every((r) => r === 'facturacion')) {
+    return [
+      { id: 'inicio', titulo: null, items: [inicio] },
+      { id: 'salidas', titulo: TITULO_SECCION.salidas, items: [{ href: '/facturacion', etiqueta: 'Facturación', icono: 'facturacion', destacado: true }, { href: '/guias', etiqueta: SALIDAS_NOMBRES[4], icono: 'guias' }] },
+    ]
+  }
+
   // Quien solo autoriza salidas sin venta no opera el almacén: ve el stock para elegir y su pantalla, no recepciones, movimientos, conteos ni bajas.
   const soloAutoriza = roles.every((r) => r === 'autoriza_salidas_sin_venta')
   const secciones: Record<IdSeccion, ItemMenu[]> = { inicio: [inicio], entradas: [], almacen: [], salidas: [], despacho: [], control: [] }
@@ -112,6 +121,7 @@ export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embala
   ponerSi('salidas', puedeCrearSalida(roles), { href: '/salidas/nueva', etiqueta: SALIDAS_NOMBRES[2], icono: 'nuevasalida', destacado: true, corta: 'Nueva salida' })
   ponerSi('salidas', puedeVerRutas(roles), { href: '/rutas', etiqueta: SALIDAS_NOMBRES[3], icono: 'rutas' })
   ponerSi('salidas', puedeVerSalidas(roles), { href: '/guias', etiqueta: SALIDAS_NOMBRES[4], icono: 'guias' })
+  ponerSi('salidas', puedeFacturar(roles), { href: '/facturacion', etiqueta: 'Facturación', icono: 'facturacion' })
 
   // Despacho y transporte: los pasos de piso, solo para quien puede hacer ese paso (la lectura está en «Órdenes de salida»)
   const salidas = puedeVerSalidas(roles)
@@ -152,6 +162,7 @@ export function principalesTelefono(roles: readonly Rol[], secciones: readonly S
     : roles.includes('conformidad_despacho') ? ['/', '/conformidad', '/almacen']
     : roles.includes('autoriza_salidas_sin_venta') ? ['/', '/salidas/nueva', '/almacen']
     : roles.includes('auditoria_lectura') ? ['/', '/auditoria', '/reportes']
+    : roles.includes('facturacion') ? ['/', '/facturacion', '/guias']
     : roles.includes('admin_wms') ? ['/', '/propietarios', '/reportes']
     : ['/', '/entradas', '/almacen']
   const elegidos = prioridad.filter((h) => visibles.has(h))

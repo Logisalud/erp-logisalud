@@ -209,3 +209,23 @@ describe('piloto: guía emitida en el panel (demo, espejo de la 0036)', () => {
     expect(await repo.registrarGuiaPanel(id, reg('TTT1-00000021'), JT)).toMatchObject({ ok: true })
   })
 })
+
+describe('0084: el stock sale al emitir la guía (demo, misma regla que la base)', () => {
+  it('al emitir baja de despacho y la orden sigue abierta; si la guía se anula antes de salir, vuelve con una reversa; la guía nueva lo vuelve a sacar', async () => {
+    const { id } = await salidaConforme()
+    expect(await stockEn('DESPACHO')).toBe(26)
+    const { reg } = await emitir(id)
+    if (!reg.ok) throw new Error(reg.mensaje)
+    expect(await stockEn('DESPACHO')).toBe(0)
+    const s = desp(estadoE()).salidas.find((x) => x.id === id)!
+    expect(s.estado).toBe('ABIERTA')
+    expect(desp(estadoE()).reservas.filter((r) => r.salidaId === id).every((r) => r.estado === 'CONSUMIDA')).toBe(true)
+    const r = await repo.anularGuia(reg.id, 1, 'El pedido no sube al camión', JT)
+    expect(r.ok).toBe(true)
+    expect(await stockEn('DESPACHO')).toBe(26)
+    expect(desp(estadoE()).reservas.filter((x) => x.salidaId === id).every((x) => x.estado === 'EN_STAGING')).toBe(true)
+    expect(estadoE().inv.ledger.some((p) => p.tipo === 'REVERSA' && p.tipoOriginal === 'SALIDA')).toBe(true)
+    await emitir(id)
+    expect(await stockEn('DESPACHO')).toBe(0)
+  })
+})

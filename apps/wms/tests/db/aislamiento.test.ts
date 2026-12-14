@@ -105,7 +105,7 @@ const ROLES_ESPERADOS: Record<string, boolean> = {
   // rol → ¿cuenta como personal? (es_usuario). Si se agrega un rol al CHECK y no se clasifica aquí, la prueba falla.
   direccion_tecnica: true, asistente_dt: true, jefe_almacen: true, reemplazo_jefe: false, auxiliar: true,
   auditoria_lectura: true, admin_wms: true, jefe_transporte: true, conformidad_despacho: true,
-  autoriza_salidas_sin_venta: true,
+  autoriza_salidas_sin_venta: true, facturacion: true,
   conductor: false, auxiliar_transporte: false, usuario_cliente: false, dt_cliente: false,
 }
 
@@ -366,6 +366,9 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     'elegir_cuarentena_prevista', 'revisar_stock_en_recepcion',
     // 0071: nombre del producto (excepción PIL-8), firma del acta organoléptica con destino y campos de la ficha que bloquean aprobar; `_campos_ficha_obligatorios` es interna
     'renombrar_producto', 'firmar_acta_organoleptica', 'cambiar_campos_ficha_obligatorios',
+    // 0085: facturación desde la pre-guía (`_validar_comprobante` y `_comprobante_inmutable` son internas)
+    'ordenes_por_facturar', 'contexto_factura', 'crear_factura', 'crear_nota_credito', 'reservar_numero_comprobante', 'registrar_emision_comprobante', 'devolver_numero_comprobante', 'descartar_comprobante',
+    // 0084: el stock sale al emitir la guía; `_descontar_stock_por_guia`, `_reponer_stock_de_guia` y `_tr_guia_mueve_stock` son internas (no se conceden)
     // 0073: firma guardada en el perfil (toma auth.uid()); `_crear_tarea_traslado` y `_cerrar_tareas_traslado` son internas
     'guardar_mi_firma',
     // 0076: corregir la dirección y el ubigeo de entrega de la guía

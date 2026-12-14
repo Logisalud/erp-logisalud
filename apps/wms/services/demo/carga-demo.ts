@@ -7,7 +7,7 @@ import { llevaEtiqueta } from '@/domain/pedidos-despacho'
 import type { ExtrasLsFr } from '@/domain/ls-fr-43-03'
 import { registrar, type EstadoDemo } from './estado'
 import { ahora, estadoE, falla } from './entradas-demo'
-import { desp, type CargaDemo, type RutaDemo, type SalidaDemo } from './despacho-demo'
+import { desp, type CargaDemo, type ReservaDemo, type RutaDemo, type SalidaDemo } from './despacho-demo'
 import { EmbalajeDemo, bultosVigentes } from './embalaje-demo'
 import { quitarSaldo } from './inventario-demo'
 import { anotar } from './libro'
@@ -15,6 +15,7 @@ import { escaneoQrDemo } from './ajustes'
 import { origenDe } from './inventario-demo'
 import type { RepositorioCarga } from '../repositorio-carga'
 import type { Actor, ResultadoAccion } from '../repositorio'
+import type { GuiaVista } from '@/domain/documentacion'
 
 const cargas = (e: EstadoDemo) => (desp(e).carga ??= {})
 const cargaDe = (e: EstadoDemo, rutaId: string): CargaDemo => (cargas(e)[rutaId] ??= { cargados: [], exclusiones: [] })
@@ -189,6 +190,38 @@ export class CargaDemo_ extends EmbalajeDemo implements RepositorioCarga {
     r.estado = 'EN_RUTA'; c.salioEn = ahora()
     registrar(e, actor, 'salida_de_ruta_confirmada', 'rutas', rutaId, `${r.numero}: ${n} reservas`)
     return { ok: true, reservas: n }
+  }
+
+  /** 0084: el stock sale al crearse la guía; la orden sigue abierta hasta la salida confirmada. */
+  protected override alCrearGuia(e: EstadoDemo, s: SalidaDemo, guia: GuiaVista, actor: Actor): void {
+    if (s.estado !== 'ABIERTA') return
+    for (const rv of desp(e).reservas.filter((x) => x.estado === 'EN_STAGING' && s.lineas.some((l) => l.id === x.lineaId))) {
+      if (this.sacarReserva(e, rv, actor, `Salida ${s.numero} · guía ${guia.numero}`, `sal-${s.numero}-${rv.id.slice(-6)}-${guia.id.slice(-6)}`)) rv.guiaId = guia.id
+    }
+  }
+
+  /** 0084: la guía se anuló antes de salir: lo que salió con ella vuelve a la zona de despacho con una reversa vinculada y sigue reservado. */
+  protected override alAnularGuia(e: EstadoDemo, s: SalidaDemo, guia: GuiaVista, motivo: string, actor: Actor): void {
+    if (s.estado !== 'ABIERTA') return
+    for (const rv of desp(e).reservas.filter((x) => x.estado === 'CONSUMIDA' && x.guiaId === guia.id)) {
+      const lt = e.panorama.lotes.find((l) => l.id === rv.loteId)!
+      const c = e.panorama.saldos.find((x) => x.posicionId === rv.posicionId && x.loteId === rv.loteId && x.estado === 'APROBADO' && x.procedenciaId === rv.procedenciaId)
+      if (c) c.cantidad += rv.cantidad
+      else e.panorama.saldos.push({ posicionId: rv.posicionId, productoId: rv.productoId, loteId: rv.loteId, propietarioId: lt.propietarioId, estado: 'APROBADO', procedenciaId: rv.procedenciaId, cantidad: rv.cantidad })
+      const original = `sal-${s.numero}-${rv.id.slice(-6)}-${guia.id.slice(-6)}`
+      anotar(e.inv, `rev-${original}`, 'REVERSA', ahora(), { motivo: `Guía ${guia.numero} anulada antes de salir: ${motivo}`, ejecutorId: actor.id, reversaDe: original, tipoOriginal: 'SALIDA', referenciaTipo: 'movimiento', referenciaId: original },
+        [{ productoId: rv.productoId, loteId: rv.loteId, propietarioId: lt.propietarioId, estado: 'APROBADO', origen: origenDe(e, rv.loteId, rv.procedenciaId), procedenciaId: rv.procedenciaId, posicionId: rv.posicionId, delta: rv.cantidad }])
+      rv.estado = 'EN_STAGING'; rv.guiaId = undefined
+    }
+  }
+
+  private sacarReserva(e: EstadoDemo, rv: ReservaDemo, actor: Actor, motivo: string, movId: string): boolean {
+    const lt = e.panorama.lotes.find((l) => l.id === rv.loteId)!
+    if (!quitarSaldo(e, { loteId: rv.loteId, estado: 'APROBADO', procedenciaId: rv.procedenciaId, posicionId: rv.posicionId, cantidad: rv.cantidad })) return false
+    anotar(e.inv, movId, 'SALIDA', ahora(), { motivo, ejecutorId: actor.id, referenciaTipo: 'salida_linea', referenciaId: rv.lineaId },
+      [{ productoId: rv.productoId, loteId: rv.loteId, propietarioId: lt.propietarioId, estado: 'APROBADO', origen: origenDe(e, rv.loteId, rv.procedenciaId), procedenciaId: rv.procedenciaId, posicionId: rv.posicionId, delta: -rv.cantidad }])
+    rv.estado = 'CONSUMIDA'
+    return true
   }
 
   /** El stock SALE: cada reserva en la zona de conformidad baja del saldo y queda en el libro como SALIDA. */

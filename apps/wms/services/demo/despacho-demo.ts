@@ -23,6 +23,8 @@ import type { Actor, ResultadoAccion } from '../repositorio'
 export interface ReservaDemo {
   id: string; lineaId: string; salidaId: string; productoId: string; loteId: string; posicionId: string; posicionOrigenId: string; procedenciaId: string; cantidad: number
   estado: 'ACTIVA' | 'EN_TRANSITO' | 'EN_STAGING' | 'CONSUMIDA' | 'LIBERADA'
+  /** 0084: la guía con la que salió del saldo (para reponerla si esa guía se anula antes de salir). */
+  guiaId?: string
 }
 export interface LineaSalidaDemo {
   id: string; productoId: string; cantidad: number

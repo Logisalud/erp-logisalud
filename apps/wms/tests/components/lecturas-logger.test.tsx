@@ -14,7 +14,7 @@ const acc = vi.hoisted(() => ({
 vi.mock('@/app/acciones-rutas', () => acc)
 import { PanelLsFr } from '@/components/rutas/panel-ls-fr'
 import { PanelLecturasLogger, GraficoLecturas } from '@/components/rutas/lecturas-logger'
-import { estadisticas, resumenDeInforme, type LecturasLoggerVista } from '@/domain/data-logger'
+import { estadisticas, type LecturasLoggerVista } from '@/domain/data-logger'
 import { armarRegistroLsFr } from '@/domain/ls-fr-43-03'
 import type { RutaVista } from '@/domain/rutas'
 
@@ -92,39 +92,15 @@ describe('lecturas del data logger guardadas', () => {
   })
 })
 
-describe('cierre de la ruta con el archivo del data logger', () => {
+describe('el panel del LS-FR.43.03 ya no pide cerrar la ruta (decisión de Sebas, 2026-12-11)', () => {
   const ruta: RutaVista = { id: 'r1', numero: 'RUT-2026-00001', fecha: '2026-10-19', estado: 'EN_RUTA', version: 1, paradas: [], versiones: [] } as unknown as RutaVista
-  const registro = () => armarRegistroLsFr(ruta, undefined, { dataLogger: true })
 
-  it('al elegir el archivo se lee, se muestra lo encontrado y se llenan la mínima y la máxima', async () => {
-    const inf = { formato: 'PDF' as const, modelo: 'RC-61', intervaloMin: 5, avisos: [], lecturas: lecturas([22, 23.5, 24.1]) }
-    acc.leerLoggerAccion.mockResolvedValueOnce({ ok: true, resumen: resumenDeInforme(inf) })
-    render(<PanelLsFr ruta={ruta} registro={registro()} puedeCerrar puedeRegistrar />)
-    await userEvent.upload(screen.getByTestId('cierre-archivo'), new File(['x'], 'informe.pdf', { type: 'application/pdf' }))
-    expect(await screen.findByTestId('logger-leido-ok')).toHaveTextContent('Leímos 3 lecturas')
-    expect(screen.getByTestId('cierre-min')).toHaveValue('22,0')
-    expect(screen.getByTestId('cierre-max')).toHaveValue('24,1')
-    expect(screen.getByTestId('ayuda-temperatura')).toHaveTextContent('Límite en ruta: 24,9 °C')
-  })
-
-  it('con lecturas sobre el límite avisa antes de cerrar a quién se va a alertar', async () => {
-    const inf = { formato: 'PDF' as const, avisos: [], lecturas: lecturas([22, 25.3, 24]) }
-    acc.leerLoggerAccion.mockResolvedValueOnce({ ok: true, resumen: resumenDeInforme(inf) })
-    render(<PanelLsFr ruta={ruta} registro={registro()} puedeCerrar puedeRegistrar />)
-    await userEvent.upload(screen.getByTestId('cierre-archivo'), new File(['x'], 'informe.pdf', { type: 'application/pdf' }))
-    expect(await screen.findByTestId('logger-leido-excede')).toHaveTextContent('Al cerrar la ruta avisamos a Dirección Técnica y al Jefe de Transporte')
-    expect(screen.getByTestId('cierre-max')).toHaveValue('25,3')
-  })
-
-  it('si no se puede leer, lo dice y deja anotar a mano; cerrar igual funciona', async () => {
-    acc.leerLoggerAccion.mockResolvedValueOnce({ ok: false, mensaje: 'No pudimos leer las lecturas de ese archivo.', errores: { archivo: 'No pudimos leer las lecturas de ese archivo.' } })
-    render(<PanelLsFr ruta={ruta} registro={registro()} puedeCerrar puedeRegistrar />)
-    await userEvent.upload(screen.getByTestId('cierre-archivo'), new File(['x'], 'raro.gsp', { type: 'application/octet-stream' }))
-    expect(await screen.findByTestId('cierre-no-leido')).toHaveTextContent('Puedes cerrar la ruta igual')
-    await userEvent.type(screen.getByTestId('cierre-min'), '17,5'); await userEvent.type(screen.getByTestId('cierre-max'), '22,8')
-    fireEvent.submit(screen.getByTestId('form-cierre'))
-    await waitFor(() => expect(acc.cerrarRutaAccion).toHaveBeenCalledTimes(1))
-    const fd = acc.cerrarRutaAccion.mock.calls[0][0] as FormData
-    expect([fd.get('rutaId'), fd.get('tempMin'), fd.get('tempMax')]).toEqual(['r1', '17,5', '22,8'])
+  it('sin el paso «Cierre de la ruta y temperatura» ni la lista «Todavía sin definir»', () => {
+    render(<PanelLsFr ruta={ruta} registro={armarRegistroLsFr(ruta, undefined, { dataLogger: true })} puedeCerrar puedeRegistrar />)
+    expect(screen.getByTestId('lsfr-panel')).toBeInTheDocument()
+    expect(screen.queryByTestId('paso-cierre')).toBeNull()
+    expect(screen.queryByTestId('form-cierre')).toBeNull()
+    expect(screen.queryByTestId('lsfr-definiciones')).toBeNull()
+    expect(screen.queryByText(/Cerrar la ruta/)).toBeNull()
   })
 })
