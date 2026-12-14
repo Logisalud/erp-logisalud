@@ -151,13 +151,26 @@ describe('rol Administrador (SB-D, D-194)', () => {
 })
 
 describe('0085: Facturación', () => {
-  it('solo ve Facturación y Guías; el Administrador también factura', async () => {
+  it('solo ve Facturación, Guías y (0088) sus casos y avisos de devolución; el Administrador también factura', async () => {
     const { construirMenu } = await import('@/domain/menu')
     const m = construirMenu(['facturacion'])
-    expect(m.flatMap((s) => s.items.map((i) => i.href))).toEqual(['/', '/facturacion', '/guias'])
+    expect(m.flatMap((s) => s.items.map((i) => i.href))).toEqual(['/', '/facturacion', '/guias', '/devoluciones', '/devoluciones/avisos'])
     expect(puede(['facturacion'], 'facturar')).toBe(true)
     expect(puede(['facturacion'], 'registrar_documentacion')).toBe(false)
     expect(construirMenu(['admin_wms']).flatMap((s) => s.items.map((i) => i.href))).toContain('/facturacion')
     expect(construirMenu(['jefe_transporte']).flatMap((s) => s.items.map((i) => i.href))).not.toContain('/facturacion')
+  })
+})
+
+describe('0088: Devoluciones (DEV-01)', () => {
+  it('la gestora ve casos, recepción y avisos sin el almacén; Natalia, casos y avisos; el auxiliar, solo la recepción', async () => {
+    const { construirMenu, principalesTelefono } = await import('@/domain/menu')
+    const hrefs = (r: Parameters<typeof construirMenu>[0]) => construirMenu(r).flatMap((s) => s.items.map((i) => i.href))
+    expect(hrefs(['gestor_devoluciones'])).toEqual(['/', '/devoluciones/recepcion', '/devoluciones', '/devoluciones/avisos'])
+    expect(hrefs(['aprobador_devoluciones'])).toEqual(['/', '/devoluciones', '/devoluciones/avisos'])
+    expect(hrefs(['auxiliar'])).toContain('/devoluciones/recepcion')
+    expect(hrefs(['auxiliar'])).not.toContain('/devoluciones')
+    expect(hrefs(['admin_wms'])).toEqual(expect.arrayContaining(['/devoluciones', '/devoluciones/avisos', '/devoluciones/recepcion']))
+    expect(principalesTelefono(['aprobador_devoluciones'], construirMenu(['aprobador_devoluciones']))).toEqual(['/', '/devoluciones', '/devoluciones/avisos'])
   })
 })

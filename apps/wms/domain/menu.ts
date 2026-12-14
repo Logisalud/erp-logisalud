@@ -13,6 +13,7 @@ import { puedeVerProveedores } from './vencimiento'
 import { puedeVerListasDeActas } from './listas-documentos'
 import { puedeVerTransportistas } from './transportistas'
 import { puedeFacturar } from './facturacion'
+import { puedeContarDevolucion, puedeVerDevoluciones } from './devoluciones'
 
 // Estructura del menú lateral (D-131 a D-133). Dominio puro: el layout solo le pasa los roles y las alertas.
 // Es un ESPEJO de lo que cada rol ya puede hacer: no concede nada, solo decide qué enlaces se muestran.
@@ -82,12 +83,20 @@ export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embala
     ]
   }
 
+  // 0088: los casos de devolución (DEV-01) y su bandeja de avisos, para quien gestiona, aprueba o emite la nota de crédito.
+  const casosDevolucion: ItemMenu[] = puedeVerDevoluciones(roles)
+    ? [{ href: '/devoluciones', etiqueta: 'Casos de devolución', icono: 'retornos', corta: 'Casos' }, { href: '/devoluciones/avisos', etiqueta: 'Avisos de devoluciones', icono: 'alertas', corta: 'Avisos' }]
+    : []
+
   // 0085: quien solo factura ve Facturación y las guías (no opera el almacén). Es solo lo que se muestra: los permisos no cambian.
-  if (roles.every((r) => r === 'facturacion')) {
-    return [
-      { id: 'inicio', titulo: null, items: [inicio] },
-      { id: 'salidas', titulo: TITULO_SECCION.salidas, items: [{ href: '/facturacion', etiqueta: 'Facturación', icono: 'facturacion', destacado: true }, { href: '/guias', etiqueta: SALIDAS_NOMBRES[4], icono: 'guias' }] },
-    ]
+  // 0088: quien solo gestiona o aprueba devoluciones (o factura) ve sus casos y avisos, sin el almacén.
+  const soloOficina: readonly Rol[] = ['facturacion', 'gestor_devoluciones', 'aprobador_devoluciones']
+  if (roles.length > 0 && roles.every((r) => soloOficina.includes(r))) {
+    const oficina: SeccionMenu[] = [{ id: 'inicio', titulo: null, items: [inicio] }]
+    if (roles.includes('facturacion')) oficina.push({ id: 'salidas', titulo: TITULO_SECCION.salidas, items: [{ href: '/facturacion', etiqueta: 'Facturación', icono: 'facturacion', destacado: true }, { href: '/guias', etiqueta: SALIDAS_NOMBRES[4], icono: 'guias' }] })
+    if (puedeContarDevolucion(roles)) oficina.push({ id: 'almacen', titulo: TITULO_SECCION.almacen, items: [{ href: '/devoluciones/recepcion', etiqueta: 'Recepción de devoluciones', icono: 'conteos', corta: 'Recepción' }] })
+    if (casosDevolucion.length) oficina.push({ id: 'control', titulo: TITULO_SECCION.control, items: casosDevolucion })
+    return oficina.sort((a, b) => ORDEN_SECCIONES.indexOf(a.id) - ORDEN_SECCIONES.indexOf(b.id))
   }
 
   // Quien solo autoriza salidas sin venta no opera el almacén: ve el stock para elegir y su pantalla, no recepciones, movimientos, conteos ni bajas.
@@ -113,6 +122,7 @@ export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embala
   ponerSi('almacen', !soloAutoriza, { href: '/conteos', etiqueta: 'Conteos', icono: 'conteos' })
   ponerSi('almacen', !soloAutoriza, { href: '/revision-diaria', etiqueta: 'Revisión diaria', icono: 'revision' })
   ponerSi('almacen', !soloAutoriza, { href: '/bajas', etiqueta: 'Dar de baja', icono: 'bajas' })
+  ponerSi('almacen', !soloAutoriza && puedeContarDevolucion(roles), { href: '/devoluciones/recepcion', etiqueta: 'Recepción de devoluciones', icono: 'conteos', corta: 'Recepción' })
   ponerSi('almacen', !soloAutoriza && puedeImprimirRotulos(roles), { href: '/rotulos', etiqueta: 'Rótulos para cajas con saldo', icono: 'rotulo', corta: 'Rótulos' })
 
   // Salidas: cómo empieza y se sigue una salida
@@ -133,6 +143,7 @@ export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embala
 
   // Control: avisos, historia, calidad y papeles
   ponerSi('control', true, { href: '/alertas', etiqueta: 'Alertas', icono: 'alertas', insignia: alertasAbiertas })
+  for (const item of casosDevolucion) ponerSi('control', true, item)
   ponerSi('control', true, { href: '/kardex', etiqueta: 'Kardex (historial)', icono: 'kardex' })
   ponerSi('control', veCalidadYDocumentos(roles), { href: '/calidad', etiqueta: 'Calidad', icono: 'calidad' })
   ponerSi('control', veCalidadYDocumentos(roles), { href: '/documentos', etiqueta: 'Documentos regulatorios', icono: 'documentos' })
@@ -163,6 +174,7 @@ export function principalesTelefono(roles: readonly Rol[], secciones: readonly S
     : roles.includes('autoriza_salidas_sin_venta') ? ['/', '/salidas/nueva', '/almacen']
     : roles.includes('auditoria_lectura') ? ['/', '/auditoria', '/reportes']
     : roles.includes('facturacion') ? ['/', '/facturacion', '/guias']
+    : roles.includes('gestor_devoluciones') || roles.includes('aprobador_devoluciones') ? ['/', '/devoluciones', '/devoluciones/avisos']
     : roles.includes('admin_wms') ? ['/', '/propietarios', '/reportes']
     : ['/', '/entradas', '/almacen']
   const elegidos = prioridad.filter((h) => visibles.has(h))
