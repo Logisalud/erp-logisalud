@@ -24,21 +24,31 @@ const comp = (o: Partial<ComprobanteVista> = {}): ComprobanteVista => ({
 const pf: PorFacturarVista = { salidaId: 's1', salidaNumero: 'SAL-1', pedidoNumero: 'PED-9', cliente: 'Botica Uno SAC', ruc: '20123456789', guia: 'TTT1-77', esPreGuia: true, fecha: '2026-12-11', unidades: 12, lineas: 2 }
 
 describe('facturación — lista', () => {
-  it('«Por facturar» lleva a la vista previa y «Comprobantes» filtra por tipo', () => {
-    render(<ListaFacturacion porFacturar={[pf]} comprobantes={[comp(), comp({ id: 'n1', tipo: 'NOTA_CREDITO', serie: 'FC01', numeroCompleto: 'FC01-370', referenciaNumero: 'FFF1-3315', estado: 'BORRADOR' })]} />)
+  it('«Por facturar» lleva a la vista previa; «Facturas» y «Notas de crédito» son tablas separadas', () => {
+    render(<ListaFacturacion porFacturar={[pf]} comprobantes={[comp(), comp({ id: 'n1', tipo: 'NOTA_CREDITO', serie: 'FC01', numeroCompleto: 'FC01-370', referenciaId: 'c1', referenciaNumero: 'FFF1-3315', motivo: '07', estado: 'BORRADOR' })]} />)
     expect(within(screen.getByTestId('tabla-por-facturar')).getByTestId('facturar-orden')).toHaveAttribute('href', '/facturacion/nueva?salida=s1')
-    fireEvent.click(screen.getByTestId('tab-comprobantes'))
-    expect(screen.getByTestId('tab-comprobantes')).toHaveAttribute('aria-selected', 'true')
-    expect(within(screen.getByTestId('tabla-comprobantes')).getAllByTestId('comprobante-numero').map((x) => x.textContent)).toEqual(['FFF1-3315', 'FC01-370'])
-    fireEvent.change(screen.getByTestId('filtro-tipo-comprobante'), { target: { value: 'NOTA_CREDITO' } })
-    expect(within(screen.getByTestId('tabla-comprobantes')).getAllByTestId('comprobante-numero').map((x) => x.textContent)).toEqual(['FC01-370'])
-    expect(screen.getByTestId('comprobantes-contador')).toHaveTextContent('1 de 2 comprobantes')
+    expect(screen.getByTestId('tab-facturas')).toHaveTextContent('(1)')
+    expect(screen.getByTestId('tab-notas')).toHaveTextContent('(1)')
+    fireEvent.click(screen.getByTestId('tab-facturas'))
+    expect(screen.getByTestId('tab-facturas')).toHaveAttribute('aria-selected', 'true')
+    expect(within(screen.getByTestId('tabla-comprobantes')).getAllByTestId('comprobante-numero').map((x) => x.textContent)).toEqual(['FFF1-3315'])
+    expect(screen.getByTestId('tabla-comprobantes')).toHaveTextContent('Crédito 30 d')
+    expect(screen.getByTestId('comprobantes-contador')).toHaveTextContent('1 factura')
+    expect(screen.getByTestId('comprobantes-total')).toHaveTextContent('S/')
+    fireEvent.click(screen.getByTestId('tab-notas'))
+    const notas = screen.getByTestId('tabla-comprobantes')
+    expect(within(notas).getAllByTestId('comprobante-numero').map((x) => x.textContent)).toEqual(['FC01-370'])
+    expect(notas).toHaveTextContent('FFF1-3315'); expect(notas).toHaveTextContent('07 · Devolución por ítem')
+    fireEvent.change(screen.getByTestId('filtro-estado-comprobante'), { target: { value: 'EMITIDO' } })
+    expect(screen.getByTestId('comprobantes-sin-coincidencias')).toBeInTheDocument()
   })
   it('estados vacíos con texto', () => {
     render(<ListaFacturacion porFacturar={[]} comprobantes={[]} />)
     expect(screen.getByTestId('por-facturar-vacio')).toHaveTextContent('No hay órdenes por facturar')
-    fireEvent.click(screen.getByTestId('tab-comprobantes'))
-    expect(screen.getByTestId('comprobantes-vacio')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('tab-facturas'))
+    expect(screen.getByTestId('comprobantes-vacio')).toHaveTextContent('Todavía no hay facturas')
+    fireEvent.click(screen.getByTestId('tab-notas'))
+    expect(screen.getByTestId('comprobantes-vacio')).toHaveTextContent('Todavía no hay notas de crédito')
   })
 })
 

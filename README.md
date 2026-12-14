@@ -5,15 +5,20 @@ Monorepo de los sistemas internos de Logisalud.
 ```
 erp-logisalud/
 ├── apps/
-│   ├── cobranzas/      # ERP de Cuentas por Cobrar (Next.js 14 + Supabase)
-│   └── pedidos/        # ERP de Pedidos / Operaciones (Next.js 14 + Supabase)
+│   ├── cobranzas/            # ERP de Cuentas por Cobrar (Next.js 14 + Supabase)
+│   ├── compras/              # Compras y Pagos (basePath /compras)
+│   ├── pedidos/              # ERP de Pedidos / Operaciones
+│   ├── wms/                  # WMS del almacén Lurín: entradas, stock, salidas, guías y facturación (basePath /wms)
+│   └── dashboard-comercial/  # Tablero comercial
 └── packages/
-    └── design-system/  # Placeholder — UI compartida (todavía vacío)
+    ├── auth/                 # Login y sesión compartidos
+    └── design-system/        # Preset de Tailwind con la marca y BrandMark
 ```
 
-Las dos apps son **independientes**: cada una tiene su propio proyecto
-Supabase, sus propias variables de entorno y su propio deploy. El monorepo
-solo comparte el repositorio y el árbol de dependencias de npm.
+Cada app es **independiente**: sus propias variables de entorno y su propio
+deploy. `cobranzas`, `compras` y `wms` comparten el Supabase consolidado
+(cada una en sus schemas); `pedidos` todavía tiene su proyecto aparte. Cada
+app tiene su `CLAUDE.md` con sus reglas: léelo antes de tocarla.
 
 ## Requisitos
 
@@ -34,11 +39,15 @@ Se usan **npm workspaces**: hay un único `package-lock.json` en la raíz y un
 Desde la raíz:
 
 ```bash
-npm run dev:cobranzas     npm run dev:compras     npm run dev:pedidos
-npm run build:cobranzas   npm run build:compras   npm run build:pedidos
-npm run lint:cobranzas    npm run lint:compras    npm run lint:pedidos
-                                                  npm run test:pedidos
+npm run dev:cobranzas     npm run dev:compras     npm run dev:pedidos     npm run dev:wms
+npm run build:cobranzas   npm run build:compras   npm run build:pedidos   npm run build:wms
+npm run lint:cobranzas    npm run lint:compras    npm run lint:pedidos    npm run test:wms
+                                                  npm run test:pedidos    npm run test:db:wms
+npm run dev:dashboard     npm run build:dashboard
 ```
+
+WMS sin base real: `WMS_DEMO_LOCAL=1 npm run dev:wms` (datos de prueba en
+memoria). E2E en 4 viewports: ver `apps/wms/CLAUDE.md`.
 
 O directamente por workspace:
 
@@ -46,6 +55,7 @@ O directamente por workspace:
 npm run <script> --workspace erp-logisalud-cobranzas
 npm run <script> --workspace erp-logisalud-compras
 npm run <script> --workspace erp-logisalud-pedidos
+npm run <script> --workspace erp-logisalud-wms
 ```
 
 ## Variables de entorno
@@ -56,6 +66,8 @@ Cada app carga su propio `.env.local`, **dentro de su carpeta** (Next lee el
 - `apps/cobranzas/.env.local` — ver `apps/cobranzas/.env.local.example`
 - `apps/compras/.env.local` — ver `apps/compras/.env.example`
 - `apps/pedidos/.env.local` — ver `apps/pedidos/.env.example`
+- `apps/wms/.env.local` — ver `apps/wms/.env.example` (Nubefact, Resend y la
+  conexión firmada con Pedidos; nunca imprimas sus valores)
 
 `cobranzas` y `compras` apuntan al **mismo** proyecto Supabase (el
 consolidado): cobranzas usa el schema `public`, compras usa sus 8 schemas
@@ -81,7 +93,11 @@ El CI (`.github/workflows/ci.yml`) corre en cada PR contra `main`:
 |---|---|
 | `apps/pedidos` | lint, test, build |
 | `apps/cobranzas` | build (type-check completo; no tiene ESLint ni tests) |
-| `apps/compras` | build (ídem) |
+| `apps/compras` | test, build |
+| `apps/dashboard-comercial` | build |
+| `apps/wms` | dominio, base de datos (Postgres 17), build y E2E en 4 viewports |
+
+En el WMS no se mergea con la CI en rojo aunque Vercel esté en verde.
 
 ### Las migraciones se mergean a mano
 
@@ -97,8 +113,32 @@ al PR y deja un comentario. Marca y avisa, no bloquea: un check requerido
 que bloqueara también impediría el merge manual, que es justamente lo que
 hay que poder hacer ahí.
 
+**Las del WMS (`apps/wms/supabase/migrations/`) no se aplican al mergear:**
+se aplican a mano, con aprobación, una por una y en orden (ver
+`docs/wms/aplicar-migraciones.md`). Última aplicada en producción: **0085**
+(14-dic-2026).
+
 La red de seguridad es el respaldo de Supabase (no hay respaldo en GitHub):
 ver `docs/respaldos/README.md`.
+
+## WMS: qué hay hoy (piloto)
+
+Lo usa el almacén de Lurín, en **modo piloto** (banner y marca de agua «PILOTO,
+SIN VALOR»; nada se emite en Nubefact real ni se avisa a Pedidos).
+
+| Módulo | Qué hace |
+|---|---|
+| Entradas | Recepción contra la OC de Compras, actas firmadas (LS-FR) y cuarentena |
+| Stock y movimientos | Saldos por lote, estado sanitario y ubicación, desde un libro de movimientos que no se borra |
+| Calidad | Acta organoléptica, aprobación de Dirección Técnica, bajas |
+| Salidas | Pedidos de Pedidos → orden de salida → picking → conformidad → pre-guía → guía (el stock sale al emitir la guía, 0084) → ruta |
+| Transporte | Rutas, «Mis rutas» del conductor y la vista «Así la ve el transportista» |
+| Rótulos | Solo del stock aprobado en un área de Aprobados |
+| Facturación (0085) | Rol `facturacion` (Arlette, Marycielo). Pestañas «Por facturar» (cada orden con pre-guía), «Facturas» y «Notas de crédito». En el piloto se emite solo en la cuenta de prueba de Nubefact |
+| Devoluciones (DEV-01) | En construcción en `claude/lucid-ritchie-ndxqzb`: dominio y reglas listos; faltan migración 0086 y pantallas |
+
+Documentos del negocio: `docs/wms/` (empieza por `progreso.md` y
+`decisiones-pendientes.md`).
 
 ## Deploy (Vercel)
 
@@ -109,6 +149,8 @@ Un proyecto de Vercel por app, cada uno con su **Root Directory**:
 | Cobranzas | `apps/cobranzas`  | Tiene el dominio `erp.logisalud.com`. Los crons viven en `apps/cobranzas/vercel.json` |
 | Compras   | `apps/compras`    | `basePath: '/compras'`; se sirve por rewrite desde cobranzas |
 | Pedidos   | `apps/pedidos`    | —                                            |
+| WMS       | `apps/wms`        | `basePath: '/wms'`. En producción no arranca sin `WMS_MODO_PILOTO=1` o `WMS_GO_LIVE=1` |
+| Dashboard | `apps/dashboard-comercial` | —                                   |
 
 Vercel detecta npm workspaces solo: instala desde la raíz del repo y
 buildea el Root Directory indicado. Conviene activar en cada proyecto
