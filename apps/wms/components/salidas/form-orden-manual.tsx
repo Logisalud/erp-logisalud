@@ -12,6 +12,7 @@ import { ETIQUETA_MOTIVO_SALIDA, type MotivoSalida } from '@/domain/salidas'
 import { avanceDeSalida } from '@/domain/pasos'
 import type { Propietario } from '@/domain/tipos'
 import type { OrdenCreada, OrdenDelPedido } from '@/services/repositorio-salida-manual'
+import { BuscadorPedido } from './buscador-pedido'
 import { useAccion } from '../usar-accion'
 import { Aviso } from '../entradas/aviso'
 import { TablaLineasOrden, lineaVacia, type LineaForm, type ModoLinea } from './tabla-lineas-orden'
@@ -170,8 +171,9 @@ export function FormOrdenManual({ clasesPermitidas, motivosCPermitidos, propieta
           <legend className="font-heading text-lg font-medium uppercase tracking-wide text-gray-800">2. El pedido y el cliente</legend>
           <Aviso tipo="info">El pedido ya existe en Pedidos, aunque no haya llegado por la bandeja. La orden queda ligada a ese número y Pedidos factura con la guía y los lotes que le envía el WMS.</Aviso>
           <div className="grid gap-4 md:grid-cols-2">
-            <Campo id="pedido-numero" etiqueta="N.° de pedido (obligatorio)" error={err('pedidoNumero')} ayuda="Como figura en Pedidos. Un pedido no puede tener dos órdenes.">
-              <input id="pedido-numero" className={`campo tabular ${err('pedidoNumero') ? '!border-red-500' : ''}`} value={pedidoNumero} onChange={(e) => setPedidoNumero(e.target.value)} autoComplete="off" placeholder="PED-2026-0412" data-testid="pedido-numero" aria-required />
+            <Campo id="pedido-numero" etiqueta="N.° de pedido (obligatorio)" error={err('pedidoNumero')} ayuda="Escribe el número o busca por RUC o nombre del cliente y elige: se llenan los datos del cliente. Un pedido no puede tener dos órdenes.">
+              <BuscadorPedido id="pedido-numero" value={pedidoNumero} onChange={setPedidoNumero} invalido={!!err('pedidoNumero')}
+                onElegir={(p) => setCliente((c) => ({ ...c, ruc: p.cliente.ruc || c.ruc, razonSocial: p.cliente.razonSocial || c.razonSocial, direccion: p.cliente.direccion || c.direccion, ubigeo: p.cliente.ubigeo || c.ubigeo, vendedor: p.vendedor || c.vendedor }))} />
             </Campo>
             <Campo id="vendedor" etiqueta="Vendedor del pedido (si lo sabes)" ayuda="A él se le avisa si falta stock: decide con el cliente."><input id="vendedor" className="campo" value={cliente.vendedor ?? ''} onChange={(e) => setCliente({ ...cliente, vendedor: e.target.value })} autoComplete="off" /></Campo>
           </div>

@@ -9,14 +9,17 @@ export async function cargarPreciosPedidoParaWms(pedidoId: string): Promise<Prec
     .from("orders")
     .select(
       `id, numero, razon_social_snapshot, direccion_snapshot,
-       customer:customers(razon_social, ruc_o_documento, direccion, tipo_comprobante_permitido),
+       customer:customers(razon_social, ruc_o_documento, direccion:direccion_fiscal, tipo_comprobante_permitido),
        seller:sellers(nombre_completo, codigo_representante),
        payment_term:payment_terms(nombre),
        items:order_items(id, cantidad, precio_unitario, afectacion_tributaria, tasa_igv, product:products(codigo_interno, descripcion, unidad_medida))`,
     )
     .eq("id", pedidoId)
     .maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) {
+    console.error("[wms-precios-pedido]", error.code, error.message);
+    throw new Error(error.message);
+  }
   if (!data) return null;
   return armarPreciosPedido(data as unknown as FilaPrecios);
 }

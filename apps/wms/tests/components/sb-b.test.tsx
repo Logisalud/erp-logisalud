@@ -9,6 +9,7 @@ const acc = vi.hoisted(() => ({
   buscarProductosSalidaAccion: vi.fn(async (..._a: unknown[]) => [{ id: 'p1', codigo: 'DEMO-001', descripcion: 'Dapagliflozina 10 mg', presentacion: 'Caja x 30', coincidencia: 'nombre' }] as unknown[]),
   lotesParaSalidaAccion: vi.fn(async (..._a: unknown[]) => [] as unknown[]),
   validarLineaConLoteAccion: vi.fn(async (..._a: unknown[]) => ({ ok: true as const, lote: { loteId: 'lx', codigo: 'L-1' }, vence: '2026-12-01', aviso: 'Al lote le faltan 39 días para vencer y el proveedor pide al menos 90 días (3 meses). Puedes continuar si escribes el motivo.' }) as unknown),
+  buscarPedidosAccion: vi.fn(async (..._a: unknown[]) => ({ ok: true as const, pedidos: [] }) as unknown),
   ordenDelPedidoAccion: vi.fn(async (..._a: unknown[]) => null as unknown),
   subirGreClienteAccion: vi.fn(async (..._a: unknown[]) => ({ ok: true as const, ref: 'x', nombre: 'x.pdf' })),
   crearOrdenManualAccion: vi.fn(async (..._a: unknown[]) => ({ ok: true as const, ordenes: [{ id: 'o1', numero: 'OS-2026-00042' }] }) as unknown),

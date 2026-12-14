@@ -11,6 +11,7 @@ const acc = vi.hoisted(() => ({
     { loteId: 'l2', codigo: 'L-NUEVO', productoId: 'p1', propietarioId: 'logissa', propietario: 'Logissa', vence: '2028-09-30', disponibleAprobado: 100, enBajas: 0, enReserva: false },
   ] as unknown[]),
   validarLineaConLoteAccion: vi.fn(async (..._a: unknown[]) => ({ ok: true as const, lote: { loteId: 'lx', codigo: 'GRE-1' }, vence: '2028-06-30' }) as unknown),
+  buscarPedidosAccion: vi.fn(async (..._a: unknown[]) => ({ ok: true as const, pedidos: [] }) as unknown),
   ordenDelPedidoAccion: vi.fn(async (..._a: unknown[]) => null as unknown),
   subirGreClienteAccion: vi.fn(async (..._a: unknown[]) => ({ ok: true as const, ref: 'gre-cliente/x.pdf', nombre: 'gre.pdf' })),
   crearOrdenManualAccion: vi.fn(async (..._a: unknown[]) => ({ ok: true as const, ordenes: [{ id: 'o1', numero: 'OS-2026-00042', motivo: 'VENTA' }] }) as unknown),

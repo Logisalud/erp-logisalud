@@ -9,9 +9,11 @@ test('Facturación: menú propio, pestañas, estados vacíos y sin desborde', as
   await expect(page.getByTestId('facturacion-entorno')).toContainText('Se emite en:')
   await expect(page.getByTestId('tab-por-facturar')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('por-facturar-vacio').or(page.getByTestId(esTelefono(info) ? 'filas-por-facturar-telefono' : 'tabla-por-facturar'))).toBeVisible()
-  await page.getByTestId('tab-comprobantes').click()
-  await expect(page.getByTestId('tab-comprobantes')).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByTestId('comprobantes-vacio')).toBeVisible()
+  for (const t of ['facturas', 'notas']) {
+    await page.getByTestId(`tab-${t}`).click()
+    await expect(page.getByTestId(`tab-${t}`)).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId('comprobantes-vacio')).toBeVisible()
+  }
   await sinDesborde(page)
   await page.goto('/wms/facturacion/nueva?salida=00000000-0000-0000-0000-000000000000')
   await expect(page.getByTestId('factura-no-se-puede')).toBeVisible()

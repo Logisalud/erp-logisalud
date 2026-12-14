@@ -68,7 +68,8 @@ export function AccionesComprobante({ c, entorno }: { c: Pick<ComprobanteVista, 
       {descartando && (
         <div className="max-w-lg space-y-2 rounded-md border border-gray-200 p-3">
           <label htmlFor="motivo-descarte" className="etiqueta">¿Por qué se descarta?</label>
-          <input id="motivo-descarte" className="campo" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: el cliente pidió otra razón social" data-testid="motivo-descarte" />
+          <input id="motivo-descarte" className="campo" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: el cliente pidió otra razón social" aria-describedby="ayuda-descarte" data-testid="motivo-descarte" />
+          <p id="ayuda-descarte" className="text-xs text-gray-600">Escribe al menos 5 letras: queda en el historial del comprobante.</p>
           <div className="flex gap-2">
             <button type="button" className="btn-primary" disabled={pend || motivo.trim().length < 5} onClick={descartar} data-testid="confirmar-descarte">Descartar borrador</button>
             <button type="button" className="btn-secondary" onClick={() => setDescartando(false)}>Volver</button>
@@ -115,7 +116,8 @@ export function FormularioNotaCredito({ factura, devuelto }: { factura: Comproba
             {(Object.keys(MOTIVOS_NOTA_CREDITO) as MotivoNotaCredito[]).map((m) => <option key={m} value={m}>{m} · {MOTIVOS_NOTA_CREDITO[m]}</option>)}
           </select></div>
         <div><label htmlFor="sustento-nc" className="etiqueta">Sustento</label>
-          <input id="sustento-nc" className="campo" value={sustento} onChange={(e) => setSustento(e.target.value)} placeholder="Ej.: devolución por producto dañado en el traslado" data-testid="sustento-nc" /></div>
+          <input id="sustento-nc" className="campo" value={sustento} onChange={(e) => setSustento(e.target.value)} placeholder="Ej.: devolución por producto dañado en el traslado" aria-describedby="ayuda-sustento" data-testid="sustento-nc" />
+          <p id="ayuda-sustento" className="mt-1 text-xs text-gray-600">Al menos 5 letras; sale impreso en la nota.</p></div>
       </div>
       <TablaItems lineas={factura.lineas} extra={{
         titulo: motivoEsTotal(motivo) ? 'Se devuelve' : 'Devolver',

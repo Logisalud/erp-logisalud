@@ -1,11 +1,12 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { AlertCircle, ArrowLeft, ExternalLink } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ExternalLink, FlaskConical } from 'lucide-react'
 import { exigirContexto } from '@/lib/contexto'
 import { repositorio } from '@/services/repositorio-actual'
 import { ETIQUETA_TIPO_COMPROBANTE, MOTIVOS_NOTA_CREDITO, devueltoPorItem, fechaCorta, formatoSoles, puedeFacturar } from '@/domain/facturacion'
 import { NOMBRE_MODO } from '@/domain/guia-electronica'
 import { modoNubefactActual } from '@/services/facturacion'
+import { modoPilotoActivo } from '@/lib/modo-piloto'
 import { ChipEstadoComprobante, DocumentoComprobante } from '@/components/facturacion/documento-comprobante'
 import { AccionesComprobante, FormularioNotaCredito } from '@/components/facturacion/acciones-comprobante'
 
@@ -15,7 +16,7 @@ export default async function Comprobante({ params }: { params: { id: string } }
   const ctx = await exigirContexto()
   if (!puedeFacturar(ctx.roles)) redirect('/')
   const actor = { id: ctx.usuario.id, nombre: ctx.usuario.nombre, roles: ctx.roles }
-  const [c, todos, modo] = await Promise.all([repositorio().comprobante(params.id, actor), repositorio().comprobantes(actor), modoNubefactActual()])
+  const [c, todos, modo, piloto] = await Promise.all([repositorio().comprobante(params.id, actor), repositorio().comprobantes(actor), modoNubefactActual(), modoPilotoActivo()])
   if (!c) notFound()
   const notas = todos.filter((n) => n.referenciaId === c.id)
   const devuelto = Object.fromEntries(devueltoPorItem(notas))
@@ -23,7 +24,7 @@ export default async function Comprobante({ params }: { params: { id: string } }
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <Link href="/facturacion?ver=comprobantes" className="inline-flex items-center gap-1 text-sm text-gray-700 hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden />Comprobantes</Link>
+      <Link href={`/facturacion?ver=${c.tipo === 'NOTA_CREDITO' ? 'notas' : 'facturas'}`} className="inline-flex items-center gap-1 text-sm text-gray-700 hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden />{c.tipo === 'NOTA_CREDITO' ? 'Notas de crédito' : 'Facturas'}</Link>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-sm text-gray-600">{ETIQUETA_TIPO_COMPROBANTE[c.tipo]}</p>
@@ -37,6 +38,12 @@ export default async function Comprobante({ params }: { params: { id: string } }
       </header>
 
       {c.error && c.estado !== 'EMITIDO' && <p role="alert" className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900" data-testid="error-nubefact"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />Último intento: {c.error}</p>}
+
+      {piloto && (
+        <p role="note" className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-testid="aviso-piloto-comprobante">
+          <FlaskConical className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />Piloto: se emite en la cuenta de prueba de Nubefact. No tiene valor ante SUNAT; no se lo mandes al cliente ni lo registres en Cobranzas.
+        </p>
+      )}
 
       <AccionesComprobante c={c} entorno={NOMBRE_MODO[modo]} />
 
