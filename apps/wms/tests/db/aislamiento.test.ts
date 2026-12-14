@@ -373,6 +373,11 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     // 0088: devoluciones DEV-01 fase A (caso, excepción, conteo y verificación, nota de crédito, baja de guía, bandeja de avisos); los `_…_devolucion` son internos
     'orden_para_devolucion', 'crear_caso_devolucion', 'decidir_excepcion_devolucion', 'registrar_conteo_devolucion', 'verificar_conteo_devolucion',
     'registrar_nota_devolucion', 'cerrar_tarea_baja_guia', 'marcar_aviso_devolucion',
+    // 0088 fase B: recojo en Lima, hitos de Green, canje, nota demorada y enlace de provincia (`_enlace_devolucion` es interno)
+    'programar_recojo_devolucion', 'registrar_retiro_devolucion', 'registrar_hito_devolucion', 'registrar_canje_devolucion',
+    'revisar_notas_demoradas', 'crear_enlace_devolucion',
+    // 0088 fase B: el formulario público de provincia (anon, con RUC, intentos limitados y vencimiento)
+    'devolucion_por_enlace', 'enviar_devolucion_por_enlace',
     // 0085: facturación desde la pre-guía (`_validar_comprobante` y `_comprobante_inmutable` son internas)
     'ordenes_por_facturar', 'contexto_factura', 'crear_factura', 'crear_nota_credito', 'reservar_numero_comprobante', 'registrar_emision_comprobante', 'devolver_numero_comprobante', 'descartar_comprobante',
     // 0084: el stock sale al emitir la guía; `_descontar_stock_por_guia`, `_reponer_stock_de_guia` y `_tr_guia_mueve_stock` son internas (no se conceden)

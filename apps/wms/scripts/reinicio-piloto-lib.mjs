@@ -28,7 +28,7 @@ export const BORRAR = [
   'acta_transportista', // de qué transportista del maestro salió la firma de un acta (0072): se va con las actas
   'tareas_traslado', // 0073: tareas «Mover a su ubicación definitiva»: se van con los lotes y las actas
   'comprobantes', 'comprobante_correlativos', // 0085: facturas y notas de crédito del piloto (solo Nubefact DEMO): se van y la numeración vuelve a empezar
-  'devolucion_casos', 'devolucion_lineas', 'devolucion_eventos', 'devolucion_tareas', 'devolucion_avisos', 'devolucion_correlativos', // 0088: casos de devolución del piloto: se van y la numeración DEV vuelve a empezar
+  'devolucion_casos', 'devolucion_lineas', 'devolucion_eventos', 'devolucion_tareas', 'devolucion_avisos', 'devolucion_hitos', 'devolucion_enlaces', 'devolucion_correlativos', // 0088: casos de devolución del piloto: se van y la numeración DEV vuelve a empezar
   'firmas_usuario', // 0073: firma guardada en el perfil; su imagen está en `firmas/` del bucket, que el reinicio borra: cada persona la vuelve a dibujar
 ]
 /** Se REINICIAN (decisión de Sebas, 7-nov): la fila se conserva, el contador vuelve a su base. `correlativos` (actas, órdenes, movimientos…) vuelve a 0. `guia_correlativos` NO vuelve a 0: la serie TTT1 es la REAL
