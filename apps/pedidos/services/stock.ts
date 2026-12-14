@@ -394,3 +394,20 @@ export async function stockDisponiblePorProducto(): Promise<Map<string, number>>
     if (filas.length < PAGINA) return disponible;
   }
 }
+
+/**
+ * El stock para vender, por producto. Mientras `STOCK_DESDE_WMS` no esté en
+ * "1" es exactamente `stockDisponiblePorProducto()` (el archivo del almacén).
+ * Encendido, lo manda el WMS; si el WMS no responde se vuelve al archivo y
+ * queda registrado, para no frenar la toma de pedidos.
+ */
+export async function stockParaVender(): Promise<Map<string, { disponible: number; vencePronto: number }>> {
+  const { stockDesdeWmsActivo, leerStockWms } = await import("./wms-stock");
+  if (stockDesdeWmsActivo()) {
+    const r = await leerStockWms();
+    if (r.ok) return r.stock;
+    console.error("[stock-wms]", r.motivo);
+  }
+  const archivo = await stockDisponiblePorProducto();
+  return new Map(Array.from(archivo).map(([id, n]) => [id, { disponible: n, vencePronto: 0 }]));
+}

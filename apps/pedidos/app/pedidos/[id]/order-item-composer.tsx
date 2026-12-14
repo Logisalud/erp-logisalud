@@ -37,6 +37,8 @@ type Product = {
   presentacion?: string | null;
   /** Unidades en el almacén, de la última carga de stock. */
   stock: number;
+  /** Con el stock del WMS: cuántas de esas unidades vencen en menos de 90 días. */
+  stockVencePronto?: number;
 };
 type OrderItem = {
   id: string;
@@ -156,7 +158,7 @@ export function OrderItemComposer({
     label: displayProductoConPresentacion(p.descripcion, p.codigo_interno, p.presentacion),
     // El stock va en el buscador y no solo al elegir: la decisión de
     // ofrecerle algo al cliente se toma acá, no después.
-    description: `${p.codigo_interno} · ${etiquetaDeStock(p.stock)}`,
+    description: `${p.codigo_interno} · ${etiquetaDeStock(p.stock, p.stockVencePronto)}`,
   }));
 
   const stockDelElegido = productoElegido
