@@ -105,7 +105,7 @@ const ROLES_ESPERADOS: Record<string, boolean> = {
   // rol → ¿cuenta como personal? (es_usuario). Si se agrega un rol al CHECK y no se clasifica aquí, la prueba falla.
   direccion_tecnica: true, asistente_dt: true, jefe_almacen: true, reemplazo_jefe: false, auxiliar: true,
   auditoria_lectura: true, admin_wms: true, jefe_transporte: true, conformidad_despacho: true,
-  autoriza_salidas_sin_venta: true, facturacion: true,
+  autoriza_salidas_sin_venta: true, facturacion: true, gestor_devoluciones: true, aprobador_devoluciones: true,
   conductor: false, auxiliar_transporte: false, usuario_cliente: false, dt_cliente: false,
 }
 
@@ -370,6 +370,9 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     'stock_para_pedidos',
     // 0086: guías pendientes de anular porque el pedido se dejó fuera de la salida
     'guias_pendientes_de_anular',
+    // 0088: devoluciones DEV-01 fase A (caso, excepción, conteo y verificación, nota de crédito, baja de guía, bandeja de avisos); los `_…_devolucion` son internos
+    'orden_para_devolucion', 'crear_caso_devolucion', 'decidir_excepcion_devolucion', 'registrar_conteo_devolucion', 'verificar_conteo_devolucion',
+    'registrar_nota_devolucion', 'cerrar_tarea_baja_guia', 'marcar_aviso_devolucion',
     // 0085: facturación desde la pre-guía (`_validar_comprobante` y `_comprobante_inmutable` son internas)
     'ordenes_por_facturar', 'contexto_factura', 'crear_factura', 'crear_nota_credito', 'reservar_numero_comprobante', 'registrar_emision_comprobante', 'devolver_numero_comprobante', 'descartar_comprobante',
     // 0084: el stock sale al emitir la guía; `_descontar_stock_por_guia`, `_reponer_stock_de_guia` y `_tr_guia_mueve_stock` son internas (no se conceden)
