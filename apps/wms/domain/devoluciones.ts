@@ -4,6 +4,7 @@
 //
 // Lo que se reutiliza de OS-5 (no se cambia): lo devuelto entra como solicitud tipo DEVOLUCIÓN (crear_retorno), se ubica en el Área de Devoluciones con
 // estado Devoluciones (D-31, no picable), y Calidad sigue igual (acta organoléptica al 100 % de Sandra, firma de Katia, «Mover a su ubicación definitiva»).
+import { hoyEnLima } from './fechas'
 import { puede } from './permisos'
 import type { Rol } from './tipos'
 
@@ -608,7 +609,8 @@ export function validarRetiro(c: Pick<CasoDevolucion, 'estado' | 'origen' | 'amb
   if (c.retiradoEn) return 'El retiro ya está registrado.'
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return 'Escribe la fecha del retiro.'
   if (fecha > hoy) return 'La fecha del retiro no puede ser futura.'
-  if (fecha < c.creadoEn.slice(0, 10)) return 'La fecha del retiro no puede ser anterior al caso.'
+  const creado = Number.isNaN(Date.parse(c.creadoEn)) ? c.creadoEn.slice(0, 10) : hoyEnLima(new Date(c.creadoEn))
+  if (fecha < creado) return 'La fecha del retiro no puede ser anterior al caso.'
   return null
 }
 

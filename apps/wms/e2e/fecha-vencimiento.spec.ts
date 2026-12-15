@@ -39,7 +39,7 @@ test.describe('selector de fecha del vencimiento', () => {
 
   // Cada formulario con una fecha de vencimiento (o vigencia) usa el MISMO componente: botón de calendario, y se sigue pudiendo escribir.
   // Formularios del WMS con fecha de vencimiento: (1) nueva solicitud de ingreso, paso 3 «Lote, vencimiento y cantidad»;
-  // (2) ajuste de una línea de la solicitud; (3) alta de producto (vencimiento del registro sanitario); (4) edición de los datos regulatorios; (5) corrección de la fecha de un lote (página del lote).
+  // (2) ajuste de una línea de la solicitud; (3) alta de producto (vencimiento del registro sanitario); (4) edición de los datos regulatorios; (5) corrección de la fecha de un lote (página del lote); (6) la devolución de provincia que llena el cliente desde su enlace.
   // «Fecha prevista de llegada» y los filtros Desde/Hasta usan el calendario nativo (type="date"). Un formulario nuevo con fecha se suma aquí.
   async function verificarSelector(page: import('@playwright/test').Page, campo: import('@playwright/test').Locator, contenedor: import('@playwright/test').Locator) {
     const boton = contenedor.getByTestId('abrir-calendario').first()
@@ -99,5 +99,25 @@ test.describe('selector de fecha del vencimiento', () => {
     await page.locator('#vence-motivo').fill('El envase dice 30/06/2031')
     await page.getByTestId('guardar-corregir-vence').click()
     await expect(page.getByTestId('cambio-vence').first()).toContainText('El envase dice 30/06/2031')
+  })
+
+  test('6. devolución de provincia (enlace público del cliente): el vencimiento de cada producto tiene calendario', async ({ page }) => {
+    await entrarComo(page, 'gestor_devoluciones')
+    await page.goto('/wms/devoluciones/nuevo')
+    await page.getByTestId('buscar-orden').fill('TTT1-00090001')
+    await page.getByTestId('boton-buscar-orden').click()
+    await page.getByTestId('elegir-orden').first().click()
+    await page.getByTestId('ambito-PROVINCIA').check()
+    await page.getByTestId('guardar-caso').click()
+    await page.goto((await page.getByTestId('ver-caso-creado').getAttribute('href'))!)
+    await page.getByTestId('boton-generar-enlace').click()
+    const enlace = await page.getByTestId('enlace-generado').inputValue()
+    await page.context().clearCookies()
+    await page.goto(new URL(enlace).pathname)
+    await page.getByTestId('ruc-devolucion').fill('20100000029')
+    await page.getByTestId('abrir-devolucion').click()
+    await page.getByTestId('cantidad-cliente').first().fill('1')
+    const linea = page.getByTestId('linea-devolucion-cliente').first()
+    await verificarSelector(page, linea.getByLabel('Vencimiento'), linea)
   })
 })

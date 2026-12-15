@@ -149,7 +149,7 @@ export function GenerarEnlace({ caso, correo }: { caso: Pick<CasoDevolucion, 'id
             <BotonCopiar texto={enlace.url} testid="copiar-enlace" etiqueta="Copiar enlace" />
             <BotonCopiar texto={enlace.mensaje} />
           </div>
-          <p className="whitespace-pre-line text-sm text-gray-800" data-testid="mensaje-enlace">{enlace.mensaje}</p>
+          <p className="whitespace-pre-line text-sm text-gray-800 [overflow-wrap:anywhere]" data-testid="mensaje-enlace">{enlace.mensaje}</p>
         </div>
       )}
       <MensajeAviso aviso={aviso} />
