@@ -305,8 +305,19 @@ export type ConfirmDispatchResult = {
 };
 
 /**
- * Confirma el despacho. La validación real (rol, estado, dirección
- * activa, lote/vencimiento obligatorios, motivo de diferencia) la hace
+ * ⚠ YA NO SE LLAMA DESDE NINGUNA PANTALLA (dic-2026).
+ *
+ * El despacho lo hace el almacén en el WMS, y el pedido se cierra solo
+ * cuando llega el aviso de la guía (`pedidos.despachar_desde_wms`, migración
+ * 1081). La pantalla que llamaba a esto se retiró.
+ *
+ * NO la vuelvas a cablear a una pantalla sin hablarlo: dos lugares
+ * capturando lote y vencimiento del mismo pedido es exactamente el problema
+ * que ese cambio vino a sacar. Se conserva —igual que su contraparte SQL—
+ * porque tiene historia, no porque esté en uso.
+ *
+ * Lo que hacía: la validación real (rol, estado, dirección activa,
+ * lote/vencimiento obligatorios, motivo de diferencia) la hace
  * pedidos.confirm_dispatch en el servidor, en una sola transacción con la
  * transición a DISPATCHED — acá no se re-implementa, solo se traduce el
  * error para la UI.

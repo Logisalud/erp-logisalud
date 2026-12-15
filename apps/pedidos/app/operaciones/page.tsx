@@ -17,8 +17,9 @@ export default async function OperacionesPage() {
       <div>
         <h2 className="text-xl font-semibold">Despachos</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Pedidos listos para preparar. Al confirmar el despacho eliges la fuente de stock y el
-          transporte, y capturas lo que realmente sale del almacén.
+          El despacho lo hace el almacén en el WMS. Cuando emite la guía de remisión, el pedido
+          se cierra solo acá, con el lote y el vencimiento que realmente salieron. Esta pantalla
+          es para mirar: qué está esperando salir y qué ya salió.
         </p>
       </div>
 
@@ -45,12 +46,12 @@ export default async function OperacionesPage() {
           Por preparar {cola.length > 0 && <span className="text-gray-500">({cola.length})</span>}
         </h3>
         {cola.length === 0 ? (
-          <p className="mt-3 text-sm text-gray-500">No hay pedidos esperando despacho.</p>
+          <p className="mt-3 text-sm text-gray-500">No hay pedidos esperando salir del almacén.</p>
         ) : (
           <ul className="mt-3 flex flex-col gap-2">
             {cola.map((o) => (
               <li key={o.id}>
-                <Link href={`/operaciones/${o.id}`} className="card block p-4 hover:shadow-md">
+                <Link href={`/pedidos/${o.id}`} className="card block p-4 hover:shadow-md">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <p className="font-semibold text-logisalud-green">Pedido #{o.numero}</p>
                     <p className="text-xs text-gray-500">Enviado {fechaHora(o.fecha_envio)}</p>
@@ -71,14 +72,14 @@ export default async function OperacionesPage() {
       <section>
         <h3 className="font-heading text-lg">Despachados recientemente</h3>
         {despachados.length === 0 ? (
-          <p className="mt-3 text-sm text-gray-500">Todavía no hay despachos confirmados.</p>
+          <p className="mt-3 text-sm text-gray-500">Todavía no salió ningún pedido.</p>
         ) : (
           <ul className="mt-3 flex flex-col gap-2">
             {despachados.map((o) => (
               <li key={o.id} className="card p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <Link
-                    href={`/operaciones/${o.id}`}
+                    href={`/pedidos/${o.id}`}
                     className="font-semibold text-gray-900 hover:text-logisalud-green hover:underline"
                   >
                     Pedido #{o.numero}
