@@ -63,6 +63,7 @@ export async function GET(req: NextRequest) {
     interface PagoRow {
       documento_id: string; monto: number; fecha_pago: string; referencia: string | null; tipo: string; created_at: string;
       medio_cobro: string; estado_efectivo: string | null; fecha_deposito: string | null;
+      cheque_numero: string | null; cheque_fecha: string | null;
     }
     const ids = data.map(r => r.id as string);
     const esDelExport = new Set(ids);
@@ -139,7 +140,7 @@ export async function GET(req: NextRequest) {
 
     for (const p of await traerDeFacturas<PagoRow>(
       'pagos',
-      'documento_id, monto, fecha_pago, referencia, tipo, created_at, medio_cobro, estado_efectivo, fecha_deposito',
+      'documento_id, monto, fecha_pago, referencia, tipo, created_at, medio_cobro, estado_efectivo, fecha_deposito, cheque_numero, cheque_fecha',
       'documento_id',
       ['id'],
     )) {
@@ -151,9 +152,18 @@ export async function GET(req: NextRequest) {
       arr.sort((a, b) => (a.fecha_pago ?? '').localeCompare(b.fecha_pago ?? '') || a.created_at.localeCompare(b.created_at));
     }
 
-    const estadoEfectivoLabel = (p: PagoRow) => p.estado_efectivo === 'depositado'
-      ? `Depositado${p.fecha_deposito ? ` (${fmtFechaCorta(p.fecha_deposito)})` : ''}`
-      : 'Cobrado - por depositar';
+    const estadoEfectivoLabel = (p: PagoRow) => {
+      const que = p.medio_cobro === 'cheque'
+        ? `Cheque${p.cheque_numero ? ` N° ${p.cheque_numero}` : ''}`
+        : 'Efectivo';
+      if (p.estado_efectivo === 'depositado')
+        return `${que}: depositado${p.fecha_deposito ? ` (${fmtFechaCorta(p.fecha_deposito)})` : ''}`;
+      // Un cheque todavía no depositado no es lo mismo que efectivo en caja:
+      // la plata recién existe a partir de su fecha. Se dice cuál es.
+      if (p.medio_cobro === 'cheque')
+        return `${que}: por depositar${p.cheque_fecha ? ` desde ${fmtFechaCorta(p.cheque_fecha)}` : ''}`;
+      return `${que}: cobrado - por depositar`;
+    };
 
     // El cobro de una factura entra por dos caminos distintos y cobranzas
     // los mira distinto: la plata que pagó el cliente y la retención de IGV
@@ -174,10 +184,12 @@ export async function GET(req: NextRequest) {
       (pagosPorDoc.get(documentoId) ?? [])
         .filter(p => p.tipo === tipo)
         .reduce((s, p) => s + (Number(p.monto) || 0), 0);
-    // "Estado Efectivo": solo los pagos en efectivo (nunca retenciones), un
-    // ítem de texto por cada uno. Vacía si todos los pagos son transferencia.
+    // "Estado Efectivo / Cheque": los pagos que entraron como un valor en
+    // mano —efectivo o cheque diferido— y todavía pueden no estar en el
+    // banco (nunca retenciones), un ítem de texto por cada uno. Vacía si
+    // todos los pagos son transferencia o compensación.
     const estadoEfectivoDetalle = (documentoId: string) => {
-      const ps = (pagosPorDoc.get(documentoId) ?? []).filter(p => p.tipo === 'pago' && p.medio_cobro === 'efectivo');
+      const ps = (pagosPorDoc.get(documentoId) ?? []).filter(p => p.tipo === 'pago' && (p.medio_cobro === 'efectivo' || p.medio_cobro === 'cheque'));
       if (ps.length === 0) return '';
       return ps.map(p => `${fmtFechaCorta(p.fecha_pago)}: ${estadoEfectivoLabel(p)}`).join('; ');
     };
@@ -322,7 +334,7 @@ export async function GET(req: NextRequest) {
         'Total Letras Pagadas': totalLetrasPagadas(id),
         'Letras Pagadas':     letrasPagadasLabel(id),
         'Total Cobrado':      cobrado,
-        'Estado Efectivo':    estadoEfectivoDetalle(id),
+        'Estado Efectivo / Cheque': estadoEfectivoDetalle(id),
         'Saldo Pendiente':    saldo,
         'Estado Pago':        estadoPago,
         'Por Vencer':         Number(row.vigente)  || 0,
