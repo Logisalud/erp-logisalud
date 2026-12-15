@@ -80,3 +80,12 @@ describe('nota de crédito', () => {
     expect(armarNotaCredito({ factura, notasPrevias: [{ estado: 'EMITIDO', lineas: [] }], motivo: '06', cantidades: {}, sustento: 'x' }).ok).toBe(false)
   })
 })
+
+describe('unidad de medida para Nubefact', () => {
+  it('se factura siempre por unidad (NIU), aunque el producto diga «CÁPSULA BLANDA» o «UND»', () => {
+    const r = armarFactura({ salidaId: 's', guia: 'TTT1-1', hoy: '2026-12-04', textoObservaciones: '', precios, lineasGuia: [guia('JAM205', 3)] })
+    if (!r.ok) throw new Error(r.errores.join())
+    const p = payloadComprobante({ ...r.borrador, tipo: 'FACTURA', serie: 'FFF1', lineas: r.borrador.lineas.map((l) => ({ ...l, unidad: 'CÁPSULA BLANDA' })) }, 7)
+    expect((p.items as { unidad_de_medida: string }[]).map((i) => i.unidad_de_medida)).toEqual(['NIU'])
+  })
+})
