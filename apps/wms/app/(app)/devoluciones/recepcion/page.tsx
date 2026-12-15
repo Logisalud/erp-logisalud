@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { ArrowLeft, ClipboardCheck } from 'lucide-react'
 import { exigirContexto } from '@/lib/contexto'
 import { repositorio } from '@/services/repositorio-actual'
-import { ETIQUETA_ORIGEN, puedeContarDevolucion, puedeVerificarConteo, totalADevolver, type CasoDevolucion } from '@/domain/devoluciones'
+import { ETIQUETA_ORIGEN, listoParaContar, puedeContarDevolucion, puedeVerificarConteo, totalADevolver, type CasoDevolucion } from '@/domain/devoluciones'
 import { ChipEjemplo, ChipEstadoCaso, Vacio, fechaCorta } from '@/components/devoluciones/comunes'
 import { FormConteo, PanelVerificar } from '@/components/devoluciones/recepcion'
 
@@ -36,7 +36,7 @@ export default async function RecepcionDevoluciones({ searchParams }: { searchPa
   if (!puedeContarDevolucion(ctx.roles)) redirect('/devoluciones')
   const actor = { id: ctx.usuario.id, nombre: ctx.usuario.nombre, roles: ctx.roles }
   const casos = await repositorio().casosDevolucion(actor)
-  const porContar = casos.filter((c) => c.estado === 'APROBADO' && !c.tareas.some((t) => t.tipo === 'BAJA_GUIA' && !t.cerradaEn))
+  const porContar = casos.filter(listoParaContar)
   const porVerificar = casos.filter((c) => c.estado === 'CONTADO')
   const elegido = searchParams.caso ? casos.find((c) => c.id === searchParams.caso) : undefined
 
@@ -58,7 +58,8 @@ export default async function RecepcionDevoluciones({ searchParams }: { searchPa
           ) : elegido.estado === 'APROBADO' ? (
             elegido.tareas.some((t) => t.tipo === 'BAJA_GUIA' && !t.cerradaEn)
               ? <Vacio testid="falta-baja-guia">Primero se registra la baja de la guía {elegido.guia} (rechazo total). <Link href={`/devoluciones/${elegido.id}`} className="underline">Ir al caso</Link></Vacio>
-              : <FormConteo caso={elegido} />
+              : listoParaContar(elegido) ? <FormConteo caso={elegido} />
+                : <Vacio testid="falta-llegar">{elegido.ambito === 'LIMA' ? 'Primero se registra el retiro de la mercadería (recojo en Lima).' : 'Primero se registra la entrega de Green en Lurín.'} <Link href={`/devoluciones/${elegido.id}`} className="underline">Ir al caso</Link></Vacio>
           ) : elegido.estado === 'CONTADO' ? (
             <PanelVerificar caso={elegido} puedeVerificar={puedeVerificarConteo(elegido, ctx.usuario.id)} />
           ) : (

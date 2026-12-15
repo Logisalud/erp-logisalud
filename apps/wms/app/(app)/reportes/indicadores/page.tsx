@@ -7,6 +7,9 @@ import { DESPACHO_PREVISTO, PERIODOS_RAPIDOS, TEMAS, periodoDe, periodoDeRango, 
 import { formatoFecha } from '@/domain/fechas'
 import { FiltroIndicadores } from '@/components/indicadores/filtro-indicadores'
 import { GrupoIndicadores } from '@/components/indicadores/tarjeta-indicador'
+import { ReporteDevolucionesSeccion } from '@/components/devoluciones/reporte-devoluciones'
+import { casosDelPeriodo, puedeVerDevoluciones, reporteDevoluciones } from '@/domain/devoluciones'
+import { repositorio } from '@/services/repositorio-actual'
 
 export const metadata = { title: 'Indicadores — WMS LOGISALUD' }
 
@@ -29,6 +32,11 @@ export default async function Indicadores({ searchParams }: { searchParams: { di
   const actor = { id: ctx.usuario.id, nombre: ctx.usuario.nombre, roles: ctx.roles }
   const { indicadores, propietarios } = await cargarIndicadores(actor, periodo, searchParams.propietario)
   const pid = propietarios.find((p) => p.codigo === searchParams.propietario)?.id
+  // Devoluciones (DEV-01): solo para quien ve los casos
+  const devoluciones = puedeVerDevoluciones(ctx.roles)
+    ? await Promise.all([repositorio().casosDevolucion(actor), repositorio().motivosDevolucion(), repositorio().parametrosDevolucion()])
+      .then(([casos, motivos, p]) => ({ r: reporteDevoluciones(casosDelPeriodo(casos, periodo.desde, periodo.hasta), motivos, hoy, p), diasAlertaNc: p.diasAlertaNc }))
+    : null
   return (
     <div className="space-y-6">
       <Link href="/reportes" className="inline-flex min-h-10 items-center gap-1.5 text-sm text-gray-700 hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden />Reportes</Link>
@@ -43,6 +51,7 @@ export default async function Indicadores({ searchParams }: { searchParams: { di
         if (t !== 'Despacho' && lista.length === 0) return null
         return <GrupoIndicadores key={t} id={`g-${t}`} titulo={t} descripcion={DESCRIPCION_TEMA[t]} indicadores={lista} previstos={t === 'Despacho' ? DESPACHO_PREVISTO : []} marcaInicio columnas={3} />
       })}
+      {devoluciones && <ReporteDevolucionesSeccion r={devoluciones.r} diasAlertaNc={devoluciones.diasAlertaNc} />}
     </div>
   )
 }

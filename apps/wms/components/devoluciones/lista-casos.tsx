@@ -4,16 +4,17 @@ import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { FileSearch, Search, Undo2 } from 'lucide-react'
 import {
-  ESTADOS_CASO, ETIQUETA_BUSCAR_POR, ETIQUETA_ESTADO_CASO, ETIQUETA_ORIGEN, filtrarCasos, siguienteDelCaso, totalADevolver,
+  ESTADOS_CASO, ETIQUETA_BUSCAR_POR, ETIQUETA_ESTADO_CASO, ETIQUETA_ORIGEN, filtrarCasos, notaDemorada, siguienteDelCaso, totalADevolver,
   type BuscarPor, type CasoDevolucion, type EstadoCaso,
 } from '@/domain/devoluciones'
 import type { Rol } from '@/domain/tipos'
-import { ChipEjemplo, ChipEstadoCaso, ChipFuera72h, Vacio, fechaCorta } from './comunes'
+import { ChipEjemplo, ChipEstadoCaso, ChipFuera72h, ChipNotaDemorada, Vacio, fechaCorta } from './comunes'
 
 const OPCIONES_BUSCAR: BuscarPor[] = ['TODO', 'CASO', 'CLIENTE', 'PEDIDO', 'GUIA', 'FACTURA', 'ORDEN']
 
 /** La tabla de casos de devolución con búsqueda por número, cliente, pedido o guía y filtro por estado. */
-export function ListaCasos({ casos, roles, actorId }: { casos: CasoDevolucion[]; roles: Rol[]; actorId: string }) {
+export function ListaCasos({ casos, roles, actorId, hoy, diasAlertaNc = 2 }: { casos: CasoDevolucion[]; roles: Rol[]; actorId: string; hoy?: string; diasAlertaNc?: number }) {
+  const demorada = (c: CasoDevolucion) => !!hoy && notaDemorada(c, hoy, { diasAlertaNc })
   const [buscarPor, setBuscarPor] = useState<BuscarPor>('TODO')
   const [q, setQ] = useState('')
   const [estado, setEstado] = useState<EstadoCaso | ''>('')
@@ -71,7 +72,7 @@ export function ListaCasos({ casos, roles, actorId }: { casos: CasoDevolucion[];
                       <td className="px-3 py-2 text-gray-900">{c.cliente.nombre}<span className="block text-xs tabular text-gray-600">RUC {c.cliente.ruc}</span></td>
                       <td className="px-3 py-2 tabular">{c.pedidoNumero ?? '—'}<span className="block text-xs text-gray-600">{c.guia ?? 'Sin guía'}</span></td>
                       <td className="px-3 py-2 text-right tabular">{totalADevolver(c)}</td>
-                      <td className="px-3 py-2"><div className="flex flex-wrap gap-1"><ChipEstadoCaso estado={c.estado} />{c.evaluacion?.fuera72h && <ChipFuera72h horas={c.evaluacion.parametros.horasPlazo} />}{c.ejemplo && <ChipEjemplo />}</div></td>
+                      <td className="px-3 py-2"><div className="flex flex-wrap gap-1"><ChipEstadoCaso estado={c.estado} />{c.evaluacion?.fuera72h && <ChipFuera72h horas={c.evaluacion.parametros.horasPlazo} />}{c.ejemplo && <ChipEjemplo />}{demorada(c) && <ChipNotaDemorada />}</div></td>
                       <td className="px-3 py-2 text-gray-800">{sig.titulo}{bajaPendiente(c) && sig.accion !== 'BAJA_GUIA' && <span className="block text-xs text-amber-900">Falta dar de baja la guía</span>}</td>
                     </tr>
                   )
@@ -86,7 +87,7 @@ export function ListaCasos({ casos, roles, actorId }: { casos: CasoDevolucion[];
                   <p className="flex justify-between gap-2 text-sm"><span className="font-medium tabular text-gray-900">{c.numero}</span><span className="tabular text-gray-600">{fechaCorta(c.creadoEn)}</span></p>
                   <p className="text-sm text-gray-900">{c.cliente.nombre}</p>
                   <p className="text-xs text-gray-600">{ETIQUETA_ORIGEN[c.origen]} · {c.pedidoNumero ?? 'sin pedido'} · {c.guia ?? 'sin guía'}</p>
-                  <div className="flex flex-wrap gap-1"><ChipEstadoCaso estado={c.estado} />{c.evaluacion?.fuera72h && <ChipFuera72h horas={c.evaluacion.parametros.horasPlazo} />}{c.ejemplo && <ChipEjemplo />}</div>
+                  <div className="flex flex-wrap gap-1"><ChipEstadoCaso estado={c.estado} />{c.evaluacion?.fuera72h && <ChipFuera72h horas={c.evaluacion.parametros.horasPlazo} />}{c.ejemplo && <ChipEjemplo />}{demorada(c) && <ChipNotaDemorada />}</div>
                   <p className="text-xs font-medium text-gray-800">Sigue: {siguienteDelCaso(c, roles, actorId).titulo}</p>
                 </Link>
               </li>

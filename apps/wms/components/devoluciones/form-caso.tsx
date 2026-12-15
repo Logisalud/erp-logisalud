@@ -2,11 +2,11 @@
 
 import Link from 'next/link'
 import { useMemo, useState, useTransition } from 'react'
-import { CheckCircle2, CircleDashed, Loader2, Search, XCircle } from 'lucide-react'
+import { CheckCircle2, CircleDashed, FileText, Loader2, Search, XCircle } from 'lucide-react'
 import { buscarOrdenDevolucionAccion, crearCasoDevolucionAccion } from '@/app/acciones-devoluciones'
 import {
-  ETIQUETA_AMBITO, esRechazoTotal, evaluarMatriz, motivoPorCodigo, validarCaso,
-  type Ambito, type EntradaCaso, type LineaCaso, type MotivoDevolucion, type OrigenCaso, type ParametrosDevolucion,
+  ETIQUETA_AMBITO, ETIQUETA_RESOLUCION, esRechazoTotal, evaluarMatriz, motivoPorCodigo, validarCaso,
+  type Ambito, type EntradaCaso, type Resolucion, type LineaCaso, type MotivoDevolucion, type OrigenCaso, type ParametrosDevolucion,
 } from '@/domain/devoluciones'
 import type { OrdenOrigenDevolucion, ResultadoCasoNuevo } from '@/services/repositorio-devoluciones'
 import { MensajeAviso, fechaCorta, type Aviso } from './comunes'
@@ -51,6 +51,8 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
   const [orden, setOrden] = useState<OrdenOrigenDevolucion | null>(null)
   const [lineas, setLineas] = useState<EstadoLinea[]>([])
   const [ambito, setAmbito] = useState<Ambito>('LIMA')
+  const [resolucion, setResolucion] = useState<Resolucion>('NOTA_CREDITO')
+  const [enlaceCliente, setEnlaceCliente] = useState(true)
   const [entregado, setEntregado] = useState('')
   const [contacto, setContacto] = useState({ nombre: '', celular: '' })
   const [direccion, setDireccion] = useState('')
@@ -72,10 +74,12 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
   }
   const cambiar = (i: number, cambio: Partial<EstadoLinea>) => setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, ...cambio } : l)))
 
+  /** Provincia: el cliente llena lo que devuelve desde un enlace (el caso nace «Esperando al cliente»). */
+  const esperar = !rechazo && ambito === 'PROVINCIA' && enlaceCliente
   const entrada: EntradaCaso | null = useMemo(() => {
     if (!orden) return null
     return {
-      origen, ambito, resolucion: 'NOTA_CREDITO', cliente: { ruc: orden.ruc ?? '', nombre: orden.cliente }, salidaId: orden.salidaId,
+      origen, ambito, resolucion, esperarCliente: esperar || undefined, cliente: { ruc: orden.ruc ?? '', nombre: orden.cliente }, salidaId: orden.salidaId,
       entregadoEn: entregado ? `${entregado}T12:00:00-05:00` : null,
       contacto: !rechazo && (contacto.nombre.trim() || contacto.celular.trim()) ? { nombre: contacto.nombre.trim(), celular: contacto.celular.trim() } : undefined,
       recojo: !rechazo && direccion.trim() ? { direccion: direccion.trim() } : undefined,
@@ -85,11 +89,11 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
         aDevolver: Number(lineas[i]?.cantidad || 0), motivo: lineas[i]?.motivo ?? '', motivoTexto: lineas[i]?.motivoTexto || undefined,
       })),
     }
-  }, [orden, origen, ambito, entregado, contacto, direccion, observaciones, lineas, rechazo])
+  }, [orden, origen, ambito, resolucion, esperar, entregado, contacto, direccion, observaciones, lineas, rechazo])
 
   const errores = entrada ? validarCaso(entrada, motivos) : []
   const conCantidad = entrada?.lineas.some((l) => l.aDevolver > 0) ?? false
-  const evaluacion = entrada && conCantidad
+  const evaluacion = entrada && conCantidad && !esperar
     ? evaluarMatriz({ ...entrada, guia: orden?.guia, lineas: entrada.lineas.map((l, i) => ({ ...l, id: String(i) }) as LineaCaso) }, ahora, parametros, motivos)
     : null
   const total = entrada && orden ? esRechazoTotal({ origen, lineas: entrada.lineas.map((l, i) => ({ ...l, id: String(i) }) as LineaCaso) }) : false
@@ -97,7 +101,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
   const guardar = () => empezarGuardado(async () => {
     if (!entrada) return
     if (errores.length) { setAviso({ tipo: 'error', texto: errores[0] }); return }
-    const r = await crearCasoDevolucionAccion({ ...entrada, lineas: entrada.lineas.filter((l) => l.aDevolver > 0) })
+    const r = await crearCasoDevolucionAccion({ ...entrada, lineas: esperar ? [] : entrada.lineas.filter((l) => l.aDevolver > 0) })
     if (r.ok) { setHecho(r); setAviso(null) } else setAviso({ tipo: 'error', texto: r.mensaje })
   })
 
@@ -105,7 +109,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
     return (
       <section className="space-y-3 rounded-lg border border-green-200 bg-green-50 p-4" role="status" data-testid="caso-creado">
         <p className="flex items-center gap-2 font-medium text-green-900"><CheckCircle2 className="h-5 w-5" aria-hidden />Caso {hecho.numero} creado.</p>
-        <p className="text-sm text-gray-900">{hecho.resultado === 'AUTOMATICA' ? 'La matriz lo aprobó sola: sigue el conteo en el Área de Devoluciones.' : `Va a excepción${hecho.fuera72h ? ' («Fuera de 72 h»)' : ''}: le llegó un aviso a Natalia.`}
+        <p className="text-sm text-gray-900">{hecho.resultado === 'ESPERANDO_CLIENTE' ? 'Espera al cliente: en el caso, genera el enlace y cópialo con el mensaje para mandárselo.' : hecho.resultado === 'AUTOMATICA' ? 'La matriz lo aprobó sola: sigue el conteo en el Área de Devoluciones.' : `Va a excepción${hecho.fuera72h ? ' («Fuera de 72 h»)' : ''}: le llegó un aviso a Natalia.`}
           {hecho.rechazoTotal && ' Es un rechazo total: queda la tarea «Dar de baja la guía».'}</p>
         <div className="flex flex-wrap gap-2">
           <Link href={`/devoluciones/${hecho.id}`} className="btn-primary" data-testid="ver-caso-creado">Ver el caso</Link>
@@ -147,13 +151,20 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
             Guía <span className="font-medium tabular">{orden.guia}</span> · {orden.salidaNumero}{orden.pedidoNumero ? ` · Pedido ${orden.pedidoNumero}` : ''} · {orden.cliente}{orden.ruc ? ` (RUC ${orden.ruc})` : ''}{orden.entrega ? ` · entregado el ${fechaCorta(orden.entrega)}` : ''}
           </p>
         )}
+        {orden && rechazo && (
+          <a href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/devoluciones/formato/pdf?guia=${encodeURIComponent(orden.guia)}&salida=${encodeURIComponent(orden.salidaId)}`} target="_blank" rel="noopener" className="btn-secondary btn-sm" data-testid="pdf-formato-prellenado">
+            <FileText className="h-4 w-4" aria-hidden />Formato de devolución prellenado (PDF)
+          </a>
+        )}
       </section>
 
       {orden && (
         <>
           <section className="space-y-2" aria-labelledby="titulo-lineas">
             <h2 id="titulo-lineas" className="font-heading text-lg font-semibold uppercase tracking-wide text-gray-900">2. {rechazo ? 'Lo que el cliente rechaza' : 'Lo que el cliente devuelve'}</h2>
-            <p className="text-sm text-gray-600">Escribe la cantidad solo en los productos que vuelven. No puede pasar de lo despachado en la guía.</p>
+            {esperar
+              ? <p className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800" data-testid="lo-llena-el-cliente">Lo llena el cliente desde el enlace: marca qué devuelve, con lote, vencimiento y motivo.</p>
+              : <p className="text-sm text-gray-600">Escribe la cantidad solo en los productos que vuelven. No puede pasar de lo despachado en la guía.</p>}
             <ul className="space-y-3">
               {orden.lineas.map((l, i) => {
                 const m = motivoPorCodigo(lineas[i]?.motivo ?? '', motivos)
@@ -161,7 +172,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
                   <li key={`${l.productoCodigo}-${l.lote}`} className="space-y-2 rounded-lg border border-gray-200 bg-white p-3" data-testid="linea-caso">
                     <p className="text-sm font-medium text-gray-900">{l.productoCodigo} · {l.producto}</p>
                     <p className="text-xs text-gray-600">Lote {l.lote}{l.vence ? ` · vence ${fechaCorta(l.vence)}` : ''} · despachado {l.cantidad}</p>
-                    <div className="grid gap-2 sm:grid-cols-3">
+                    {!esperar && <div className="grid gap-2 sm:grid-cols-3">
                       <div>
                         <label htmlFor={`cantidad-${i}`} className="etiqueta">{rechazo ? 'Rechaza' : 'Devuelve'}</label>
                         <input id={`cantidad-${i}`} type="number" inputMode="numeric" min={0} max={l.cantidad} step={1} className="campo tabular" value={lineas[i]?.cantidad ?? ''}
@@ -180,7 +191,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
                           <input id={`motivo-texto-${i}`} className="campo" value={lineas[i]?.motivoTexto ?? ''} onChange={(e) => cambiar(i, { motivoTexto: e.target.value })} data-testid="motivo-texto-linea" />
                         </div>
                       )}
-                    </div>
+                    </div>}
                   </li>
                 )
               })}
@@ -200,6 +211,23 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
                   ))}
                 </div>
               </fieldset>
+              <fieldset>
+                <legend className="etiqueta">Resolución</legend>
+                <div className="flex flex-wrap gap-2">
+                  {(['NOTA_CREDITO', 'CANJE'] as const).map((r) => (
+                    <label key={r} className="flex min-h-11 items-center gap-2 rounded-md border border-gray-300 bg-white px-3 text-sm">
+                      <input type="radio" name="resolucion" value={r} checked={resolucion === r} onChange={() => setResolucion(r)} data-testid={`resolucion-${r}`} />{ETIQUETA_RESOLUCION[r]}
+                    </label>
+                  ))}
+                </div>
+                {resolucion === 'CANJE' && <p className="mt-1 text-xs text-gray-600">El canje siempre va a excepción. Se cierra con lo recogido, lo entregado y su documento, sin nota de crédito.</p>}
+              </fieldset>
+              {!rechazo && ambito === 'PROVINCIA' && (
+                <label className="flex min-h-11 items-center gap-2 text-sm text-gray-900 sm:col-span-2">
+                  <input type="checkbox" checked={enlaceCliente} onChange={(e) => setEnlaceCliente(e.target.checked)} data-testid="esperar-cliente" />
+                  El cliente llena el enlace (marca lo que devuelve, su contacto y la dirección de recojo)
+                </label>
+              )}
               {!rechazo && (
                 <div>
                   <label htmlFor="fecha-entrega" className="etiqueta">Fecha en que se le entregó</label>
@@ -207,7 +235,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
                   <p id="ayuda-entrega" className="mt-1 text-xs text-gray-600">Pasadas {parametros.horasPlazo} h desde la entrega, el caso va a excepción («Fuera de {parametros.horasPlazo} h»).</p>
                 </div>
               )}
-              {!rechazo && (
+              {!rechazo && !esperar && (
                 <>
                   <div><label htmlFor="contacto-nombre" className="etiqueta">Contacto del cliente</label><input id="contacto-nombre" className="campo" value={contacto.nombre} onChange={(e) => setContacto({ ...contacto, nombre: e.target.value })} data-testid="contacto-nombre" /></div>
                   <div><label htmlFor="contacto-celular" className="etiqueta">Celular</label><input id="contacto-celular" inputMode="tel" className="campo tabular" value={contacto.celular} onChange={(e) => setContacto({ ...contacto, celular: e.target.value })} data-testid="contacto-celular" /></div>
@@ -221,8 +249,8 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
           {evaluacion && <ResultadoMatriz reglas={evaluacion.reglas} resultado={evaluacion.resultado} />}
           {total && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-testid="aviso-rechazo-total">Rechazo total: el cliente no se queda con nada. Al guardar queda la tarea «Dar de baja la guía» {orden.guia}.</p>}
           <MensajeAviso aviso={aviso} />
-          <button type="button" className="btn-primary" onClick={guardar} disabled={guardando || !conCantidad} data-testid="guardar-caso">
-            {guardando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}{guardando ? 'Guardando…' : rechazo ? 'Registrar el rechazo' : 'Abrir el caso'}
+          <button type="button" className="btn-primary" onClick={guardar} disabled={guardando || (!conCantidad && !esperar)} data-testid="guardar-caso">
+            {guardando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}{guardando ? 'Guardando…' : rechazo ? 'Registrar el rechazo' : esperar ? 'Abrir el caso y esperar al cliente' : 'Abrir el caso'}
           </button>
         </>
       )}

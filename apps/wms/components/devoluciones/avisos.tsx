@@ -9,14 +9,14 @@ import { ETIQUETA_DESTINO_AVISO, type AvisoDevolucion } from '@/domain/devolucio
 import { MensajeAviso, Vacio, fechaHora, type Aviso } from './comunes'
 
 /** Copia el mensaje para pegarlo donde la persona quiera (el WMS no manda correos ni WhatsApp). */
-export function BotonCopiar({ texto, testid = 'copiar-mensaje' }: { texto: string; testid?: string }) {
+export function BotonCopiar({ texto, testid = 'copiar-mensaje', etiqueta = 'Copiar mensaje' }: { texto: string; testid?: string; etiqueta?: string }) {
   const [copiado, setCopiado] = useState<boolean | null>(null)
   const copiar = async () => {
     try { await navigator.clipboard.writeText(texto); setCopiado(true) } catch { setCopiado(false) }
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <button type="button" className="btn-secondary" onClick={copiar} data-testid={testid}>{copiado ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}{copiado ? 'Copiado' : 'Copiar mensaje'}</button>
+      <button type="button" className="btn-secondary" onClick={copiar} data-testid={testid}>{copiado ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}{copiado ? 'Copiado' : etiqueta}</button>
       {copiado === false && <span role="alert" className="text-xs text-red-800">No se pudo copiar: selecciona el texto y cópialo a mano.</span>}
     </span>
   )

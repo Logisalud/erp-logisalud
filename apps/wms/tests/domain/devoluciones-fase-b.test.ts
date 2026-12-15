@@ -73,7 +73,7 @@ describe('enlace de provincia', () => {
   it('la dirección lleva el prefijo de la app y el mensaje el vencimiento y el correo de devoluciones', () => {
     const url = direccionEnlaceDevolucion('https://wms.example', '/wms', 'abc')
     expect(url).toBe('https://wms.example/wms/devolucion/abc')
-    expect(mensajeEnlace(caso(), url, '2026-12-21T10:00:00Z')).toMatch(/vence el 2026-12-21.*devoluciones@logisalud\.com/s)
+    expect(mensajeEnlace(caso(), url, '2026-12-21T10:00:00Z')).toMatch(/vence el 2026-12-21[\s\S]*devoluciones@logisalud\.com/)
   })
   it('valida lo que envía el cliente: condiciones, contacto, recojo, cantidades, lote y motivo', () => {
     const base = { ruc: '20100000029', aceptaCondiciones: true, contacto: { nombre: 'Rosa', celular: '987654321' }, recojo: { direccion: 'Jr. Lima 1', distrito: 'Tarapoto', provincia: 'San Martín' },

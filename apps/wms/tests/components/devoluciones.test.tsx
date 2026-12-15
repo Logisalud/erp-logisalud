@@ -6,6 +6,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 const acciones = vi.hoisted(() => ({
   buscarOrdenDevolucionAccion: vi.fn(), crearCasoDevolucionAccion: vi.fn(), decidirExcepcionAccion: vi.fn(), registrarConteoAccion: vi.fn(),
   verificarConteoAccion: vi.fn(), registrarNotaAccion: vi.fn(), cerrarBajaGuiaAccion: vi.fn(), marcarAvisoAccion: vi.fn(),
+  programarRecojoAccion: vi.fn(), registrarRetiroAccion: vi.fn(), registrarHitoAccion: vi.fn(), registrarCanjeAccion: vi.fn(), crearEnlaceAccion: vi.fn(),
 }))
 vi.mock('@/app/acciones-devoluciones', () => acciones)
 
@@ -14,6 +15,7 @@ import { FormCaso } from '@/components/devoluciones/form-caso'
 import { PanelVerificar } from '@/components/devoluciones/recepcion'
 import { BandejaAvisos } from '@/components/devoluciones/avisos'
 import { PistaFactura } from '@/components/devoluciones/nota'
+import { FormCanje, FormHitoGreen, FormProgramarRecojo, GenerarEnlace } from '@/components/devoluciones/acciones-caso'
 import { MOTIVOS_DE_FABRICA, PARAMETROS_DE_FABRICA, type CasoDevolucion } from '@/domain/devoluciones'
 import type { OrdenOrigenDevolucion } from '@/services/repositorio-devoluciones'
 
@@ -152,5 +154,50 @@ describe('devoluciones — pista de la factura (regla de Mariela)', () => {
     expect(filas.indexOf('F001-1')).toBeGreaterThan(filas.indexOf('F001-2'))
     expect(screen.getAllByTestId('pista-factura-fila')[0]).toHaveTextContent('Sugerida')
     expect(screen.getByTestId('pista-faltan-datos')).toHaveTextContent('tómalo solo como pista')
+  })
+})
+
+describe('devoluciones — fase B en la ficha', () => {
+  it('programar el recojo llama a la acción con la fecha', async () => {
+    acciones.programarRecojoAccion.mockResolvedValue({ ok: true })
+    render(<FormProgramarRecojo casoId="c1" hoy="2026-12-14" />)
+    fireEvent.change(screen.getByTestId('fecha-recojo'), { target: { value: '2026-12-16' } })
+    await act(async () => { fireEvent.click(screen.getByTestId('programar-recojo')) })
+    expect(acciones.programarRecojoAccion).toHaveBeenCalledWith('c1', '2026-12-16')
+    expect(await screen.findByRole('status')).toHaveTextContent('Recojo programado')
+  })
+  it('el hito de Green que toca, con ticket; el error de la base se muestra', async () => {
+    acciones.registrarHitoAccion.mockResolvedValue({ ok: false, mensaje: 'La fecha del hito no puede ser futura' })
+    render(<FormHitoGreen caso={{ id: 'c1', hitosGreen: [{ hito: 'SOLICITUD', fecha: '2026-12-10', ticket: 'G-1' }] }} hoy="2026-12-14" />)
+    expect(screen.getByTestId('form-hito-green')).toHaveAttribute('data-hito', 'RECOJO')
+    expect(screen.getByTestId('registrar-hito')).toBeDisabled()
+    fireEvent.change(screen.getByTestId('ticket-hito'), { target: { value: 'G-2' } })
+    await act(async () => { fireEvent.click(screen.getByTestId('registrar-hito')) })
+    expect(acciones.registrarHitoAccion).toHaveBeenCalledWith('c1', 'RECOJO', '2026-12-14', 'G-2')
+    expect(await screen.findByRole('alert')).toHaveTextContent('no puede ser futura')
+  })
+  it('el canje pide lo recogido, lo entregado y el documento', async () => {
+    acciones.registrarCanjeAccion.mockResolvedValue({ ok: true })
+    render(<FormCanje casoId="c1" />)
+    expect(screen.getByTestId('registrar-canje')).toBeDisabled()
+    fireEvent.change(screen.getByTestId('canje-recogido'), { target: { value: 'Paracetamol L1' } })
+    fireEvent.change(screen.getByTestId('canje-entregado'), { target: { value: 'Paracetamol L9' } })
+    fireEvent.change(screen.getByTestId('canje-documento'), { target: { value: 'TTT1-1' } })
+    await act(async () => { fireEvent.click(screen.getByTestId('registrar-canje')) })
+    expect(acciones.registrarCanjeAccion).toHaveBeenCalledWith('c1', { recogido: 'Paracetamol L1', entregado: 'Paracetamol L9', documento: 'TTT1-1' })
+  })
+  it('genera el enlace y lo muestra con el mensaje para copiar (vence y correo de devoluciones)', async () => {
+    acciones.crearEnlaceAccion.mockResolvedValue({ ok: true, token: 'tok123', venceEn: '2026-12-21T10:00:00Z' })
+    render(<GenerarEnlace caso={{ id: 'c1', numero: 'DEV-2026-00001', cliente: { ruc: '20100000029', nombre: 'Botica San Juan' }, enlace: null }} correo="devoluciones@logisalud.com" />)
+    await act(async () => { fireEvent.click(screen.getByTestId('boton-generar-enlace')) })
+    expect((screen.getByTestId('enlace-generado') as HTMLInputElement).value).toMatch(/\/devolucion\/tok123$/)
+    expect(screen.getByTestId('copiar-enlace')).toHaveTextContent('Copiar enlace')
+    expect(screen.getByTestId('mensaje-enlace')).toHaveTextContent('vence el 2026-12-21')
+    expect(screen.getByTestId('mensaje-enlace')).toHaveTextContent('devoluciones@logisalud.com')
+  })
+  it('en la lista marca la nota demorada', () => {
+    const verificado = caso({ estado: 'VERIFICADO', verificacion: { por: { nombre: 'X' }, en: '2026-12-01T10:00:00Z' } })
+    render(<ListaCasos casos={[verificado]} roles={['gestor_devoluciones']} actorId="u1" hoy="2026-12-14" diasAlertaNc={2} />)
+    expect(screen.getAllByTestId('chip-nota-demorada').length).toBeGreaterThan(0)
   })
 })

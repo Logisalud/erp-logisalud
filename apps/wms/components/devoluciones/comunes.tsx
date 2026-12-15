@@ -21,6 +21,15 @@ export function ChipEstadoCaso({ estado }: { estado: EstadoCaso }) {
   )
 }
 
+/** La nota de crédito pasó los días hábiles de alerta sin enviarse (alerta, no meta). */
+export function ChipNotaDemorada() {
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900" data-testid="chip-nota-demorada">
+      <AlertCircle className="h-3.5 w-3.5" aria-hidden />Nota demorada
+    </span>
+  )
+}
+
 /** Marca de los datos de ejemplo de la demostración. */
 export function ChipEjemplo() {
   return (
