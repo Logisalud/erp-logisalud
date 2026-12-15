@@ -12,6 +12,7 @@ import { MisRutasDemo } from './mis-rutas-demo'
 import { modoPilotoDemo } from './piloto-estado'
 import type { Actor, ResultadoAccion } from '../repositorio'
 import type { RepositorioSeguimiento } from '../repositorio-seguimiento'
+import { eventosVigentes, type EventoParada } from '@/domain/mis-rutas'
 
 interface SegDemo {
   habilitado: boolean; deudaHabilitada?: boolean; intentos: { ip: string; clave: string; ok: boolean; en: number }[]
@@ -79,7 +80,7 @@ export class SeguimientoDemo extends MisRutasDemo implements RepositorioSeguimie
     const parada = ruta?.paradas.find((p) => p.activa && p.pedidoId === pedidoId)
     const evs = ((e as EstadoDemo & { eventosParada?: { paradaId: string; evento: string; hora: string }[] }).eventosParada ?? []).filter((x) => x.paradaId === parada?.id)
     const llego = evs.find((x) => x.evento === 'LLEGUE'); if (llego) h.push({ estado: 'LLEGO', en: llego.hora })
-    const fin = evs.find((x) => ['ENTREGADO', 'NO_ENTREGADO', 'RECHAZADO'].includes(x.evento))
+    const fin = eventosVigentes(evs as { paradaId: string; evento: EventoParada; hora: string }[]).find((x) => ['ENTREGADO', 'NO_ENTREGADO', 'RECHAZADO'].includes(x.evento))   // un rechazo deshecho no cuenta (0089)
     if (fin) h.push({ estado: fin.evento === 'ENTREGADO' ? 'ENTREGADO' : 'NO_ENTREGADO', en: fin.hora })
     return h.sort((a, b) => a.en.localeCompare(b.en) || a.estado.localeCompare(b.estado))
   }
@@ -93,7 +94,7 @@ export class SeguimientoDemo extends MisRutasDemo implements RepositorioSeguimie
     const carga = ruta ? (d.carga ?? {})[ruta.id] as { salioEn?: string } | undefined : undefined
     const eventos = (e as EstadoDemo & { eventosParada?: { paradaId: string; evento: string }[] }).eventosParada ?? []
     const activas = ruta?.paradas.filter((p) => p.activa) ?? []
-    const atendidas = activas.filter((p) => eventos.some((x) => x.paradaId === p.id && ['ENTREGADO', 'NO_ENTREGADO', 'RECHAZADO'].includes(x.evento))).length
+    const atendidas = activas.filter((p) => eventosVigentes(eventos.filter((x) => x.paradaId === p.id) as { evento: EventoParada }[]).some((x) => ['ENTREGADO', 'NO_ENTREGADO', 'RECHAZADO'].includes(x.evento))).length
     const rutaVista = ruta && s.opciones.rutaVisible && activas.length >= 2 && carga?.salioEn ? { atendidas, total: activas.length } : null
     const vendedor = fila.snapshot.vendedor?.trim() || undefined
     const piloto = modoPilotoDemo(e) === 'si'

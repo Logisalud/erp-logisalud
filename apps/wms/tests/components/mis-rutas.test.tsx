@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const refrescar = vi.hoisted(() => vi.fn())
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: refrescar, push: () => {} }) }))
-const acc = vi.hoisted(() => ({ registrarEventoParadaAccion: vi.fn(), registrarFotoUnidadAccion: vi.fn() }))
+const acc = vi.hoisted(() => ({ registrarEventoParadaAccion: vi.fn(), registrarFotoUnidadAccion: vi.fn(), deshacerRechazoParadaAccion: vi.fn() }))
 vi.mock('@/app/acciones-mis-rutas', () => acc)
 import { MisRutas } from '@/components/mis-rutas/mis-rutas'
 import type { ParadaMia, RutaMia } from '@/domain/mis-rutas'
@@ -142,5 +142,30 @@ describe('Mis rutas (celular)', () => {
     const anchos = [...fuente.matchAll(/(?:min-w|w)-\[(\d+)px\]/g)].map((m) => Number(m[1]))
     expect(anchos.filter((n) => n > 390)).toEqual([])
     expect(fuente).not.toMatch(/<table/)
+  })
+
+  describe('deshacer el rechazo (0089)', () => {
+    const rechazada = (p: Partial<RutaMia> = {}) => ruta({ paradas: [parada(1, { estado: 'RECHAZADO', eventos: [{ id: 'a', evento: 'LLEGUE', hora: '2026-11-05T15:00:00Z' }, { id: 'b', evento: 'RECHAZADO', motivo: 'No lo pidió', hora: '2026-11-05T15:05:00Z' }] })], ...p })
+    it('una parada rechazada ofrece «El cliente ya aceptó: deshacer rechazo»; con la ruta cerrada, no', () => {
+      const { unmount } = render(<MisRutas rutas={[rechazada()]} />)
+      expect(screen.getByTestId('parada-deshacer-rechazo')).toHaveTextContent('deshacer rechazo')
+      unmount()
+      render(<MisRutas rutas={[rechazada({ estado: 'CERRADA', puedeMarcar: false })]} />)
+      expect(screen.queryByTestId('parada-deshacer-rechazo')).toBeNull()
+    })
+    it('pide el motivo; si la base lo rechaza (caso ya abierto) lo dice; si va bien, confirma y refresca', async () => {
+      acc.deshacerRechazoParadaAccion.mockResolvedValueOnce({ ok: false, mensaje: 'Ya se abrió el caso de devolución DEV-2026-00001 por este rechazo' })
+      acc.deshacerRechazoParadaAccion.mockResolvedValueOnce({ ok: true })
+      render(<MisRutas rutas={[rechazada()]} />)
+      await userEvent.click(screen.getByTestId('parada-deshacer-rechazo'))
+      await userEvent.type(screen.getByTestId('motivo-deshacer'), 'Natalia habló con el cliente')
+      await userEvent.click(screen.getByTestId('deshacer-confirmar'))
+      await waitFor(() => expect(screen.getByTestId('parada-error')).toHaveTextContent('DEV-2026-00001'))
+      const f = acc.deshacerRechazoParadaAccion.mock.calls[0][0] as FormData
+      expect(f.get('paradaId')).toBe('p1'); expect(f.get('motivo')).toBe('Natalia habló con el cliente')
+      await userEvent.click(screen.getByTestId('deshacer-confirmar'))
+      await waitFor(() => expect(screen.getByTestId('parada-exito')).toHaveTextContent('Rechazo deshecho'))
+      expect(refrescar).toHaveBeenCalled()
+    })
   })
 })

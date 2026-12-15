@@ -10,6 +10,8 @@ export interface RepositorioMisRutas {
   /** El Jefe de Transporte (y quien ve las rutas) revisa la ruta tal como le aparecerá al transportista: solo lectura, sin marcar nada. */
   rutaComoLaVeElTransportista(rutaId: string): Promise<RutaMia | null>
   registrarEventoParada(paradaId: string, evento: EventoParada, datos: DatosEventoParada, actor: Actor): Promise<ResultadoAccion<{ retornoPorOriginar: boolean; rutaPendienteDeCierre: boolean }>>
+  /** El cliente ya aceptó: quien conduce deshace el «Rechazado por el cliente» con un motivo (0089). Solo con la ruta sin cerrar y sin caso de devolución abierto. */
+  deshacerRechazoParada(paradaId: string, motivo: string, actor: Actor): Promise<ResultadoAccion<object>>
   /** Una foto general de la unidad antes de salir de ruta (0080). No bloquea nada; puede haber más de una. */
   registrarFotoUnidad(rutaId: string, foto: ArchivoGuardado, actor: Actor): Promise<ResultadoAccion<object>>
 }

@@ -412,3 +412,10 @@ Reglas 3, 6 y 7 de Gerencia (28-nov-2026). **(3)** Al firmar Katia el acta organ
 - Tablas nuevas `wms.devolucion_hitos` y `wms.devolucion_enlaces` (en `claves.ts` y en el reinicio del piloto). Nada sale por correo, WhatsApp ni a Pedidos; no se usa Nubefact real.
 - Guion: `docs/wms/devoluciones/guion-de-pruebas-devoluciones.md`. E2E: `e2e/devoluciones-fase-b.spec.ts` (1440×900; el enlace de provincia en 390×844) y el caso 6 de `e2e/fecha-vencimiento.spec.ts`.
 - Pendiente de negocio: Katia confirma el código del documento del formato.
+
+## Rechazo en ruta: aviso a Natalia y «deshacer rechazo» (0089, 2026-12-15, sin aplicar)
+
+- Al marcar «Rechazado por el cliente» en Mis rutas, a Natalia (`aprobador_devoluciones`) le llega un aviso en la bandeja de devoluciones en el momento, aunque el caso luego se apruebe solo. Sin aviso al vendedor (Sebas).
+- El conductor puede deshacer el rechazo con un motivo corto («El cliente ya aceptó: deshacer rechazo»): solo con la ruta sin cerrar (EN_RUTA o PENDIENTE_CIERRE, que vuelve a EN_RUTA) y si no se abrió un caso de devolución de esa orden después del rechazo. Nada se borra: evento RECHAZO_DESHECHO enlazado al rechazo; la parada vuelve a «Llegué»; el aviso al Jefe de Transporte queda atendido; Natalia recibe «Rechazo deshecho».
+- Un rechazo deshecho deja de contar en Mis rutas, el cierre de la ruta, la Orden de Salida (entregada / no entregada), el LS-FR.43.03 y el seguimiento del cliente.
+- Pruebas: base (`tests/db/rechazo-deshecho.test.ts`, `aislamiento`), dominio (`mis-rutas`) y componentes (`mis-rutas`). La 0089 se aplica a mano.

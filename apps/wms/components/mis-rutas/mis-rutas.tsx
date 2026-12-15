@@ -1,11 +1,11 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Camera, CheckCircle2, CircleAlert, MapPin, PackageCheck, PackageX, RefreshCw, TriangleAlert, Truck, Undo2 } from 'lucide-react'
+import { Camera, CheckCircle2, CircleAlert, MapPin, PackageCheck, PackageX, RefreshCw, RotateCcw, TriangleAlert, Truck, Undo2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { registrarEventoParadaAccion, registrarFotoUnidadAccion } from '@/app/acciones-mis-rutas'
+import { deshacerRechazoParadaAccion, registrarEventoParadaAccion, registrarFotoUnidadAccion } from '@/app/acciones-mis-rutas'
 import {
-  AVISO_RETORNO_POR_ORIGINAR, AYUDA_RESULTADO, ETIQUETA_DIFERENCIA_ENTREGA, ETIQUETA_EVENTO, MOTIVOS_RESULTADO, TEXTO_PILOTO_MIS_RUTAS, TIPOS_DIFERENCIA_ENTREGA, etiquetaDeParada, eventosPosibles, motivoNoSePuede, puedeFotografiarUnidad,
+  AVISO_RETORNO_POR_ORIGINAR, AYUDA_DESHACER_RECHAZO, AYUDA_RESULTADO, ETIQUETA_DIFERENCIA_ENTREGA, ETIQUETA_EVENTO, MOTIVOS_RESULTADO, TEXTO_PILOTO_MIS_RUTAS, TIPOS_DIFERENCIA_ENTREGA, etiquetaDeParada, eventosPosibles, motivoNoSePuede, puedeDeshacerRechazo, puedeFotografiarUnidad,
   type EventoParada, type EstadoParadaMia, type ParadaMia, type RutaMia,
 } from '@/domain/mis-rutas'
 import { Aviso } from '../entradas/aviso'
@@ -18,7 +18,7 @@ const ESTADO_ESTILO: Record<EstadoParadaMia, { cls: string; I: typeof CheckCircl
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' })
 
 type Abierto = EventoParada | 'ENTREGADO_DIFERENCIA'
-const BOTON: Record<Abierto, string> = { LLEGUE: 'Llegué', ENTREGADO: 'Entregado completo', ENTREGADO_DIFERENCIA: 'Entregado con diferencia', RECHAZADO: 'Rechazado por el cliente', NO_ENTREGADO: 'No se pudo entregar', INCIDENCIA: 'Anotar incidencia', FOTO_PEDIDO: '' }
+const BOTON: Record<Abierto, string> = { LLEGUE: 'Llegué', ENTREGADO: 'Entregado completo', ENTREGADO_DIFERENCIA: 'Entregado con diferencia', RECHAZADO: 'Rechazado por el cliente', NO_ENTREGADO: 'No se pudo entregar', INCIDENCIA: 'Anotar incidencia', FOTO_PEDIDO: '', RECHAZO_DESHECHO: '' }
 
 function Parada({ p, puedeMarcar }: { p: ParadaMia; puedeMarcar: boolean }) {
   const router = useRouter()
@@ -60,6 +60,19 @@ function Parada({ p, puedeMarcar }: { p: ParadaMia; puedeMarcar: boolean }) {
     if (a === 'LLEGUE') void enviar(a); else setAbierto(abierto === a ? null : a)
   }
   const campoError = (k: string) => error?.campos?.[k]
+  const [deshaciendo, setDeshaciendo] = useState(false)
+  const formDeshacer = useRef<HTMLFormElement>(null)
+  const sePuedeDeshacer = puedeDeshacerRechazo(p.estado, puedeMarcar)
+  async function deshacer() {
+    setPendiente(true); setError(null); setExito(null)
+    const datos = new FormData(formDeshacer.current ?? undefined); datos.set('paradaId', p.id)
+    try {
+      const r = await deshacerRechazoParadaAccion(datos)
+      if (r.ok) { setDeshaciendo(false); setExito('Rechazo deshecho: ahora marca la entrega. Le avisamos a Natalia.'); router.refresh() }
+      else setError({ texto: r.mensaje, campos: r.errores })
+    } catch { setError({ texto: 'No se pudo guardar. Revisa tu señal y vuelve a intentarlo.' }) }
+    setPendiente(false)
+  }
   const estiloBoton = (a: Abierto) => a === 'ENTREGADO' || a === 'LLEGUE' ? 'btn-primary' : 'btn-secondary'
 
   return (
@@ -98,6 +111,26 @@ function Parada({ p, puedeMarcar }: { p: ParadaMia; puedeMarcar: boolean }) {
           ))}
         </div>
       ) : !puedeMarcar ? <p className="mt-3 text-sm text-gray-600" data-testid="parada-aun-no">La ruta todavía no salió: aquí marcarás tus entregas cuando esté en ruta.</p> : null}
+
+      {sePuedeDeshacer && !deshaciendo && (
+        <button type="button" className="btn-secondary mt-2 !min-h-14 w-full text-base" disabled={pendiente} onClick={() => { setDeshaciendo(true); setAbierto(null); setError(null); setExito(null) }} data-testid="parada-deshacer-rechazo">
+          <RotateCcw className="h-5 w-5" aria-hidden />El cliente ya aceptó: deshacer rechazo
+        </button>
+      )}
+      {sePuedeDeshacer && deshaciendo && (
+        <form ref={formDeshacer} noValidate className="mt-3 space-y-3 rounded-md border border-gray-200 bg-gray-50 p-3" onSubmit={(e) => { e.preventDefault(); void deshacer() }} data-testid="form-deshacer-rechazo">
+          <p className="text-sm text-gray-800">{AYUDA_DESHACER_RECHAZO}</p>
+          <div>
+            <label className="etiqueta" htmlFor={`dr-${p.id}`}>¿Por qué se deshace?</label>
+            <textarea id={`dr-${p.id}`} name="motivo" rows={2} className="campo !min-h-20 py-2" placeholder="Ej.: Natalia habló con el cliente y lo acepta" aria-invalid={!!campoError('motivo')} data-testid="motivo-deshacer" />
+            {campoError('motivo') && <p role="alert" className="mt-1 text-sm text-red-800">{campoError('motivo')}</p>}
+          </div>
+          <div className="flex gap-2">
+            <button type="submit" className="btn-primary !min-h-12 flex-1" disabled={pendiente} data-testid="deshacer-confirmar">{pendiente ? 'Guardando…' : 'Deshacer el rechazo'}</button>
+            <button type="button" className="btn-secondary !min-h-12" onClick={() => { setDeshaciendo(false); setError(null) }}>Cancelar</button>
+          </div>
+        </form>
+      )}
 
       {abierto && (
         <form ref={formulario} noValidate className="mt-3 space-y-3 rounded-md border border-gray-200 bg-gray-50 p-3" onSubmit={(e) => { e.preventDefault(); void enviar(abierto, formulario.current) }} data-testid={`form-${evento(abierto)}`}>

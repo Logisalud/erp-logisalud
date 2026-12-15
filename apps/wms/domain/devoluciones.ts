@@ -16,7 +16,7 @@ export type EstadoCaso = 'ESPERANDO_CLIENTE' | 'POR_APROBAR' | 'APROBADO' | 'REC
 export type EstadoExterior = 'BUEN_ESTADO' | 'EMPAQUE_DANADO' | 'PRODUCTO_DANADO'
 export type CodigoMotivo = 'ERROR_DESPACHO' | 'ERROR_PEDIDO' | 'DETERIORADO' | 'DEFECTO_CALIDAD' | 'PROXIMO_VENCIMIENTO' | 'VENCIDO' | 'OTROS'
 export type HitoGreen = 'SOLICITUD' | 'RECOJO' | 'LLEGADA_AGENCIA_LIMA' | 'ENTREGA_LURIN'
-export type TipoAviso = 'CASO_NUEVO' | 'POR_APROBAR' | 'APROBADO' | 'EXCEPCION_EN_RUTA' | 'CONTEO_VERIFICADO' | 'NOTA_DEMORADA' | 'CLIENTE_ENVIO'
+export type TipoAviso = 'CASO_NUEVO' | 'POR_APROBAR' | 'APROBADO' | 'EXCEPCION_EN_RUTA' | 'CONTEO_VERIFICADO' | 'NOTA_DEMORADA' | 'CLIENTE_ENVIO' | 'RECHAZO_EN_RUTA' | 'RECHAZO_DESHECHO'
 export type DestinoAviso = 'gestor_devoluciones' | 'aprobador_devoluciones' | 'facturacion'
 
 export const ETIQUETA_ORIGEN: Record<OrigenCaso, string> = { RECHAZO_ENTREGA: 'Rechazo en la entrega', RECOJO_POSTERIOR: 'Recojo posterior' }
@@ -686,6 +686,7 @@ export function filtrarCasos(casos: readonly CasoDevolucion[], f: FiltrosCasos):
 /** DEV-AAAA-NNNNN (se reinicia cada año). */
 export const numeroCaso = (anio: number, n: number) => `DEV-${anio}-${String(n).padStart(5, '0')}`
 
-export interface AvisoDevolucion { id: string; casoId: string; casoNumero: string; tipo: TipoAviso; destino: DestinoAviso; mensaje: string; creadoEn: string; leido: boolean }
+/** `casoId` vacío: el aviso sale de la ruta antes de que haya caso (rechazo en ruta o rechazo deshecho, 0089). */
+export interface AvisoDevolucion { id: string; casoId?: string; casoNumero?: string; tipo: TipoAviso; destino: DestinoAviso; mensaje: string; creadoEn: string; leido: boolean }
 export const ETIQUETA_DESTINO_AVISO: Record<DestinoAviso, string> = { gestor_devoluciones: 'Gestores de devoluciones', aprobador_devoluciones: 'Natalia (aprobadora)', facturacion: 'Facturación' }
 export const destinosDe = (roles: readonly Rol[]): DestinoAviso[] => (['gestor_devoluciones', 'aprobador_devoluciones', 'facturacion'] as const).filter((d) => roles.includes(d))

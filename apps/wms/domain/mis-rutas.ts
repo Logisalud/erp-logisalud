@@ -4,10 +4,10 @@ import { puede } from './permisos'
 import type { EstadoRuta } from './rutas'
 import type { Rol } from './tipos'
 
-export type EventoParada = 'LLEGUE' | 'ENTREGADO' | 'NO_ENTREGADO' | 'RECHAZADO' | 'INCIDENCIA' | 'FOTO_PEDIDO'
+export type EventoParada = 'LLEGUE' | 'ENTREGADO' | 'NO_ENTREGADO' | 'RECHAZADO' | 'INCIDENCIA' | 'FOTO_PEDIDO' | 'RECHAZO_DESHECHO'
 /** Lo que se registra hoy (FOTO_PEDIDO solo queda en el historial: desde la 0080 no se toma foto por pedido). */
 export const EVENTOS_PARADA: readonly EventoParada[] = ['LLEGUE', 'ENTREGADO', 'NO_ENTREGADO', 'RECHAZADO', 'INCIDENCIA']
-export const ETIQUETA_EVENTO: Record<EventoParada, string> = { LLEGUE: 'Llegué', ENTREGADO: 'Entregado', NO_ENTREGADO: 'No se pudo entregar', RECHAZADO: 'Rechazado por el cliente', INCIDENCIA: 'Incidencia', FOTO_PEDIDO: 'Foto del pedido' }
+export const ETIQUETA_EVENTO: Record<EventoParada, string> = { LLEGUE: 'Llegué', ENTREGADO: 'Entregado', NO_ENTREGADO: 'No se pudo entregar', RECHAZADO: 'Rechazado por el cliente', INCIDENCIA: 'Incidencia', FOTO_PEDIDO: 'Foto del pedido', RECHAZO_DESHECHO: 'Rechazo deshecho' }
 export type EstadoParadaMia = 'PENDIENTE' | 'LLEGUE' | 'ENTREGADO' | 'NO_ENTREGADO' | 'RECHAZADO'
 export const ETIQUETA_ESTADO_PARADA: Record<EstadoParadaMia, string> = { PENDIENTE: 'Por visitar', LLEGUE: 'Llegué', ENTREGADO: 'Entregado', NO_ENTREGADO: 'No se pudo entregar', RECHAZADO: 'Rechazado por el cliente' }
 /**
@@ -72,11 +72,29 @@ export interface RutaMia { id: string; numero: string; fecha: string; estado: Es
 const TERMINALES: readonly EventoParada[] = ['ENTREGADO', 'NO_ENTREGADO', 'RECHAZADO']
 export const esTerminal = (e: EventoParada) => TERMINALES.includes(e)
 
+/**
+ * Los eventos que siguen en pie (0089): cada «Rechazo deshecho» anula el último rechazo vigente anterior. Nada se borra del historial;
+ * esto solo dice qué cuenta para el estado de la parada. Los eventos llegan en orden (como los guarda la base).
+ */
+export function eventosVigentes<T extends Pick<EventoParadaVista, 'evento'>>(eventos: readonly T[]): T[] {
+  const vigentes: T[] = []
+  for (const e of eventos) {
+    if (e.evento === 'RECHAZO_DESHECHO') {
+      const i = vigentes.map((x) => x.evento).lastIndexOf('RECHAZADO')
+      if (i >= 0) vigentes.splice(i, 1)
+      continue
+    }
+    vigentes.push(e)
+  }
+  return vigentes
+}
+
 /** El estado de una parada sale de sus eventos: el resultado (entregado, no entregado, rechazado) si lo hay; si no, «llegué» si ya llegó; si no, por visitar. */
 export function estadoDeParada(eventos: readonly Pick<EventoParadaVista, 'evento'>[]): EstadoParadaMia {
-  const t = eventos.find((e) => esTerminal(e.evento))
+  const vigentes = eventosVigentes(eventos)
+  const t = vigentes.find((e) => esTerminal(e.evento))
   if (t) return t.evento as EstadoParadaMia
-  return eventos.some((e) => e.evento === 'LLEGUE') ? 'LLEGUE' : 'PENDIENTE'
+  return vigentes.some((e) => e.evento === 'LLEGUE') ? 'LLEGUE' : 'PENDIENTE'
 }
 
 /** Una sola foto general de la unidad, antes de salir de ruta (0080): con la ruta liberada o recién en ruta. No bloquea nada. Ya no hay foto por pedido. */
@@ -128,6 +146,13 @@ export function motivoNoSePuede(evento: EventoParada, estado: EstadoParadaMia, r
   return null
 }
 
+/** El conductor puede deshacer un «Rechazado por el cliente» (el cliente ya aceptó) mientras la ruta no esté cerrada (0089). */
+export const puedeDeshacerRechazo = (estado: EstadoParadaMia, rutaPuedeMarcar: boolean) => rutaPuedeMarcar && estado === 'RECHAZADO'
+export function validarDeshacerRechazo(motivo: string | undefined): string | null {
+  return (motivo ?? '').trim().length < 5 ? 'Cuéntanos por qué se deshace el rechazo (al menos 5 letras)' : null
+}
+export const AYUDA_DESHACER_RECHAZO = 'Úsalo solo si el cliente ya aceptó el pedido (por ejemplo, Natalia o el vendedor hablaron con él). El rechazo queda en el historial y la parada vuelve a «Llegué» para que marques la entrega. No se puede si ya se abrió el caso de devolución.'
+
 /** ¿Todas las paradas tienen su resultado? (la ruta pasa a «Pendiente de cierre»). */
 export const todasResueltas = (paradas: readonly Pick<ParadaMia, 'estado'>[]) => paradas.length > 0 && paradas.every((p) => esTerminal(p.estado as EventoParada))
 
@@ -143,12 +168,12 @@ export function faltantesDeParada(p: Pick<ParadaMia, 'direccion' | 'telefono' | 
 }
 
 /** ¿La parada quedó sin entregar? (su último estado es «no entregado» o «rechazado»): no va en la hoja de DIGEMID. */
-export const quedoSinEntregar = (eventos: readonly EventoParadaVista[]): boolean => { const t = eventos.find((e) => esTerminal(e.evento)); return !!t && t.evento !== 'ENTREGADO' }
+export const quedoSinEntregar = (eventos: readonly EventoParadaVista[]): boolean => { const t = eventosVigentes(eventos).find((e) => esTerminal(e.evento)); return !!t && t.evento !== 'ENTREGADO' }
 
 /** Lo que alimenta el LS-FR.43.03 por parada: hora de entrega y observaciones (quién recibió, o el motivo de lo que no se entregó). */
 export function datosParaLsFr(eventos: readonly EventoParadaVista[]): { horaEntrega?: string; observaciones?: string } {
-  const t = eventos.find((e) => esTerminal(e.evento))
-  const incidencias = eventos.filter((e) => e.evento === 'INCIDENCIA').map((e) => `Incidencia: ${e.motivo}`)
+  const t = eventosVigentes(eventos).find((e) => esTerminal(e.evento))
+  const incidencias = eventos.filter((e) => e.evento === 'INCIDENCIA' || e.evento === 'RECHAZO_DESHECHO').map((e) => `${e.evento === 'INCIDENCIA' ? 'Incidencia' : 'Rechazo deshecho'}: ${e.motivo}`)
   const partes: string[] = []
   if (t?.evento === 'ENTREGADO') partes.push(`Recibió ${t.recibioNombre} (DNI ${t.recibioDocumento})`)
   else if (t) partes.push(`${ETIQUETA_EVENTO[t.evento]}: ${t.motivo}`)
