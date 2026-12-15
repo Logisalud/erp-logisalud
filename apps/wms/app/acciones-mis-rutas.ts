@@ -2,7 +2,7 @@
 
 import { exigirContexto } from '@/lib/contexto'
 import { repositorio } from '@/services/repositorio-actual'
-import { EVENTOS_PARADA, armarMotivo, validarEventoParada, validarFoto, type EventoParada } from '@/domain/mis-rutas'
+import { EVENTOS_PARADA, armarMotivo, validarDeshacerRechazo, validarEventoParada, validarFoto, type EventoParada } from '@/domain/mis-rutas'
 import type { Actor, ResultadoAccion } from '@/services/repositorio'
 import { guardarArchivo } from '@/services/archivos'
 import type { DatosEventoParada } from '@/services/repositorio-mis-rutas'
@@ -36,6 +36,14 @@ export async function registrarEventoParadaAccion(f: FormData): Promise<Resultad
   const primero = Object.values(errores)[0]
   if (primero) return falla(primero, errores)
   return repositorio().registrarEventoParada(texto(f, 'paradaId'), evento, datos, await quien())
+}
+
+/** El cliente ya aceptó: quien conduce deshace el «Rechazado por el cliente» con un motivo corto (0089). Las reglas las aplica la base. */
+export async function deshacerRechazoParadaAccion(f: FormData): Promise<ResultadoAccion<object>> {
+  const motivo = texto(f, 'motivo')
+  const malo = validarDeshacerRechazo(motivo)
+  if (malo) return falla(malo, { motivo: malo })
+  return repositorio().deshacerRechazoParada(texto(f, 'paradaId'), motivo, await quien())
 }
 
 /** Una foto general de la unidad antes de salir de ruta (0080): se sube al bucket privado y solo se guarda su referencia y su hash. */

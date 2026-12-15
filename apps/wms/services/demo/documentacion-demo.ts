@@ -24,6 +24,7 @@ import type { GuiaFila } from '@/domain/guias-busqueda'
 import { estadoDePreGuia, numeroDePreGuia, type PreGuiaVista } from '@/domain/pre-guia'
 import type { IntercambioNumero, RepositorioDocumentacion } from '../repositorio-documentacion'
 import type { Actor, ResultadoAccion } from '../repositorio'
+import { eventosVigentes, type EventoParada } from '@/domain/mis-rutas'
 
 const guias = (e: EstadoDemo) => (desp(e).guias ??= [])
 const bultosDeSalidaVivos = (e: EstadoDemo, salidaId: string) => (desp(e).bultos ?? []).filter((b) => b.salidaId === salidaId && b.estado === 'EMBALADO')
@@ -551,7 +552,7 @@ export class DocumentacionDemo extends DocumentosDemo implements RepositorioDocu
     if (etapa === 'CONFIRMADA') {
       const paradas = desp(e).rutas.flatMap((r) => r.paradas).filter((p) => p.activa && p.salidaId === s.id).map((p) => p.id)
       const evs = ((e as EstadoDemo & { eventosParada?: { paradaId: string; evento: string }[] }).eventosParada ?? []).filter((x) => paradas.includes(x.paradaId))
-      const fin = evs.filter((x) => ['ENTREGADO', 'NO_ENTREGADO', 'RECHAZADO'].includes(x.evento)).pop()   // vale el último
+      const fin = eventosVigentes(evs as { paradaId: string; evento: EventoParada }[]).filter((x) => ['ENTREGADO', 'NO_ENTREGADO', 'RECHAZADO'].includes(x.evento)).pop()   // vale el último (un rechazo deshecho no cuenta, 0089)
       if (fin) resultadoEntrega = fin.evento === 'ENTREGADO' ? 'ENTREGADA' : 'NO_ENTREGADA'
     }
     const pre = guia ? undefined : this.numeracionDe(e, 'TTT1')?.numeros.find((x) => x.salidaId === s.id && x.preGuia && x.estado === 'RESERVADO')

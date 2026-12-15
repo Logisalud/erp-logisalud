@@ -123,3 +123,21 @@ describe('lo que no se entregó no va en la hoja de DIGEMID', () => {
     expect(quedoSinEntregar([])).toBe(false)
   })
 })
+
+describe('rechazo deshecho (0089)', () => {
+  const ev = (id: string, evento: import('@/domain/mis-rutas').EventoParada) => ({ id, evento, hora: `2026-12-15T10:0${id}:00Z` })
+  it('un «Rechazo deshecho» anula el rechazo: la parada vuelve a «Llegué» y luego se puede entregar', async () => {
+    const m = await import('@/domain/mis-rutas')
+    const base = [ev('1', 'LLEGUE'), ev('2', 'RECHAZADO')]
+    expect(m.estadoDeParada(base)).toBe('RECHAZADO')
+    expect(m.puedeDeshacerRechazo('RECHAZADO', true)).toBe(true)
+    expect(m.puedeDeshacerRechazo('RECHAZADO', false)).toBe(false)
+    const deshecho = [...base, ev('3', 'RECHAZO_DESHECHO')]
+    expect(m.estadoDeParada(deshecho)).toBe('LLEGUE')
+    expect(m.quedoSinEntregar(deshecho)).toBe(false)
+    expect(m.estadoDeParada([...deshecho, ev('4', 'ENTREGADO')])).toBe('ENTREGADO')
+    expect(m.validarDeshacerRechazo('ok')).toMatch(/al menos 5 letras/)
+    expect(m.validarDeshacerRechazo('Natalia habló con el cliente')).toBeNull()
+  })
+})
+

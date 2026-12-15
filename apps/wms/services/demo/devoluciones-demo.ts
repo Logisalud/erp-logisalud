@@ -13,6 +13,7 @@ import {
 } from '@/domain/devoluciones'
 import { modoEjemplos } from '@/lib/demo'
 import { ahora, conIdsDeterministas, estadoE, falla, nuevoId } from './entradas-demo'
+import { dev, type EnlaceDemo } from './devoluciones-estado'
 import { desp } from './despacho-demo'
 import { registrar, type EstadoDemo } from './estado'
 import { FacturacionDemo } from './facturacion-demo'
@@ -20,14 +21,6 @@ import type { Actor, ResultadoAccion } from '../repositorio'
 import type { NotaDevolucion, OrdenOrigenDevolucion, RepositorioDevoluciones, ResultadoCasoNuevo } from '../repositorio-devoluciones'
 
 interface OrdenEjemplo extends OrdenOrigenDevolucion { ejemplo: true }
-interface EnlaceDemo { id: string; casoId: string; hash: string; creadoEn: number; venceEn: number; revocadoEn?: number; usadoEn?: number }
-interface IntentoDemo { ip: string; clave: string; ok: boolean; en: number }
-interface DevolucionesDemoEstado { casos: CasoDevolucion[]; avisos: AvisoDevolucion[]; ultimo: Record<number, number>; sembrado: boolean; enlaces: EnlaceDemo[]; intentos: IntentoDemo[] }
-const dev = (e: EstadoDemo): DevolucionesDemoEstado => {
-  const d = ((e as EstadoDemo & { devoluciones?: DevolucionesDemoEstado }).devoluciones ??= { casos: [], avisos: [], ultimo: {}, sembrado: false, enlaces: [], intentos: [] })
-  d.enlaces ??= []; d.intentos ??= []
-  return d
-}
 const hash = (t: string) => createHash('sha256').update(t, 'utf8').digest('hex')
 const QUINCE_MIN = 15 * 60_000
 const DIA = 86_400_000

@@ -167,7 +167,7 @@ export class DevolucionesSupabase extends FacturacionSupabase implements Reposit
     const todos = actor.roles.includes('admin_wms')
     const mios = new Set(destinosDe(actor.roles))
     return filas.reverse().filter((a) => todos || mios.has(a.destino as DestinoAviso)).map((a) => ({
-      id: String(a.id), casoId: String(a.caso_id), casoNumero: String((a.caso as Fila | null)?.numero ?? ''), tipo: a.tipo as TipoAviso, destino: a.destino as DestinoAviso,
+      id: String(a.id), casoId: a.caso_id ? String(a.caso_id) : undefined, casoNumero: (a.caso as Fila | null)?.numero ? String((a.caso as Fila).numero) : undefined, tipo: a.tipo as TipoAviso, destino: a.destino as DestinoAviso,
       mensaje: String(a.mensaje), creadoEn: String(a.creado_en), leido: a.leido_en != null,
     }))
   }

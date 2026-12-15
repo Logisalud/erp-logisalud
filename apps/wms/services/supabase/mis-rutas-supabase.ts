@@ -60,6 +60,11 @@ export class MisRutasSupabase extends PilotoSupabase implements RepositorioMisRu
     return { ok: true, retornoPorOriginar: evento === 'NO_ENTREGADO' || evento === 'RECHAZADO', rutaPendienteDeCierre: !!ruta && esTerminal(evento) && todasResueltas(ruta.paradas) }
   }
 
+  async deshacerRechazoParada(paradaId: string, motivo: string, _actor: Actor): Promise<ResultadoAccion<object>> {
+    const { error } = await rpc('deshacer_rechazo_parada', { p_parada: paradaId, p_motivo: motivo })
+    return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true }
+  }
+
   /** Lo que marcó quien conduce alimenta el LS-FR.43.03: hora de entrega y observaciones por parada. */
   protected override async extrasLsFr(rutaId: string): Promise<ExtrasLsFr> {
     const [base, { data: paradas }, { data: ev }, { data: exs }] = await Promise.all([
