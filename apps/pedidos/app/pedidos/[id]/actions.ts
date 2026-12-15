@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser, requireUserId } from "@/lib/auth/session";
 import {
   addOrderItem,
+  cancelOrder,
   changeOrderCustomer,
   deleteDraftOrder,
   lineasSinStockDelPedido,
@@ -442,5 +443,21 @@ export async function guardarCelular(
     return { ok: true };
   } catch (err) {
     return falloDe(err, "No se pudo guardar el celular.");
+  }
+}
+
+/**
+ * Cancelar un pedido ya enviado. El motivo viaja al WMS: con él cancela su
+ * Orden de Salida y libera lo que tenía reservado.
+ */
+export async function cancelarPedido(orderId: string, motivo: string): Promise<ResultadoAccion> {
+  try {
+    await requireUserId();
+    await cancelOrder(orderId, motivo);
+    revalidatePath(`/pedidos/${orderId}`);
+    revalidatePath("/pedidos");
+    return { ok: true };
+  } catch (err) {
+    return falloDe(err, "No se pudo cancelar el pedido.");
   }
 }
