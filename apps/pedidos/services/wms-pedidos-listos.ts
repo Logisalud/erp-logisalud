@@ -47,7 +47,7 @@ export async function cargarPedidosListosParaWms(ahora = new Date()): Promise<Re
     const { data, error } = await db
       .from("orders")
       .select(
-        `id, numero, estado, fecha_envio, fecha_creacion, updated_at,
+        `id, numero, estado, version, fecha_envio, fecha_creacion, updated_at,
          ubigeo_snapshot, direccion_snapshot, razon_social_snapshot, vendedor_snapshot,
          customer:customers(id, razon_social, ruc_o_documento, whatsapp),
          payment_term:payment_terms(nombre),
