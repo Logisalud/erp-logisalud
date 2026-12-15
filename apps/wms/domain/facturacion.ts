@@ -18,6 +18,53 @@ export const MOTIVOS_NOTA_CREDITO: Record<MotivoNotaCredito, string> = {
   '06': 'Devolución total',
   '07': 'Devolución por ítem',
 }
+/** Por qué se hace la nota de crédito (lista cerrada, para medir; 0090). «Otro motivo» obliga a escribirlo. */
+export type CausaNotaCredito = 'ERROR_DESPACHO' | 'ERROR_PEDIDO' | 'RECHAZO_ENTREGA' | 'PRODUCTO_DANADO' | 'DEFECTO_CALIDAD' | 'PROXIMO_VENCIMIENTO'
+  | 'VENCIDO' | 'ERROR_PRECIO' | 'ERROR_DATOS' | 'DUPLICADO' | 'OTRO'
+export const CAUSAS_NOTA_CREDITO: Record<CausaNotaCredito, string> = {
+  ERROR_DESPACHO: 'Error de despacho (producto, lote o cantidad)',
+  ERROR_PEDIDO: 'Error en el pedido (vendedor o cliente)',
+  RECHAZO_ENTREGA: 'El cliente rechazó la entrega',
+  PRODUCTO_DANADO: 'Producto dañado o deteriorado',
+  DEFECTO_CALIDAD: 'Defecto de calidad',
+  PROXIMO_VENCIMIENTO: 'Próximo a vencer',
+  VENCIDO: 'Vencido',
+  ERROR_PRECIO: 'Error de precio o descuento',
+  ERROR_DATOS: 'Error en los datos de la factura (RUC, razón social, dirección)',
+  DUPLICADO: 'Factura duplicada',
+  OTRO: 'Otro motivo',
+}
+export const esCausaNotaCredito = (x: string): x is CausaNotaCredito => Object.prototype.hasOwnProperty.call(CAUSAS_NOTA_CREDITO, x)
+
+/** El sustento que sale impreso: la causa y, si hay, el detalle; con «Otro motivo», lo que se escribió. */
+export function sustentoDeNota(causa: CausaNotaCredito | '', detalle: string): string {
+  const d = detalle.trim()
+  if (!causa) return ''
+  if (causa === 'OTRO') return d
+  return d ? `${CAUSAS_NOTA_CREDITO[causa]}: ${d}` : CAUSAS_NOTA_CREDITO[causa]
+}
+
+/** Qué falta para la causa de la nota (vacío = está bien). */
+export function validarCausaNota(causa: string, detalle: string): string | null {
+  if (!esCausaNotaCredito(causa)) return 'Elige por qué se hace la nota de crédito'
+  if (causa === 'OTRO' && detalle.trim().length < 5) return 'Con «Otro motivo», escribe cuál es (al menos 5 letras)'
+  return null
+}
+
+/** Notas de crédito por causa (sin las descartadas), de más a menos: para ver por qué salen más notas. */
+export function notasPorCausa(notas: readonly Pick<ComprobanteVista, 'estado' | 'causa' | 'totales'>[]): { causa: CausaNotaCredito | null; nombre: string; notas: number; total: number }[] {
+  const m = new Map<CausaNotaCredito | null, { notas: number; total: number }>()
+  for (const n of notas) {
+    if (n.estado === 'DESCARTADO') continue
+    const k = n.causa ?? null
+    const x = m.get(k) ?? { notas: 0, total: 0 }
+    x.notas += 1; x.total += n.totales.total
+    m.set(k, x)
+  }
+  return [...m.entries()].map(([causa, x]) => ({ causa, nombre: causa ? CAUSAS_NOTA_CREDITO[causa] : 'Sin causa (antes de la lista)', notas: x.notas, total: Math.round(x.total * 100) / 100 }))
+    .sort((a, b) => b.notas - a.notas || b.total - a.total || a.nombre.localeCompare(b.nombre))
+}
+
 /** El motivo de la nota de crédito toma toda la factura (01, 06) o solo lo que se elija (07). */
 export const motivoEsTotal = (m: MotivoNotaCredito) => m !== '07'
 
@@ -97,6 +144,7 @@ export interface ComprobanteVista {
   referenciaId?: string
   referenciaNumero?: string
   motivo?: MotivoNotaCredito
+  causa?: CausaNotaCredito
   sustento?: string
   entorno?: string
   enlacePdf?: string

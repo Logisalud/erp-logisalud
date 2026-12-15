@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { CircleAlert, FileSearch, Search } from 'lucide-react'
-import { ETIQUETA_ESTADO_COMPROBANTE, MOTIVOS_NOTA_CREDITO, fechaCorta, filtrarComprobantes, formatoSoles, type ComprobanteVista, type EstadoComprobante, type FiltroComprobantes, type PorFacturarVista, type TipoComprobante, TITULO_PENDIENTE_ANULAR } from '@/domain/facturacion'
+import { CAUSAS_NOTA_CREDITO, ETIQUETA_ESTADO_COMPROBANTE, MOTIVOS_NOTA_CREDITO, fechaCorta, notasPorCausa, type CausaNotaCredito, filtrarComprobantes, formatoSoles, type ComprobanteVista, type EstadoComprobante, type FiltroComprobantes, type PorFacturarVista, type TipoComprobante, TITULO_PENDIENTE_ANULAR } from '@/domain/facturacion'
 import { TAB_ACTIVA, TAB_INACTIVA } from '../estilos-opcion'
 import { ChipEstadoComprobante } from './documento-comprobante'
 
@@ -15,6 +15,37 @@ const clave = (c: ComprobanteVista, col: Columna): string | number => (col === '
 
 function Vacio({ children, testid }: { children: React.ReactNode; testid: string }) {
   return <p className="rounded-lg border border-gray-200 bg-white px-4 py-8 text-center text-gray-700" data-testid={testid}><FileSearch className="mx-auto mb-2 h-8 w-8 text-gray-400" aria-hidden />{children}</p>
+}
+
+/** 0090: por qué salen las notas de crédito (con los filtros puestos, sin las descartadas). Tocar una causa filtra la tabla. */
+function NotasPorCausa({ notas, elegida, elegir }: { notas: ComprobanteVista[]; elegida: CausaNotaCredito | 'SIN' | ''; elegir: (c: CausaNotaCredito | 'SIN' | '') => void }) {
+  const filas = notasPorCausa(notas)
+  if (!filas.length) return null
+  const max = Math.max(...filas.map((f) => f.notas))
+  return (
+    <section className="rounded-lg border border-gray-200 bg-white p-3" aria-labelledby="titulo-por-causa" data-testid="notas-por-causa">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id="titulo-por-causa" className="font-heading text-base font-semibold uppercase tracking-wide text-gray-900">¿Por qué salen las notas?</h3>
+        {elegida && <button type="button" className="text-sm text-gray-700 underline underline-offset-2" onClick={() => elegir('')} data-testid="quitar-causa">Ver todas las causas</button>}
+      </div>
+      <ul className="space-y-1">
+        {filas.map((f) => {
+          const k = f.causa ?? 'SIN'
+          const activa = elegida === k
+          return (
+            <li key={k}>
+              <button type="button" aria-pressed={activa} onClick={() => elegir(activa ? '' : k)} data-testid="causa-fila" data-causa={k}
+                className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5 text-left text-sm hover:bg-gray-50 ${activa ? 'bg-teal-50 ring-1 ring-teal-300' : ''}`}>
+                <span className="truncate text-gray-900">{f.nombre}</span>
+                <span className="tabular text-gray-700"><span className="font-semibold text-gray-900">{f.notas}</span> · S/ −{formatoSoles(f.total)}</span>
+                <span className="col-span-2 block h-1.5 rounded-full bg-gray-100" aria-hidden><span className="block h-1.5 rounded-full bg-gray-400" style={{ width: `${Math.max(4, (f.notas / max) * 100)}%` }} /></span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
 }
 
 /** 0086: el pedido se dejó fuera de la salida; la guía se anula y no se factura. Texto + ícono, no solo color. */
@@ -132,17 +163,19 @@ function TablaComprobantes({ tipo, lista }: { tipo: TipoComprobante; lista: Comp
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false)
   const set = <K extends keyof FiltroComprobantes>(k: K, v: FiltroComprobantes[K]) => setF((x) => ({ ...x, [k]: v }))
   const [orden, setOrden] = useState<Orden>({ columna: 'emision', sentido: 'desc' })
+  const [causa, setCausa] = useState<CausaNotaCredito | 'SIN' | ''>('')
+  const filtrados = useMemo(() => filtrarComprobantes(lista, f), [lista, f])
   const vistos = useMemo(() => {
     const m = orden.sentido === 'asc' ? 1 : -1
-    return [...filtrarComprobantes(lista, f)].sort((a, b) => { const x = clave(a, orden.columna), y = clave(b, orden.columna); return (x < y ? -1 : x > y ? 1 : 0) * m })
-  }, [lista, f, orden])
+    return [...filtrados.filter((c) => !causa || (c.causa ?? 'SIN') === causa)].sort((a, b) => { const x = clave(a, orden.columna), y = clave(b, orden.columna); return (x < y ? -1 : x > y ? 1 : 0) * m })
+  }, [filtrados, causa, orden])
   const ordenarPor = (c: Columna) => setOrden((o) => (o.columna === c ? { columna: c, sentido: o.sentido === 'asc' ? 'desc' : 'asc' } : { columna: c, sentido: c === 'numero' ? 'asc' : 'desc' }))
   const th = (c: Columna, titulo: string, derecha = false) => (
     <th scope="col" className={`px-3 py-2 ${derecha ? 'text-right' : ''}`} aria-sort={orden.columna === c ? (orden.sentido === 'asc' ? 'ascending' : 'descending') : undefined}>
       <button type="button" className="font-semibold uppercase" onClick={() => ordenarPor(c)} data-testid={`ordenar-${c}`}>{titulo}{orden.columna === c ? (orden.sentido === 'asc' ? ' ▲' : ' ▼') : ''}</button>
     </th>
   )
-  const hayFiltro = JSON.stringify(f) !== JSON.stringify(VACIO)
+  const hayFiltro = JSON.stringify(f) !== JSON.stringify(VACIO) || !!causa
   const nombre = esNota ? ['nota de crédito', 'notas de crédito'] : ['factura', 'facturas']
   const total = vistos.filter((c) => c.estado === 'EMITIDO').reduce((s, c) => s + c.totales.total, 0)
 
@@ -169,8 +202,9 @@ function TablaComprobantes({ tipo, lista }: { tipo: TipoComprobante; lista: Comp
           {vistos.length === lista.length ? `${lista.length} ${lista.length === 1 ? nombre[0] : nombre[1]}` : `${vistos.length} de ${lista.length} ${nombre[1]}`}
           {total > 0 && <> · emitido: <span className="tabular font-medium text-gray-900" data-testid="comprobantes-total">S/ {esNota ? '−' : ''}{formatoSoles(total)}</span></>}
         </p>
-        {hayFiltro && <button type="button" className="btn-secondary" onClick={() => setF(VACIO)}>Quitar filtros</button>}
+        {hayFiltro && <button type="button" className="btn-secondary" onClick={() => { setF(VACIO); setCausa('') }}>Quitar filtros</button>}
       </div>
+      {esNota && <NotasPorCausa notas={filtrados} elegida={causa} elegir={setCausa} />}
       {lista.length === 0 ? <Vacio testid="comprobantes-vacio">{esNota ? 'Todavía no hay notas de crédito. Se crean desde una factura emitida.' : 'Todavía no hay facturas. Factura una orden desde «Por facturar».'}</Vacio>
         : vistos.length === 0 ? <Vacio testid="comprobantes-sin-coincidencias">Nada coincide con lo que buscas. Prueba con menos filtros.</Vacio> : (
         <>
@@ -193,7 +227,7 @@ function TablaComprobantes({ tipo, lista }: { tipo: TipoComprobante; lista: Comp
                     <td className="px-3 py-2 text-gray-900">{c.cliente.nombre}<span className="block text-xs tabular text-gray-600">RUC {c.cliente.documento}</span></td>
                     {esNota ? (<>
                       <td className="px-3 py-2 tabular">{c.referenciaId ? <Link href={`/facturacion/${c.referenciaId}`} className="underline-offset-2 hover:underline">{c.referenciaNumero ?? '—'}</Link> : '—'}</td>
-                      <td className="px-3 py-2">{c.motivo ? `${c.motivo} · ${MOTIVOS_NOTA_CREDITO[c.motivo]}` : '—'}</td>
+                      <td className="px-3 py-2">{c.causa ? CAUSAS_NOTA_CREDITO[c.causa] : <span className="text-gray-600">Sin causa</span>}<span className="block text-xs text-gray-600">{c.motivo ? `SUNAT ${c.motivo} · ${MOTIVOS_NOTA_CREDITO[c.motivo]}` : ''}</span></td>
                     </>) : (<>
                       <td className="px-3 py-2 tabular">{c.salidaNumero ?? '—'}{c.pedidoNumero && <span className="block text-xs text-gray-600">{c.pedidoNumero}</span>}</td>
                       <td className="px-3 py-2 tabular">{c.guia ?? '—'}</td>
@@ -212,7 +246,7 @@ function TablaComprobantes({ tipo, lista }: { tipo: TipoComprobante; lista: Comp
                 <Link href={`/facturacion/${c.id}`} className="block px-3 py-3 active:bg-gray-50">
                   <p className="flex flex-wrap items-center justify-between gap-2"><span className="font-medium tabular text-gray-900">{c.numeroCompleto}</span><ChipEstadoComprobante estado={c.estado} /></p>
                   <p className="text-sm text-gray-900">{c.cliente.nombre}</p>
-                  <p className="flex justify-between gap-2 text-xs text-gray-600"><span>{esNota ? `Fact. ${c.referenciaNumero ?? '—'}` : (c.guia ?? c.salidaNumero ?? '')} · {fechaCorta(c.fechaEmision)}</span><span className="tabular font-medium text-gray-900">S/ {esNota ? '−' : ''}{formatoSoles(c.totales.total)}</span></p>
+                  <p className="flex justify-between gap-2 text-xs text-gray-600"><span>{esNota ? `Fact. ${c.referenciaNumero ?? '—'}${c.causa ? ` · ${CAUSAS_NOTA_CREDITO[c.causa]}` : ''}` : (c.guia ?? c.salidaNumero ?? '')} · {fechaCorta(c.fechaEmision)}</span><span className="tabular font-medium text-gray-900">S/ {esNota ? '−' : ''}{formatoSoles(c.totales.total)}</span></p>
                 </Link>
               </li>
             ))}

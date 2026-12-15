@@ -413,9 +413,16 @@ Reglas 3, 6 y 7 de Gerencia (28-nov-2026). **(3)** Al firmar Katia el acta organ
 - Guion: `docs/wms/devoluciones/guion-de-pruebas-devoluciones.md`. E2E: `e2e/devoluciones-fase-b.spec.ts` (1440×900; el enlace de provincia en 390×844) y el caso 6 de `e2e/fecha-vencimiento.spec.ts`.
 - Pendiente de negocio: Katia confirma el código del documento del formato.
 
-## Rechazo en ruta: aviso a Natalia y «deshacer rechazo» (0089, 2026-12-15, sin aplicar)
+## Rechazo en ruta: aviso a Natalia y «deshacer rechazo» (0089, 2026-12-15, aplicada en producción el 15-dic)
 
 - Al marcar «Rechazado por el cliente» en Mis rutas, a Natalia (`aprobador_devoluciones`) le llega un aviso en la bandeja de devoluciones en el momento, aunque el caso luego se apruebe solo. Sin aviso al vendedor (Sebas).
 - El conductor puede deshacer el rechazo con un motivo corto («El cliente ya aceptó: deshacer rechazo»): solo con la ruta sin cerrar (EN_RUTA o PENDIENTE_CIERRE, que vuelve a EN_RUTA) y si no se abrió un caso de devolución de esa orden después del rechazo. Nada se borra: evento RECHAZO_DESHECHO enlazado al rechazo; la parada vuelve a «Llegué»; el aviso al Jefe de Transporte queda atendido; Natalia recibe «Rechazo deshecho».
 - Un rechazo deshecho deja de contar en Mis rutas, el cierre de la ruta, la Orden de Salida (entregada / no entregada), el LS-FR.43.03 y el seguimiento del cliente.
 - Pruebas: base (`tests/db/rechazo-deshecho.test.ts`, `aislamiento`), dominio (`mis-rutas`) y componentes (`mis-rutas`). La 0089 se aplica a mano.
+
+## Nota de crédito con motivo de lista y Recepción de devoluciones pulida (0090, 2026-12-15, sin aplicar)
+
+- **Por qué se hace la nota (0090):** en «Nueva nota de crédito» el motivo ya no es texto libre: se elige de una lista (error de despacho, error en el pedido, el cliente rechazó la entrega, producto dañado, defecto de calidad, próximo a vencer, vencido, error de precio o descuento, error en los datos de la factura, factura duplicada, «Otro motivo»). «Otro motivo» obliga a escribirlo (5 letras como mínimo). Se guarda en `wms.comprobantes.causa` (lista cerrada con `check`; las notas anteriores quedan «sin causa»). El sustento impreso se arma con la causa y el detalle opcional. `crear_nota_credito` ahora recibe `p_causa` (la versión de 4 parámetros se quita: aplicar la 0090 y mergear juntos).
+- **Para medir:** la pestaña «Notas de crédito» muestra «¿Por qué salen las notas?» (cantidad y monto por causa, con los filtros puestos y sin las descartadas); tocar una causa filtra la tabla. La columna «Motivo» muestra la causa y debajo el motivo SUNAT; el documento muestra «Por qué se hizo».
+- **Recepción de devoluciones (impeccable, con capturas autorizadas por Sebas solo para esta pantalla):** pasos 1 Contar · 2 Verificar · 3 Aviso a Facturación con cuántos casos hay en cada uno; colas vacías compactas; «Todo al día» cuando no hay nada (antes decía «Elige un caso» sin casos); en el conteo, botón «= N» (llegó completo), aviso «Faltan/Sobran» por línea, estado exterior en tres botones de un toque y «X de Y líneas listas».
+- Pruebas: base (`facturacion`, re-ejecutable), dominio, componentes (`facturacion`, `devoluciones`), E2E (`ejemplos-por-etapa`, `devoluciones-fase-b`).

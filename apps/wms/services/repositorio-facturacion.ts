@@ -1,4 +1,4 @@
-import type { BorradorFactura, GuiaPendienteAnular, ComprobanteVista, ContextoFactura, LineaComprobante, MotivoNotaCredito, PorFacturarVista, PreciosPedido, TotalesComprobante } from '@/domain/facturacion'
+import type { BorradorFactura, GuiaPendienteAnular, ComprobanteVista, ContextoFactura, LineaComprobante, CausaNotaCredito, MotivoNotaCredito, PorFacturarVista, PreciosPedido, TotalesComprobante } from '@/domain/facturacion'
 import type { ModoNubefact } from '@/domain/guia-electronica'
 import type { Actor, ResultadoAccion } from './repositorio'
 
@@ -13,7 +13,7 @@ export interface RepositorioFacturacion {
   comprobantes(actor: Actor): Promise<ComprobanteVista[]>
   comprobante(id: string, actor: Actor): Promise<ComprobanteVista | null>
   crearFactura(b: BorradorFactura, actor: Actor): Promise<ResultadoAccion<{ id: string }>>
-  crearNotaCredito(facturaId: string, motivo: MotivoNotaCredito, sustento: string, lineas: LineaComprobante[], totales: TotalesComprobante, actor: Actor): Promise<ResultadoAccion<{ id: string }>>
+  crearNotaCredito(facturaId: string, motivo: MotivoNotaCredito, causa: CausaNotaCredito, sustento: string, lineas: LineaComprobante[], totales: TotalesComprobante, actor: Actor): Promise<ResultadoAccion<{ id: string }>>
   reservarNumeroComprobante(id: string, entorno: ModoNubefact, actor: Actor): Promise<ResultadoAccion<{ serie: string; numero: number; reintento: boolean }>>
   registrarEmisionComprobante(id: string, r: { enlacePdf?: string; enlaceXml?: string; enlaceCdr?: string; hash?: string; aceptada: boolean }, actor: Actor): Promise<ResultadoAccion>
   devolverNumeroComprobante(id: string, error: string, actor: Actor): Promise<ResultadoAccion>

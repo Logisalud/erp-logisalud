@@ -1,5 +1,6 @@
 // 0085 · facturación desde la pre-guía: rol Facturación, una factura viva por orden, número con candado y sin huecos, nota de crédito sin devolver de más.
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type BaseDePrueba, crearBaseDePrueba } from './helpers'
 
@@ -68,15 +69,27 @@ describe('0085 · facturación desde la pre-guía', () => {
 
   it('nota de crédito: sale de una factura emitida y no devuelve de más', async () => {
     const f = await crearFactura(await ordenConPreGuia(), datos([linea(1, 3, 30), linea(2, 6, 0.6, true)]))
-    const nc = (motivo: string, d: object) => comoFac(async (c) => (await c.query(`select wms.crear_nota_credito($1, $2, 'Devolución del cliente', $3) id`, [f, motivo, d])).rows[0].id as string)
+    const nc = (motivo: string, d: object) => comoFac(async (c) => (await c.query(`select wms.crear_nota_credito($1, $2, 'PRODUCTO_DANADO', 'Devolución del cliente', $3) id`, [f, motivo, d])).rows[0].id as string)
     await expect(nc('07', datos([linea(1, 1, 10)]))).rejects.toThrow(/factura emitida/)
     await reservar(f); await emitir(f)
     const n1 = await nc('07', datos([linea(1, 2, 20)]))
-    expect(await uno(`select tipo, serie, referencia_id, motivo from wms.comprobantes where id = $1`, [n1])).toMatchObject({ tipo: 'NOTA_CREDITO', serie: 'FC01', referencia_id: f, motivo: '07' })
+    expect(await uno(`select tipo, serie, referencia_id, motivo, causa from wms.comprobantes where id = $1`, [n1])).toMatchObject({ tipo: 'NOTA_CREDITO', serie: 'FC01', referencia_id: f, motivo: '07', causa: 'PRODUCTO_DANADO' })
+    // 0090: la causa sale de la lista; «Otro motivo» obliga a escribirlo
+    const conCausa = (causa: string | null, sustento: string) => comoFac((c) => c.query(`select wms.crear_nota_credito($1, '07', $2, $3, $4)`, [f, causa, sustento, datos([linea(1, 1, 10)])]))
+    await expect(conCausa(null, 'Devolución')).rejects.toThrow(/Elige por qué se hace la nota/)
+    await expect(conCausa('INVENTADA', 'Devolución')).rejects.toThrow(/Elige por qué se hace la nota/)
+    await expect(conCausa('OTRO', 'xx')).rejects.toThrow(/Otro motivo/)
+    await expect(q(`update wms.comprobantes set causa = 'OTRO' where id = $1`, [f])).rejects.toThrow(/comprobantes_causa_check/)
     await expect(nc('07', datos([linea(1, 2, 20)]))).rejects.toThrow(/quedan 1 por devolver/)
     await expect(nc('01', datos([linea(1, 1, 10)]))).rejects.toThrow(/ya tiene notas de crédito/)
     await comoFac((c) => c.query(`select wms.descartar_comprobante($1, 'Me equivoqué')`, [n1]))
     expect(await nc('07', datos([linea(1, 3, 30)]))).toBeTruthy()
+  })
+
+  it('0090 es re-ejecutable y deja una sola versión de crear_nota_credito', async () => {
+    await base.admin.query(await readFile('supabase/migrations/0090_wms_nota_credito_causa.sql', 'utf8'))
+    expect((await q(`select count(*)::int n from pg_proc where proname = 'crear_nota_credito' and pronamespace = 'wms'::regnamespace`))[0].n).toBe(1)
+    expect((await q(`select count(*)::int n from pg_constraint where conname = 'comprobantes_causa_check'`))[0].n).toBe(1)
   })
 
   it('0086 · el pedido dejado fuera de la carga deja su pre-guía «pendiente de anular» con el motivo; no se factura y se limpia al cancelarla', async () => {

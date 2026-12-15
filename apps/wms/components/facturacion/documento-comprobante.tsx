@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { CheckCircle2, FileText, Hourglass, XCircle } from 'lucide-react'
-import { ETIQUETA_ESTADO_COMPROBANTE, ETIQUETA_TIPO_COMPROBANTE, MOTIVOS_NOTA_CREDITO, descripcionConLote, fechaCorta, formatoSoles, type ComprobanteVista, type EstadoComprobante, type LineaComprobante, type TotalesComprobante } from '@/domain/facturacion'
+import { CAUSAS_NOTA_CREDITO, ETIQUETA_ESTADO_COMPROBANTE, ETIQUETA_TIPO_COMPROBANTE, MOTIVOS_NOTA_CREDITO, descripcionConLote, fechaCorta, formatoSoles, type ComprobanteVista, type EstadoComprobante, type LineaComprobante, type TotalesComprobante } from '@/domain/facturacion'
 import { CHIP_AVISO, CHIP_NEUTRO, CHIP_OK } from '../estilos-opcion'
 
 const base = 'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium leading-none whitespace-nowrap'
@@ -94,7 +94,7 @@ export function BloqueTotales({ t }: { t: TotalesComprobante }) {
 }
 
 type Documento = Pick<ComprobanteVista, 'tipo' | 'cliente' | 'fechaEmision' | 'fechaVencimiento' | 'formaPago' | 'diasCredito' | 'guia' | 'pedidoNumero' | 'vendedorCodigo' | 'observaciones' | 'lineas' | 'totales'> &
-  Partial<Pick<ComprobanteVista, 'salidaNumero' | 'referenciaNumero' | 'motivo' | 'sustento'>>
+  Partial<Pick<ComprobanteVista, 'salidaNumero' | 'referenciaNumero' | 'motivo' | 'causa' | 'sustento'>>
 
 /** El comprobante como documento: cabecera en rejilla, ítems en tabla y totales a la derecha. Sin adornos: lo que se va a emitir. */
 export function DocumentoComprobante({ d }: { d: Documento }) {
@@ -113,7 +113,8 @@ export function DocumentoComprobante({ d }: { d: Documento }) {
         <Campo rotulo="COD RP"><span className="tabular">{d.vendedorCodigo ?? '—'}</span></Campo>
         {d.tipo === 'NOTA_CREDITO' && <>
           <Campo rotulo="Documento relacionado"><span className="tabular">Factura {d.referenciaNumero}</span></Campo>
-          <Campo rotulo="Motivo">{d.motivo ? `${d.motivo} · ${MOTIVOS_NOTA_CREDITO[d.motivo]}` : '—'}</Campo>
+          <Campo rotulo="Motivo SUNAT">{d.motivo ? `${d.motivo} · ${MOTIVOS_NOTA_CREDITO[d.motivo]}` : '—'}</Campo>
+          <Campo rotulo="Por qué se hizo"><span data-testid="causa-nota">{d.causa ? CAUSAS_NOTA_CREDITO[d.causa] : 'Sin causa (antes de la lista)'}</span></Campo>
           <Campo rotulo="Sustento" ancho>{d.sustento}</Campo>
         </>}
       </dl>

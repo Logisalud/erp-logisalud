@@ -46,8 +46,8 @@ describe('facturación (demo)', () => {
 
     const nc = armarNotaCredito({ factura: f, notasPrevias: [], motivo: '06', cantidades: {}, sustento: 'Devolución total' })
     if (!nc.ok) throw new Error(nc.errores.join('; '))
-    exito(await repo.crearNotaCredito(id, '06', 'Devolución total', nc.lineas, nc.totales, FACT))
-    expect(await repo.crearNotaCredito(id, '06', 'Otra vez', nc.lineas, nc.totales, FACT)).toMatchObject({ ok: false })
+    exito(await repo.crearNotaCredito(id, '06', 'PRODUCTO_DANADO', 'Devolución total', nc.lineas, nc.totales, FACT))
+    expect(await repo.crearNotaCredito(id, '06', 'PRODUCTO_DANADO', 'Otra vez', nc.lineas, nc.totales, FACT)).toMatchObject({ ok: false })
   })
 
   it('un rechazo devuelve el número; descartar pide motivo', async () => {

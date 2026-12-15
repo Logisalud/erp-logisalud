@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { numeroComprobante, type BorradorFactura, type ComprobanteVista, type ContextoFactura, type EstadoComprobante, type GuiaPendienteAnular, type LineaComprobante, type MotivoNotaCredito, type PorFacturarVista, type TipoComprobante, type TotalesComprobante } from '@/domain/facturacion'
+import { numeroComprobante, type BorradorFactura, type ComprobanteVista, type ContextoFactura, type EstadoComprobante, type GuiaPendienteAnular, type LineaComprobante, type CausaNotaCredito, type MotivoNotaCredito, type PorFacturarVista, type TipoComprobante, type TotalesComprobante } from '@/domain/facturacion'
 import type { LineaGuia } from '@/domain/documentacion'
 import type { ModoNubefact } from '@/domain/guia-electronica'
 import { preciosDePedidos } from '../pedidos/precios-pedido'
@@ -75,7 +75,7 @@ export class FacturacionSupabase extends TransportistasSupabase implements Repos
       cliente: { nombre: String(f.cliente_nombre), documento: String(f.cliente_documento), direccion: String(f.cliente_direccion) }, vendedorCodigo: s(f.vendedor_codigo),
       formaPago: f.forma_pago as ComprobanteVista['formaPago'], diasCredito: Number(f.dias_credito ?? 0), fechaEmision: dia(f.fecha_emision), fechaVencimiento: dia(f.fecha_vencimiento),
       observaciones: String(f.observaciones ?? ''), lineas: (f.lineas ?? []) as LineaComprobante[], totales: totales(f),
-      referenciaId: s(f.referencia_id), referenciaNumero: f.referencia_id ? numeros.get(String(f.referencia_id)) : undefined, motivo: s(f.motivo) as MotivoNotaCredito | undefined, sustento: s(f.sustento),
+      referenciaId: s(f.referencia_id), referenciaNumero: f.referencia_id ? numeros.get(String(f.referencia_id)) : undefined, motivo: s(f.motivo) as MotivoNotaCredito | undefined, causa: s(f.causa) as CausaNotaCredito | undefined, sustento: s(f.sustento),
       entorno: s(f.entorno), enlacePdf: s(f.enlace_pdf), enlaceXml: s(f.enlace_xml), enlaceCdr: s(f.enlace_cdr), aceptadaSunat: f.aceptada_sunat == null ? undefined : Boolean(f.aceptada_sunat), error: s(f.error),
       creadoPor: nombres.get(String(f.creado_por)) ?? 'Usuario', creadoEn: String(f.creado_en), emitidoPor: f.emitido_por ? (nombres.get(String(f.emitido_por)) ?? 'Usuario') : undefined, emitidoEn: s(f.emitido_en),
     }))
@@ -93,11 +93,11 @@ export class FacturacionSupabase extends TransportistasSupabase implements Repos
     return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true, id: String(data) }
   }
 
-  async crearNotaCredito(facturaId: string, motivo: MotivoNotaCredito, sustento: string, lineas: LineaComprobante[], t: TotalesComprobante, actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
+  async crearNotaCredito(facturaId: string, motivo: MotivoNotaCredito, causa: CausaNotaCredito, sustento: string, lineas: LineaComprobante[], t: TotalesComprobante, actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
     const f = await this.comprobante(facturaId, actor)
     if (!f) return { ok: false, mensaje: 'No encontramos esa factura' }
     const { data, error } = await rpc('crear_nota_credito', {
-      p_factura: facturaId, p_motivo: motivo, p_sustento: sustento,
+      p_factura: facturaId, p_motivo: motivo, p_causa: causa, p_sustento: sustento,
       p_datos: { cliente_documento: f.cliente.documento, cliente_direccion: f.cliente.direccion, lineas, total_gravada: t.gravada, total_inafecta: t.inafecta, total_gratuita: t.gratuita, total_igv: t.igv, total: t.total },
     })
     return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true, id: String(data) }

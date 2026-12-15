@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { armarFactura, armarNotaCredito, faltantesParaEmitir, payloadComprobante, type BorradorFactura, type MotivoNotaCredito } from '@/domain/facturacion'
+import { armarFactura, armarNotaCredito, faltantesParaEmitir, payloadComprobante, type BorradorFactura, type CausaNotaCredito, type MotivoNotaCredito, validarCausaNota } from '@/domain/facturacion'
 import { modoPilotoActivo } from '@/lib/modo-piloto'
 import { clienteNubefact, modoNubefactActual, NubefactNoConfigurado } from './nubefact/cliente'
 import { repositorio } from './repositorio-actual'
@@ -29,7 +29,9 @@ export async function crearFactura(salidaId: string, actor: Actor): Promise<Resu
   return repositorio().crearFactura(v.borrador, actor)
 }
 
-export async function crearNotaCredito(facturaId: string, motivo: MotivoNotaCredito, sustento: string, cantidades: Record<number, number>, actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
+export async function crearNotaCredito(facturaId: string, motivo: MotivoNotaCredito, causa: CausaNotaCredito, sustento: string, cantidades: Record<number, number>, actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
+  const malaCausa = validarCausaNota(causa, sustento)
+  if (malaCausa) return falla(malaCausa)
   const repo = repositorio()
   const f = await repo.comprobante(facturaId, actor)
   if (!f || f.tipo !== 'FACTURA') return falla('No encontramos esa factura')
@@ -37,7 +39,7 @@ export async function crearNotaCredito(facturaId: string, motivo: MotivoNotaCred
   const previas = todas.filter((c) => c.referenciaId === facturaId)
   const r = armarNotaCredito({ factura: f, notasPrevias: previas, motivo, cantidades, sustento })
   if (!r.ok) return falla(r.errores.join('. '))
-  return repo.crearNotaCredito(facturaId, motivo, sustento.trim(), r.lineas, r.totales, actor)
+  return repo.crearNotaCredito(facturaId, motivo, causa, sustento.trim(), r.lineas, r.totales, actor)
 }
 
 /**

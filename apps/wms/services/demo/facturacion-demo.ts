@@ -2,7 +2,7 @@
 // `reservar_numero_comprobante`, `registrar_emision_comprobante`, `devolver_numero_comprobante`, `descartar_comprobante`). Los precios son de ejemplo.
 import { hoyEnLima } from '@/domain/fechas'
 import {
-  devueltoPorItem, numeroComprobante, puedeFacturar, type BorradorFactura, type ComprobanteVista, type ContextoFactura, type LineaComprobante, type MotivoNotaCredito,
+  devueltoPorItem, esCausaNotaCredito, type CausaNotaCredito, numeroComprobante, puedeFacturar, type BorradorFactura, type ComprobanteVista, type ContextoFactura, type LineaComprobante, type MotivoNotaCredito,
   type GuiaPendienteAnular, type PorFacturarVista, type PreciosPedido, type TotalesComprobante,
 } from '@/domain/facturacion'
 import type { ModoNubefact } from '@/domain/guia-electronica'
@@ -151,13 +151,15 @@ export class FacturacionDemo extends TransportistasDemo implements RepositorioFa
     return { ok: true, id }
   }
 
-  async crearNotaCredito(facturaId: string, motivo: MotivoNotaCredito, sustento: string, lineas: LineaComprobante[], totales: TotalesComprobante, actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
+  async crearNotaCredito(facturaId: string, motivo: MotivoNotaCredito, causa: CausaNotaCredito, sustento: string, lineas: LineaComprobante[], totales: TotalesComprobante, actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
     const e = estadoE(); await this.sembrarDespacho(e)
     if (!puedeFacturar(actor.roles)) return falla('No tienes permiso para emitir notas de crédito')
     const f = fact(e).comprobantes.find((c) => c.id === facturaId && c.tipo === 'FACTURA')
     if (!f) return falla('No encontramos esa factura')
     if (f.estado !== 'EMITIDO') return falla('La nota de crédito sale de una factura emitida')
+    if (!esCausaNotaCredito(causa)) return falla('Elige por qué se hace la nota de crédito')
     if (!sustento.trim()) return falla('Escribe el sustento de la nota de crédito')
+    if (causa === 'OTRO' && sustento.trim().length < 5) return falla('Con «Otro motivo», escribe cuál es (al menos 5 letras)')
     const previas = fact(e).comprobantes.filter((c) => c.referenciaId === facturaId && c.estado !== 'DESCARTADO')
     if (motivo !== '07' && previas.length) return falla('Esta factura ya tiene notas de crédito: usa «Devolución por ítem» por lo que queda')
     const malo = validar(f.cliente.documento, f.cliente.direccion, lineas, totales.total); if (malo) return falla(malo)
@@ -171,9 +173,9 @@ export class FacturacionDemo extends TransportistasDemo implements RepositorioFa
     fact(e).comprobantes.push({
       id, tipo: 'NOTA_CREDITO', estado: 'BORRADOR', serie: 'FC01', numeroCompleto: 'Borrador', pedidoNumero: f.pedidoNumero, guia: f.guia, cliente: { ...f.cliente }, vendedorCodigo: f.vendedorCodigo,
       formaPago: 'CONTADO', diasCredito: 0, fechaEmision: hoy, fechaVencimiento: hoy, observaciones: f.observaciones, lineas: structuredClone(lineas), totales: { ...totales },
-      referenciaId: f.id, referenciaNumero: f.numeroCompleto, motivo, sustento: sustento.trim(), creadoPor: actor.nombre, creadoEn: ahora(),
+      referenciaId: f.id, referenciaNumero: f.numeroCompleto, motivo, causa, sustento: sustento.trim(), creadoPor: actor.nombre, creadoEn: ahora(),
     })
-    registrar(e, actor, 'nota_credito_creada', 'comprobantes', id, `${f.numeroCompleto} · motivo ${motivo}`, sustento)
+    registrar(e, actor, 'nota_credito_creada', 'comprobantes', id, `${f.numeroCompleto} · motivo ${motivo} · ${causa}`, sustento)
     return { ok: true, id }
   }
 
