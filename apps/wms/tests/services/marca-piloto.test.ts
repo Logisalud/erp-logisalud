@@ -35,6 +35,7 @@ const GENERADORES: Record<string, string> = {
   renderPreGuia: 'app/(app)/salidas/[id]/pre-guia/route.ts',
   renderRutaDelDia: 'app/(app)/rutas/[id]/ruta-del-dia/route.ts',
   renderRotulosSaldo: 'app/(app)/rotulos/pdf/route.ts',
+  renderFormatoDevolucion: 'app/(app)/devoluciones/[id]/pdf/route.ts',
 }
 /** Rutas que entregan un archivo SUBIDO por una persona (no lo genera el WMS): no llevan marca. */
 const ARCHIVOS_SUBIDOS = [
@@ -70,6 +71,9 @@ describe('marca de agua del piloto en todos los PDF', () => {
     const conocidas = new Set([...Object.values(GENERADORES), ...ARCHIVOS_SUBIDOS])
     // la ruta de rutas/[id]/paquete también arma un paquete
     conocidas.add('app/(app)/rutas/[id]/paquete/route.ts')
+    // el formato de devolución también sale prellenado desde la orden (rechazo en la entrega)
+    conocidas.add('app/(app)/devoluciones/formato/pdf/route.ts')
+    expect(readFileSync(join(RAIZ, 'app/(app)/devoluciones/formato/pdf/route.ts'), 'utf8')).toMatch(/marcarPiloto\(\s*await renderFormatoDevolucion\(/)
     expect(rutas.filter((r) => !conocidas.has(r))).toEqual([])
     expect(readFileSync(join(RAIZ, 'app/(app)/rutas/[id]/paquete/route.ts'), 'utf8')).toMatch(/marcarPiloto\(\s*await armarPaquetePdf\(/)
     for (const r of ARCHIVOS_SUBIDOS) expect(readFileSync(join(RAIZ, r), 'utf8'), r).not.toMatch(/render[A-Z]|armarPaquetePdf/)

@@ -28,6 +28,8 @@ export const PERSONAS_DEMO: PersonaDemo[] = [
   { clave: 'conductor', nombre: 'Luis Quispe (conductor, demo)', cargo: 'Conductor', roles: ['conductor'], descripcion: 'Ve sus rutas del día en el celular y marca llegué, entregado, no entregado, rechazado e incidencia.' },
   { clave: 'auxiliar_transporte', nombre: 'Ana Ríos (auxiliar de transporte, demo)', cargo: 'Auxiliar de transporte', roles: ['auxiliar_transporte'], descripcion: 'Va en la ruta con el conductor y marca las entregas desde el celular.' },
   { clave: 'facturacion', nombre: 'Facturación (demo)', cargo: 'Facturación', roles: ['facturacion'], descripcion: 'Como Arlette o Marycielo: factura cada orden desde su pre-guía con los precios del pedido y crea las notas de crédito.' },
+  { clave: 'gestor_devoluciones', nombre: 'Marycielo (gestora de devoluciones, demo)', cargo: 'Gestora de devoluciones', roles: ['gestor_devoluciones'], descripcion: 'Abre los casos de devolución (rechazo en la entrega o recojo posterior), decide las excepciones, cuenta lo que vuelve y da de baja la guía en un rechazo total.' },
+  { clave: 'aprobador_devoluciones', nombre: 'Natalia (aprueba devoluciones, demo)', cargo: 'Aprueba devoluciones', roles: ['aprobador_devoluciones'], descripcion: 'Ve todos los casos de devolución y aprueba o rechaza, con motivo, los que la matriz manda a excepción.' },
   { clave: 'auditoria_lectura', nombre: 'Auditoría (demo)', cargo: 'Auditoría', roles: ['auditoria_lectura'], descripcion: 'Lee la auditoría: quién, qué, cuándo y por qué.' },
 ]
 

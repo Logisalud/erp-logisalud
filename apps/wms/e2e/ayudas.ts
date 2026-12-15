@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
 
-export type RolDemo = 'direccion_tecnica' | 'asistente_dt' | 'jefe_almacen' | 'jefe_transporte' | 'reemplazante_jefe' | 'auxiliar' | 'admin_wms' | 'auditoria_lectura' | 'autoriza_salidas_sin_venta' | 'conductor' | 'auxiliar_transporte' | 'facturacion'
+export type RolDemo = 'direccion_tecnica' | 'asistente_dt' | 'jefe_almacen' | 'jefe_transporte' | 'reemplazante_jefe' | 'auxiliar' | 'admin_wms' | 'auditoria_lectura' | 'autoriza_salidas_sin_venta' | 'conductor' | 'auxiliar_transporte' | 'facturacion' | 'gestor_devoluciones' | 'aprobador_devoluciones'
 
 import { hoyLima } from '../lib/hoy-lima'
 

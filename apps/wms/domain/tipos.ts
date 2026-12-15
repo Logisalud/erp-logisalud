@@ -36,6 +36,8 @@ export type Rol =
   | 'usuario_cliente'
   | 'dt_cliente'
   | 'facturacion'
+  | 'gestor_devoluciones'
+  | 'aprobador_devoluciones'
 
 export type Accion =
   | 'ver'
@@ -73,6 +75,9 @@ export type Accion =
   | 'crear_orden_venta_manual'
   | 'entregar_al_transportista_cliente'
   | 'facturar'
+  | 'gestionar_devoluciones'
+  | 'aprobar_devoluciones'
+  | 'registrar_nota_devolucion'
 
 export interface Propietario {
   id: string

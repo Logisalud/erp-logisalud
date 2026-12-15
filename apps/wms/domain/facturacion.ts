@@ -314,7 +314,7 @@ export function payloadComprobante(c: Pick<ComprobanteVista, 'tipo' | 'serie' | 
     condiciones_de_pago: c.formaPago === 'CREDITO' ? `CRÉDITO ${c.diasCredito} DÍAS` : 'CONTADO',
     medio_de_pago: c.formaPago === 'CREDITO' ? 'CREDITO' : 'CONTADO',
     items: c.lineas.map((l) => ({
-      unidad_de_medida: l.unidad || 'NIU', codigo: l.productoCodigo, descripcion: descripcionConLote(l.descripcion, l.lote, l.vence), cantidad: l.cantidad,
+      unidad_de_medida: 'NIU', codigo: l.productoCodigo, descripcion: descripcionConLote(l.descripcion, l.lote, l.vence), cantidad: l.cantidad,
       valor_unitario: l.valorUnitario, precio_unitario: l.bonificacion ? r4(l.valorUnitario * (1 + (l.afectacion === 'GRAVADO' ? l.tasaIgv : 0) / 100)) : l.precioUnitario,
       subtotal: l.subtotal, tipo_de_igv: TIPO_IGV(l), igv: l.igv, total: l.total, anticipo_regularizacion: false,
     })),
