@@ -1,6 +1,7 @@
 import type { Rol } from './tipos'
 import { puedeCrearProducto, puedeEditarRegulatorio } from './permisos'
 import { parsearVencimiento } from './fechas'
+import { rsNoAplica } from './regulatorio'
 
 export interface EntradaProducto {
   codigo: string
@@ -31,7 +32,7 @@ export function validarEntradaProducto(e: EntradaProducto): { ok: true; rsVence?
     if (!f) errores.rsVence = 'No entiendo esa fecha. Usa 30/06/2030, 2030-06-30 o 06/2030.'
     else rsVence = f.fecha
   }
-  if (e.registroSanitario?.trim() && !e.rsVence?.trim()) errores.rsVence = 'Falta el vencimiento del registro sanitario.'
+  if (e.registroSanitario?.trim() && !rsNoAplica(e.registroSanitario) && !e.rsVence?.trim()) errores.rsVence = 'Falta el vencimiento del registro sanitario.'
   return Object.keys(errores).length ? { ok: false, errores } : { ok: true, rsVence }
 }
 
@@ -107,7 +108,7 @@ export function validarEdicionRegulatoria(
   }
   const registro = datos.registroSanitario !== undefined ? datos.registroSanitario.trim() : actual?.registroSanitario
   const vence = datos.rsVence !== undefined ? datos.rsVence.trim() : actual?.rsVence
-  if (registro && !vence) errores.rsVence = 'Falta el vencimiento del registro sanitario.'
+  if (registro && !rsNoAplica(registro) && !vence) errores.rsVence = 'Falta el vencimiento del registro sanitario.'
   return Object.keys(errores).length ? { ok: false, errores } : { ok: true, datos: out }
 }
 

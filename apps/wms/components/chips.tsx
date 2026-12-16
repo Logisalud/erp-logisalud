@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Ban, PackageOpen, CheckCircle2, Undo2, CircleDashed, Clock, Hourglass, MessageSquareWarning, ShieldAlert, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { ArrowLeftRight, Ban, PackageOpen, CheckCircle2, Undo2, CircleDashed, Clock, MinusCircle, Hourglass, MessageSquareWarning, ShieldAlert, ShieldCheck, TriangleAlert } from 'lucide-react'
 import type { Estado } from '@/domain/tipos'
 import type { SituacionRS } from '@/domain/regulatorio'
 import { ETIQUETA_ESTADO } from '@/domain/estados'
@@ -28,6 +28,7 @@ export function ChipRS({ situacion, className = '' }: { situacion: SituacionRS; 
     POR_VENCER: { cls: 'border-amber-300 bg-amber-50 text-amber-900', Icono: Clock, t: 'Por vencer' },
     VENCIDO: { cls: 'border-red-200 bg-red-50 text-red-800', Icono: ShieldAlert, t: 'Registro vencido' },
     SIN_DATO: { cls: 'border-gray-200 bg-gray-100 text-gray-700', Icono: CircleDashed, t: 'Sin registro' },
+    NO_APLICA: { cls: 'border-teal-200 bg-teal-50 text-teal-900', Icono: MinusCircle, t: 'No lleva registro' },
   }[situacion]
   return (
     <span className={`${base} ${m.cls} ${className}`}>

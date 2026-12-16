@@ -433,3 +433,10 @@ Reglas 3, 6 y 7 de Gerencia (28-nov-2026). **(3)** Al firmar Katia el acta organ
 - La lista de Productos filtra por proveedor (el que Compras le puso: `catalogo.productos.proveedor_id` + nombre de `wms.v_proveedores`, solo lectura), con la opción «Sin proveedor en Compras». La búsqueda de texto también encuentra por proveedor y por código BO; el proveedor se ve bajo el código.
 - «Descargar Excel» (`/productos/exportar`) baja exactamente lo que se ve (mismos filtros, mismo orden): código, código BO, descripción, presentación, marca, principio activo, proveedor, estado, registro sanitario, vencimiento (como fecha), situación, fabricante, forma, concentración, condición, estado de la ficha y qué le falta.
 - Filtros y filas en `domain/lista-productos.ts` (la pantalla y el Excel usan lo mismo); Excel en `services/xlsx/productos.ts`. Pruebas: `tests/domain/lista-productos.test.ts`, `tests/services/xlsx-productos.test.ts` y E2E en `e2e/flujos.spec.ts`.
+
+## Registro sanitario «NO APLICA» = el producto no lleva registro (0091, 2026-12-16, sin aplicar)
+
+- Regla de Gerencia (Sebas, 16-dic): si la ficha dice «NO APLICA» en el registro sanitario, el producto no lleva registro. Es un dato completo: no pide vencimiento y no bloquea aprobar sus lotes. Un registro de verdad sin vencimiento sigue bloqueando.
+- Dominio: `rsNoAplica` y la situación `NO_APLICA` («No lleva registro», chip y filtro de Productos) en `domain/regulatorio.ts`; `datosFaltantes`, `puedeAprobarse` y la validación al guardar la respetan.
+- Base (0091, parches por texto, sin funciones nuevas): `producto_completo`, `validar_movimiento`, `validar_carga_inicial`, `editar_regulatorio`, `crear_producto`, `validar_producto`. Pruebas: `tests/db/registro-no-aplica.test.ts` (ventana del piloto y con la 0008 al final) y `tests/domain/regulatorio.test.ts`.
+- Datos: el 16-dic se cargaron en producción los datos no bloqueantes del Excel de fichas (81 productos, motivo «Carga desde el Excel de fichas enviado por Gerencia (16-dic-2026)»). Con la 0091 aplicada falta poner «NO APLICA» en DRN031 (los hisopos DHP300–306 ya lo tienen).

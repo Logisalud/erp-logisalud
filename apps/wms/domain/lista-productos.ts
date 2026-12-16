@@ -5,8 +5,8 @@ import { datosVacios, productoCompleto, situacionRS, type CampoFicha, type Situa
 
 export type ProductoLista = Producto & { reg?: Regulatorio }
 
-export const SITUACIONES_RS: readonly SituacionRS[] = ['VENCIDO', 'POR_VENCER', 'VIGENTE', 'SIN_DATO']
-export const ETIQUETA_SITUACION_RS: Record<SituacionRS, string> = { VENCIDO: 'Vencido', POR_VENCER: 'Por vencer', VIGENTE: 'Vigente', SIN_DATO: 'Sin registro' }
+export const SITUACIONES_RS: readonly SituacionRS[] = ['VENCIDO', 'POR_VENCER', 'VIGENTE', 'SIN_DATO', 'NO_APLICA']
+export const ETIQUETA_SITUACION_RS: Record<SituacionRS, string> = { VENCIDO: 'Vencido', POR_VENCER: 'Por vencer', VIGENTE: 'Vigente', SIN_DATO: 'Sin registro', NO_APLICA: 'No lleva registro' }
 
 /** Valor del filtro para los productos a los que Compras no les puso proveedor. */
 export const SIN_PROVEEDOR = 'ninguno'
@@ -38,7 +38,7 @@ export function proveedoresDeProductos(productos: readonly ProductoLista[]): { o
 /** Aplica los filtros y ordena por descripción. La búsqueda de texto también mira el proveedor. */
 export function filtrarProductos<T extends ProductoLista>(productos: readonly T[], f: FiltrosProductos, hoy: string): { prod: T; sit: SituacionRS }[] {
   return productos
-    .map((prod) => ({ prod, sit: situacionRS(prod.reg?.rsVence, hoy) }))
+    .map((prod) => ({ prod, sit: situacionRS(prod.reg?.rsVence, hoy, prod.reg?.registroSanitario) }))
     .filter(({ prod, sit }) => {
       if (f.rs && sit !== f.rs) return false
       if (f.prov === SIN_PROVEEDOR ? !!prod.proveedorId : f.prov && prod.proveedorId !== f.prov) return false

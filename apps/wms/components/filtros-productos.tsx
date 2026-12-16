@@ -6,7 +6,7 @@ import { Search } from 'lucide-react'
 import { SIN_PROVEEDOR } from '@/domain/lista-productos'
 
 const RS = [
-  ['', 'Todos'], ['VENCIDO', 'Vencido'], ['POR_VENCER', 'Por vencer'], ['VIGENTE', 'Vigente'], ['SIN_DATO', 'Sin registro'],
+  ['', 'Todos'], ['VENCIDO', 'Vencido'], ['POR_VENCER', 'Por vencer'], ['VIGENTE', 'Vigente'], ['SIN_DATO', 'Sin registro'], ['NO_APLICA', 'No lleva registro'],
 ] as const
 
 export function FiltrosProductos({ q, rs, prov, proveedores = [], sinProveedor = 0 }: {
