@@ -104,7 +104,7 @@ export function construirPanoramaDemo(hoy: string, datos: DatosDemo = datosDemoA
     else reg = base
     return {
       id: `prod:${n}`, codigo: `DEMO-${String(n).padStart(3, '0')}`, descripcion: x.desc, presentacion: x.pres,
-      marca: x.marca, principioActivo: x.pa, unidadMedida: x.um, estado: 'activo' as const, reg,
+      marca: x.marca, principioActivo: x.pa, unidadMedida: x.um, estado: 'activo' as const, reg, ...proveedorDemo(n),
     }
   })
 
@@ -190,6 +190,14 @@ export function construirPanoramaDemo(hoy: string, datos: DatosDemo = datosDemoA
  * Odoo no trae registro sanitario: cada producto lleva uno de DEMOSTRACIÓN (RS-DEMO-…), con los mismos cuatro casos de siempre
  * (por vencer, por vencer, vencido, sin registro) para que se vean las alertas regulatorias.
  */
+/** Proveedor de prueba: tres proveedores ficticios y uno de cada cinco productos sin proveedor (como pasa en Compras). */
+function proveedorDemo(n: number): { proveedorId?: string; proveedor?: string } {
+  if (n % 5 === 0) return {}
+  const lista = [['prov:demo-1', 'Droguería Demo Norte S.A.C.'], ['prov:demo-2', 'Laboratorio Demo Andino S.A.'], ['prov:demo-3', 'Distribuidora Demo Sur E.I.R.L.']] as const
+  const [proveedorId, proveedor] = lista[n % 3]
+  return { proveedorId, proveedor }
+}
+
 function productosYStockOdoo(hoy: string): Pick<Panorama, 'productos' | 'lotes' | 'saldos'> {
   const idProducto = new Map<string, string>()
   const productos: ProductoConReg[] = PRODUCTOS_ODOO.map((x, i) => {
@@ -204,7 +212,7 @@ function productosYStockOdoo(hoy: string): Pick<Panorama, 'productos' | 'lotes' 
     else if (n === 9) reg = { ...base, rsVence: sumarDias(hoy, 78) }
     else if (n === 15) reg = { ...base, rsVence: sumarDias(hoy, -12) }
     else if (n === 23) reg = { ...base, registroSanitario: undefined, rsVence: undefined }
-    return { id: `prod:${n}`, codigo: x.codigo, descripcion: x.nombre, unidadMedida: 'UNIDAD', estado: 'activo' as const, reg }
+    return { id: `prod:${n}`, codigo: x.codigo, descripcion: x.nombre, unidadMedida: 'UNIDAD', estado: 'activo' as const, reg, ...proveedorDemo(n) }
   })
   const lotes: Lote[] = []
   const saldos: Saldo[] = []

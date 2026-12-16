@@ -1,40 +1,32 @@
 import { sinGemelosBonificacion } from '@/domain/bonificacion'
 import Link from 'next/link'
-import { Boxes, ClipboardList, FilePlus2, SearchX } from 'lucide-react'
+import { Boxes, ClipboardList, Download, FilePlus2, SearchX } from 'lucide-react'
 import { exigirContexto } from '@/lib/contexto'
 import { repositorio } from '@/services/repositorio-actual'
 import { puedeCrearProducto } from '@/domain/permisos'
-import { datosFaltantes, productoCompleto, situacionRS, type SituacionRS } from '@/domain/regulatorio'
+import { datosFaltantes, productoCompleto } from '@/domain/regulatorio'
 import { modoPilotoActivo } from '@/lib/modo-piloto'
 import { puedeEditarRegulatorio } from '@/domain/permisos'
-import { puntaje } from '@/domain/busqueda'
+import { filtrarProductos, filtrosProductosDeUrl, proveedoresDeProductos } from '@/domain/lista-productos'
 import { formatoFecha } from '@/domain/fechas'
 import { ChipRS } from '@/components/chips'
 import { FiltrosProductos } from '@/components/filtros-productos'
 
 export const metadata = { title: 'Productos — WMS LOGISALUD' }
 
-const RS: SituacionRS[] = ['VENCIDO', 'POR_VENCER', 'VIGENTE', 'SIN_DATO']
-
 export default async function PaginaProductos({
   searchParams,
-}: { searchParams: { q?: string; rs?: string; creado?: string } }) {
+}: { searchParams: { q?: string; rs?: string; prov?: string; creado?: string } }) {
   const ctx = await exigirContexto()
   const [p, piloto] = await Promise.all([repositorio().panorama(), modoPilotoActivo()])
   const porCompletar = sinGemelosBonificacion(p.productos).filter((x) => !productoCompleto(x.reg, p.camposFichaObligatorios)).length
-  const q = (searchParams.q ?? '').trim()
-  const rs = RS.find((v) => v === searchParams.rs)
+  const f = filtrosProductosDeUrl(searchParams)
+  const { q, rs, prov } = f
+  const proveedores = proveedoresDeProductos(p.productos)
+  const filas = filtrarProductos(p.productos, f, p.hoy)
+  const paramsDescarga = new URLSearchParams(Object.entries({ q, rs, prov }).filter((e): e is [string, string] => !!e[1])).toString()
 
-  const filas = p.productos
-    .map((prod) => ({ prod, sit: situacionRS(prod.reg?.rsVence, p.hoy) }))
-    .filter(({ prod, sit }) => {
-      if (rs && sit !== rs) return false
-      if (q && Math.max(puntaje(q, prod.descripcion), puntaje(q, prod.codigo), puntaje(q, prod.principioActivo ?? ''), puntaje(q, prod.reg?.registroSanitario ?? '')) === 0) return false
-      return true
-    })
-    .sort((a, b) => a.prod.descripcion.localeCompare(b.prod.descripcion, 'es'))
-
-  const hayFiltros = !!(q || rs)
+  const hayFiltros = !!(q || rs || prov)
 
   return (
     <div className="space-y-5">
@@ -58,11 +50,18 @@ export default async function PaginaProductos({
         </Link>
       )}
 
-      <FiltrosProductos q={q} rs={rs} />
+      <FiltrosProductos q={q} rs={rs} prov={prov} proveedores={proveedores.opciones} sinProveedor={proveedores.sinProveedor} />
 
-      <p className="text-sm text-gray-600" aria-live="polite" data-testid="conteo-productos">
-        {filas.length === p.productos.length ? `${filas.length} productos` : `${filas.length} de ${p.productos.length} productos`}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-gray-600" aria-live="polite" data-testid="conteo-productos">
+          {filas.length === p.productos.length ? `${filas.length} productos` : `${filas.length} de ${p.productos.length} productos`}
+        </p>
+        {filas.length > 0 && (
+          <a href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/productos/exportar${paramsDescarga ? `?${paramsDescarga}` : ''}`} className="btn-secondary btn-sm" data-testid="descargar-productos" download>
+            <Download className="h-4 w-4" aria-hidden />Descargar Excel
+          </a>
+        )}
+      </div>
 
       {filas.length === 0 ? (
         <div className="rounded-lg border border-gray-200 bg-white px-6 py-12 text-center" data-testid="productos-vacio">
@@ -88,7 +87,7 @@ export default async function PaginaProductos({
                   <tr key={prod.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3">
                       <Link href={`/productos/${prod.id}`} className="font-medium text-gray-900 hover:underline">{prod.descripcion}</Link>{!productoCompleto(prod.reg, p.camposFichaObligatorios) && <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900" data-testid="chip-pendiente-dt" title={`Falta: ${datosFaltantes(prod.reg, p.camposFichaObligatorios).join(', ')}`}><ClipboardList className="h-3 w-3" aria-hidden />Pendiente de Dirección Técnica</span>}
-                      <p className="text-xs text-gray-600">{prod.codigo}{prod.presentacion ? ` · ${prod.presentacion}` : ''}</p>
+                      <p className="text-xs text-gray-600">{prod.codigo}{prod.presentacion ? ` · ${prod.presentacion}` : ''}{prod.proveedor ? ` · ${prod.proveedor}` : ''}</p>
                     </td>
                     <td className="tabular px-4 py-3 text-gray-800">{prod.reg?.registroSanitario ?? '—'}</td>
                     <td className="px-4 py-3">
@@ -106,7 +105,7 @@ export default async function PaginaProductos({
               <li key={prod.id}>
                 <Link href={`/productos/${prod.id}`} className="block rounded-lg border border-gray-200 bg-white p-4 active:bg-gray-50">
                   <p className="font-medium text-gray-900">{prod.descripcion}</p>
-                  <p className="text-xs text-gray-600">{prod.codigo}{prod.presentacion ? ` · ${prod.presentacion}` : ''}</p>
+                  <p className="text-xs text-gray-600">{prod.codigo}{prod.presentacion ? ` · ${prod.presentacion}` : ''}{prod.proveedor ? ` · ${prod.proveedor}` : ''}</p>
                   <p className="tabular mt-2 text-sm text-gray-800">RS {prod.reg?.registroSanitario ?? '—'} · vence {formatoFecha(prod.reg?.rsVence)}</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {prod.reg && <ChipRS situacion={sit} />}
