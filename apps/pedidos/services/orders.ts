@@ -1158,3 +1158,24 @@ export async function deleteDraftOrder(orderId: string, actor: string): Promise<
 
   return { ok: true };
 }
+
+/**
+ * Cancela un pedido ya enviado.
+ *
+ * La regla vive entera en `pedidos.cancel_order` (migración 1083): motivo
+ * obligatorio y con sentido, quién puede, y desde qué estados. Acá no se
+ * re-implementa nada — sólo se la llama y se deja que el error suba con su
+ * mensaje, que está escrito para que lo lea el vendedor.
+ *
+ * Por qué importa el motivo: el WMS DESCARTA una cancelación que llega sin
+ * él (`docs/wms/salidas/contrato-pedidos-wms.md`). El vendedor creería que
+ * canceló y el almacén seguiría preparando el pedido.
+ */
+export async function cancelOrder(orderId: string, motivo: string): Promise<void> {
+  const supabase = createClient();
+  const { error } = await supabase.rpc("cancel_order", {
+    p_order_id: orderId,
+    p_motivo: motivo,
+  });
+  if (error) throw new Error(error.message);
+}

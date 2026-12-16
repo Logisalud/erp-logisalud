@@ -16,6 +16,7 @@ import { DeudaDelClienteAviso } from "./deuda-del-cliente";
 import { OrderHeader } from "./order-header";
 import { ObservationForm } from "./observation-form";
 import { DeleteDraftButton } from "./delete-draft-button";
+import { CancelOrderButton } from "./cancel-order-button";
 import {
   displayNombreProducto,
   esOfrecibleEnPedido,
@@ -412,6 +413,34 @@ export default async function OrderDetailPage({
           <ObservationForm orderId={order.id} />
         </div>
       </section>
+      )}
+
+      {/*
+        Cancelar.
+
+        Hasta dic-2026 un pedido enviado que el cliente ya no quería no
+        tenía salida: se quedaba esperando para siempre. El contrato con el
+        WMS define la cancelación desde hace meses y su bandeja ya sabe
+        recibirla — faltaba que Pedidos pudiera hacerla.
+
+        Un pedido YA DESPACHADO no se cancela: salió del almacén, y eso es
+        una devolución, que es otra cosa y vive en el WMS. Por eso el
+        bloque no aparece ahí. Un borrador tampoco lo necesita: se borra.
+
+        Quién puede lo decide `pedidos.cancel_order`: el vendedor dueño,
+        control de pedidos o un administrador. El botón se muestra a
+        cualquiera que vea el pedido y, si no le corresponde, la base lo
+        frena con su mensaje — mismo criterio que el borrado del borrador.
+      */}
+      {!isDraft && order.estado !== "DISPATCHED" && order.estado !== "CANCELLED" && (
+        <section className="panel p-4">
+          <h3 className="text-lg text-slate-900">Cancelar</h3>
+          <p className="mb-3 mt-1 text-sm text-slate-600">
+            Si el cliente ya no lo quiere, se cancela acá. El almacén se entera y suelta lo que
+            tuviera preparado.
+          </p>
+          <CancelOrderButton orderId={order.id} />
+        </section>
       )}
     </div>
   );
