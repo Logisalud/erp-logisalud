@@ -12,7 +12,7 @@ vi.mock('@/app/acciones-devoluciones', () => acciones)
 
 import { ListaCasos } from '@/components/devoluciones/lista-casos'
 import { FormCaso } from '@/components/devoluciones/form-caso'
-import { PanelVerificar } from '@/components/devoluciones/recepcion'
+import { FormConteo, PanelVerificar } from '@/components/devoluciones/recepcion'
 import { BandejaAvisos } from '@/components/devoluciones/avisos'
 import { PistaFactura } from '@/components/devoluciones/nota'
 import { FormCanje, FormHitoGreen, FormProgramarRecojo, GenerarEnlace } from '@/components/devoluciones/acciones-caso'
@@ -199,5 +199,29 @@ describe('devoluciones — fase B en la ficha', () => {
     const verificado = caso({ estado: 'VERIFICADO', verificacion: { por: { nombre: 'X' }, en: '2026-12-01T10:00:00Z' } })
     render(<ListaCasos casos={[verificado]} roles={['gestor_devoluciones']} actorId="u1" hoy="2026-12-14" diasAlertaNc={2} />)
     expect(screen.getAllByTestId('chip-nota-demorada').length).toBeGreaterThan(0)
+  })
+
+  it('conteo: «=» pone lo esperado, avisa la diferencia, el estado exterior es de un toque y cuenta las líneas listas', async () => {
+    acciones.registrarConteoAccion.mockResolvedValue({ ok: true })
+    const c = caso({ estado: 'APROBADO', lineas: [
+      { id: 'l1', productoCodigo: 'P-001', producto: 'Paracetamol 500 mg', lote: 'L1', despachada: 10, aDevolver: 4, motivo: 'ERROR_PEDIDO' },
+      { id: 'l2', productoCodigo: 'P-002', producto: 'Ibuprofeno 400 mg', lote: 'L2', despachada: 5, aDevolver: 2, motivo: 'ERROR_PEDIDO' },
+    ] })
+    render(<FormConteo caso={c} />)
+    expect(screen.getByTestId('progreso-conteo')).toHaveTextContent('0 de 2 líneas listas')
+    const [l1, l2] = screen.getAllByTestId('linea-conteo')
+    fireEvent.click(within(l1).getByTestId('llego-completo'))
+    expect(within(l1).getByTestId('cantidad-recibida')).toHaveValue(4)
+    expect(within(l1).getByTestId('diferencia-linea')).toHaveTextContent('Coincide con lo esperado')
+    fireEvent.click(within(l1).getByLabelText(/Buen estado/))
+    expect(within(l1).getByLabelText(/Buen estado/)).toBeChecked()
+    fireEvent.change(within(l2).getByTestId('cantidad-recibida'), { target: { value: '1' } })
+    expect(within(l2).getByTestId('diferencia-linea')).toHaveTextContent('Faltan 1')
+    fireEvent.click(within(l2).getByLabelText(/Empaque dañado/))
+    expect(screen.getByTestId('progreso-conteo')).toHaveTextContent('2 de 2 líneas listas')
+    fireEvent.click(screen.getByTestId('guardar-conteo'))
+    await waitFor(() => expect(acciones.registrarConteoAccion).toHaveBeenCalledWith('c1', [
+      { lineaId: 'l1', recibida: 4, estadoExterior: 'BUEN_ESTADO' }, { lineaId: 'l2', recibida: 1, estadoExterior: 'EMPAQUE_DANADO' },
+    ]))
   })
 })

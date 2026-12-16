@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { CheckCircle2, FileText, Hourglass, XCircle } from 'lucide-react'
-import { ETIQUETA_ESTADO_COMPROBANTE, ETIQUETA_TIPO_COMPROBANTE, MOTIVOS_NOTA_CREDITO, descripcionConLote, fechaCorta, formatoSoles, type ComprobanteVista, type EstadoComprobante, type LineaComprobante, type TotalesComprobante } from '@/domain/facturacion'
+import { CAUSAS_NOTA_CREDITO, ETIQUETA_ESTADO_COMPROBANTE, ETIQUETA_TIPO_COMPROBANTE, MOTIVOS_NOTA_CREDITO, descripcionConLote, fechaCorta, formatoSoles, type ComprobanteVista, type EstadoComprobante, type LineaComprobante, type TotalesComprobante } from '@/domain/facturacion'
 import { CHIP_AVISO, CHIP_NEUTRO, CHIP_OK } from '../estilos-opcion'
 
 const base = 'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium leading-none whitespace-nowrap'
@@ -94,7 +94,7 @@ export function BloqueTotales({ t }: { t: TotalesComprobante }) {
 }
 
 type Documento = Pick<ComprobanteVista, 'tipo' | 'cliente' | 'fechaEmision' | 'fechaVencimiento' | 'formaPago' | 'diasCredito' | 'guia' | 'pedidoNumero' | 'vendedorCodigo' | 'observaciones' | 'lineas' | 'totales'> &
-  Partial<Pick<ComprobanteVista, 'salidaNumero' | 'referenciaNumero' | 'motivo' | 'sustento'>>
+  Partial<Pick<ComprobanteVista, 'salidaNumero' | 'referenciaNumero' | 'referenciaFecha' | 'sinPedido' | 'motivo' | 'causa' | 'sustento'>>
 
 /** El comprobante como documento: cabecera en rejilla, ítems en tabla y totales a la derecha. Sin adornos: lo que se va a emitir. */
 export function DocumentoComprobante({ d }: { d: Documento }) {
@@ -109,11 +109,12 @@ export function DocumentoComprobante({ d }: { d: Documento }) {
         <Campo rotulo="Vencimiento"><span className="tabular">{fechaCorta(d.fechaVencimiento)}</span></Campo>
         <Campo rotulo="Forma de pago">{d.formaPago === 'CREDITO' ? `Crédito ${d.diasCredito} días` : 'Contado'}</Campo>
         <Campo rotulo="Guía de remisión"><span className="tabular">{d.guia ?? '—'}</span></Campo>
-        <Campo rotulo="Pedido"><span className="tabular">{d.pedidoNumero ?? '—'}</span>{d.salidaNumero && <span className="block text-xs text-gray-600">{d.salidaNumero}</span>}</Campo>
+        <Campo rotulo="Pedido"><span className="tabular">{d.pedidoNumero ?? '—'}</span>{d.salidaNumero && <span className="block text-xs text-gray-600">{d.salidaNumero}</span>}{d.sinPedido && d.tipo === 'FACTURA' && <span className="block text-xs text-gray-600" data-testid="sin-orden">Sin orden del WMS (no mueve stock)</span>}</Campo>
         <Campo rotulo="COD RP"><span className="tabular">{d.vendedorCodigo ?? '—'}</span></Campo>
         {d.tipo === 'NOTA_CREDITO' && <>
-          <Campo rotulo="Documento relacionado"><span className="tabular">Factura {d.referenciaNumero}</span></Campo>
-          <Campo rotulo="Motivo">{d.motivo ? `${d.motivo} · ${MOTIVOS_NOTA_CREDITO[d.motivo]}` : '—'}</Campo>
+          <Campo rotulo="Documento relacionado"><span className="tabular">Factura {d.referenciaNumero}</span>{d.referenciaFecha && <span className="block text-xs tabular text-gray-600">del {fechaCorta(d.referenciaFecha)}{d.sinPedido ? ' · fuera del WMS' : ''}</span>}</Campo>
+          <Campo rotulo="Motivo SUNAT">{d.motivo ? `${d.motivo} · ${MOTIVOS_NOTA_CREDITO[d.motivo]}` : '—'}</Campo>
+          <Campo rotulo="Por qué se hizo"><span data-testid="causa-nota">{d.causa ? CAUSAS_NOTA_CREDITO[d.causa] : 'Sin causa (antes de la lista)'}</span></Campo>
           <Campo rotulo="Sustento" ancho>{d.sustento}</Campo>
         </>}
       </dl>

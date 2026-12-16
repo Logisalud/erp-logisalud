@@ -14,6 +14,11 @@ const ARCHIVOS = [
   "app/api/integracion/wms/pedidos-listos/route.ts",
   "services/wms-pedidos-listos.ts",
   "domain/wms-pedidos-listos.ts",
+  // Factura y nota de crédito sin pedido del WMS: también solo lectura.
+  "app/api/integracion/wms/buscar-clientes/route.ts",
+  "app/api/integracion/wms/precios-cliente/route.ts",
+  "services/wms-facturar-sin-pedido.ts",
+  "domain/wms-facturar-sin-pedido.ts",
   // lib/wms-firma.ts queda fuera: usa `.update()` de node:crypto (hash), no de la base.
 ];
 
