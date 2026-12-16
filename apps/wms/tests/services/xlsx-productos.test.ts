@@ -11,7 +11,7 @@ describe('Excel de productos', () => {
     ]
     const buf = await xlsxProductos(filtrarProductos(prods, { q: '' }, '2026-12-16'), undefined, 'Todos los productos')
     const wb = new ExcelJS.Workbook()
-    await wb.xlsx.load(buf)
+    await wb.xlsx.load(buf as unknown as ArrayBuffer)
     const ws = wb.getWorksheet('Productos')!
     expect(ws.getCell('A3').value).toBe('2 productos')
     const cab = (ws.getRow(5).values as unknown[]).slice(1)
