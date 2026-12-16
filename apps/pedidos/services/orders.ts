@@ -63,6 +63,13 @@ export type OrderObservationRow = {
 };
 
 export type OrderDetail = OrderSummary & {
+  /**
+   * La guía con la que el WMS despachó el pedido. Vacía mientras no se
+   * despachó, y también cuando la guía se dio de baja y falta la de
+   * reemplazo — ahí `guia_anulada_motivo` dice por qué.
+   */
+  guia_remision: string | null;
+  guia_anulada_motivo: string | null;
   seller_id: string;
   customer_id: string;
   customer_address_id: string;
@@ -183,7 +190,7 @@ export async function getOrderDetail(orderId: string): Promise<OrderDetail | nul
     .from("orders")
     .select(
       `id, numero, estado, fecha_creacion, fecha_envio, seller_id, customer_id, customer_address_id, payment_terms_id,
-      dias_credito_solicitados, ubigeo_snapshot,
+      dias_credito_solicitados, ubigeo_snapshot, guia_remision, guia_anulada_motivo,
       seller:sellers(nombre_completo),
       customer:customers(razon_social, ruc_o_documento, canal_id, condicion_pago_habitual_id, estado, whatsapp),
       address:customer_addresses(direccion, ubigeo),
