@@ -99,7 +99,10 @@ describe("armarRespuestaContrato", () => {
   });
 
   it("pedido cancelado: versión nueva con estado CANCELLED, motivo y sus líneas como estaban", () => {
-    const cancelado: FilaPedido = { ...base, estado: "CANCELLED", updated_at: "2026-10-15T09:00:00Z" };
+    // La versión la lleva el pedido (migración 1082), ya no se deduce del
+    // historial: cancelar es una versión nueva, y quien la sube es el
+    // trigger de la base, no esta función.
+    const cancelado: FilaPedido = { ...base, estado: "CANCELLED", version: 2, updated_at: "2026-10-15T09:00:00Z" };
     const auxC: DatosAuxiliares = {
       ...aux,
       historial: [

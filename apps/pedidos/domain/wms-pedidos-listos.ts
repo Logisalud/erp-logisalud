@@ -20,6 +20,12 @@ export type FilaPedido = {
   id: string;
   numero: number | null;
   estado: string;
+  /**
+   * La versión que lleva el pedido. Opcional sólo para no romper a quien
+   * arme una fila a mano en una prueba: en la base es NOT NULL con default 1
+   * desde la migración 1082.
+   */
+  version?: number | null;
   fecha_envio: string | null;
   fecha_creacion: string | null;
   updated_at: string;
@@ -185,12 +191,19 @@ export function armarPedidoContrato(
   const historial = aux.historial
     .filter((h) => h.order_id === p.id)
     .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
-  // Cada vez que el pedido entra a "listo" o a "cancelado" cuenta una versión.
-  const version = Math.max(
-    1,
-    historial.filter((h) => h.estado_nuevo === "READY_FOR_OPERATIONS" || h.estado_nuevo === "CANCELLED")
-      .length,
-  );
+  /*
+    La versión sale de la columna (migración 1082), no de contar el
+    historial.
+
+    Antes se deducía: «cada vez que el pedido entra a listo o a cancelado
+    cuenta una versión». El problema es que EDITAR un pedido ya listo no
+    cambia esa cuenta — le quitabas una línea y el WMS seguía viendo la
+    versión 1, así que preparaba lo viejo sin enterarse. El contrato apoya
+    todo su mecanismo de «Cambió: revisar» en este número.
+
+    El `??` cubre una fila vieja o armada a mano; en la base nunca es nulo.
+  */
+  const version = Math.max(1, Number(p.version ?? 1));
   const modificadoEn = historial.reduce((m, h) => masReciente(m, h.fecha), p.updated_at);
 
   const observaciones = aux.observaciones
