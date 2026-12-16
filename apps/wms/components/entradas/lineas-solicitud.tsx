@@ -98,7 +98,7 @@ function FormQuitar({ solicitud, linea, alTerminar }: { solicitud: SolicitudDeta
 
 function TarjetaLinea({ solicitud, linea, hoy, ajustable, quitable }: { solicitud: SolicitudDetalle; linea: LineaSolicitudVista; hoy: string; ajustable: boolean; quitable: boolean }) {
   const [panel, setPanel] = useState<'ninguno' | 'ajuste' | 'quitar'>('ninguno')
-  const sit = situacionRS(linea.rsVence, hoy)
+  const sit = situacionRS(linea.rsVence, hoy, linea.registroSanitario)
   const retirada = linea.cantidad === 0
   const cambio = linea.inicial != null && linea.inicial !== linea.cantidad
 

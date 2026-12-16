@@ -1,6 +1,14 @@
 import type { Regulatorio } from './tipos'
 
-export type SituacionRS = 'VIGENTE' | 'POR_VENCER' | 'VENCIDO' | 'SIN_DATO'
+export type SituacionRS = 'VIGENTE' | 'POR_VENCER' | 'VENCIDO' | 'SIN_DATO' | 'NO_APLICA'
+
+/**
+ * «NO APLICA» en el registro sanitario = el producto no tiene registro sanitario (no lo necesita). Es un dato completo: no pide vencimiento
+ * y no bloquea aprobar sus lotes (Gerencia, 16-dic-2026). La base aplica la misma regla (0091).
+ */
+export function rsNoAplica(registroSanitario: string | undefined | null): boolean {
+  return (registroSanitario ?? '').trim().replace(/\s+/g, ' ').toUpperCase() === 'NO APLICA'
+}
 
 /** Días de aviso antes de que venza el registro sanitario. */
 export const DIAS_AVISO_RS = 90
@@ -11,7 +19,8 @@ export function diasHasta(fecha: string, hoy: string): number {
   return Math.round((Date.parse(`${fecha}T00:00:00Z`) - Date.parse(`${hoy}T00:00:00Z`)) / MS_DIA)
 }
 
-export function situacionRS(rsVence: string | undefined | null, hoy: string): SituacionRS {
+export function situacionRS(rsVence: string | undefined | null, hoy: string, registroSanitario?: string | null): SituacionRS {
+  if (rsNoAplica(registroSanitario)) return 'NO_APLICA'
   if (!rsVence) return 'SIN_DATO'
   const d = diasHasta(rsVence, hoy)
   if (d < 0) return 'VENCIDO'
@@ -47,11 +56,13 @@ export const camposFichaATexto = (campos: readonly CampoFicha[]) => camposFichaD
 /** Lo que falta para poder aprobar un lote (vacío = completo), según los campos que bloquean. */
 export function datosFaltantes(reg: Regulatorio | undefined | null, obligatorios: readonly CampoFicha[] = CAMPOS_FICHA_POR_DEFECTO): string[] {
   const lista = camposFichaDesdeTexto(obligatorios.join(','))
-  return DATOS_PARA_COMPLETAR.filter((d) => lista.includes(d.campo) && !String(reg?.[d.clave] ?? '').trim()).map((d) => d.etiqueta)
+  const sinRegistro = rsNoAplica(reg?.registroSanitario)
+  return DATOS_PARA_COMPLETAR.filter((d) => lista.includes(d.campo) && !(d.campo === 'rs_vence' && sinRegistro) && !String(reg?.[d.clave] ?? '').trim()).map((d) => d.etiqueta)
 }
 /** Los datos de la ficha que siguen vacíos aunque no bloqueen (para invitar a completarlos). */
 export function datosVacios(reg: Regulatorio | undefined | null): string[] {
-  return DATOS_PARA_COMPLETAR.filter((d) => !String(reg?.[d.clave] ?? '').trim()).map((d) => d.etiqueta)
+  const sinRegistro = rsNoAplica(reg?.registroSanitario)
+  return DATOS_PARA_COMPLETAR.filter((d) => !(d.campo === 'rs_vence' && sinRegistro) && !String(reg?.[d.clave] ?? '').trim()).map((d) => d.etiqueta)
 }
 export const productoCompleto = (reg: Regulatorio | undefined | null, obligatorios: readonly CampoFicha[] = CAMPOS_FICHA_POR_DEFECTO): boolean => datosFaltantes(reg, obligatorios).length === 0
 
@@ -61,9 +72,9 @@ export type BloqueoAprobacion =
   | { puede: true }
   | { puede: false; motivo: 'SIN_REGISTRO' | 'RS_VENCIDO' | 'SIN_VALIDAR' | 'INCOMPLETO'; mensaje: string }
 
-/** Un lote solo puede aprobarse con el registro sanitario y su vencimiento cargados, y vigente (D-37: sin segunda validación). */
+/** Un lote solo puede aprobarse con el registro sanitario y su vencimiento cargados, y vigente (D-37: sin segunda validación); «NO APLICA» no pide vencimiento. */
 export function puedeAprobarse(reg: Regulatorio | undefined, hoy: string, obligatorios: readonly CampoFicha[] = CAMPOS_FICHA_POR_DEFECTO): BloqueoAprobacion {
-  if (!reg?.registroSanitario || !reg.rsVence) {
+  if (!reg?.registroSanitario || (!reg.rsVence && !rsNoAplica(reg.registroSanitario))) {
     return {
       puede: false,
       motivo: 'SIN_REGISTRO',

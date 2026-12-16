@@ -28,7 +28,7 @@ export default async function DetalleProducto({ params, searchParams }: { params
   const prod = p.productos.find((x) => x.id === id)
   if (!prod) notFound()
   const reg = prod.reg
-  const sit = situacionRS(reg?.rsVence, p.hoy)
+  const sit = situacionRS(reg?.rsVence, p.hoy, reg?.registroSanitario)
   const stock = filasDeStock(p).filter((f) => f.producto.id === prod.id)
   const total = stock.reduce((n, f) => n + f.saldo.cantidad, 0)
   // código de bonificación (BO): es el mismo producto que su producto normal; sus datos regulatorios son los de ese producto y se editan allí (D-213)

@@ -157,7 +157,7 @@ export function alertasRegulatorias(p: Panorama): AlertasRegulatorias {
   const out: AlertasRegulatorias = { vencidos: [], porVencer: [], sinRegistro: [] }
   for (const prod of p.productos) {
     if (prod.estado !== 'activo' || !prod.reg) continue
-    const s = situacionRS(prod.reg.rsVence, p.hoy)
+    const s = situacionRS(prod.reg.rsVence, p.hoy, prod.reg.registroSanitario)
     if (s === 'VENCIDO') out.vencidos.push(prod)
     else if (s === 'POR_VENCER') out.porVencer.push(prod)
     if (!prod.reg.registroSanitario) out.sinRegistro.push(prod)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { datosFaltantes, productoCompleto, puedeAprobarse, situacionRS, camposFichaDesdeTexto } from '@/domain/regulatorio'
+import { datosFaltantes, datosVacios, productoCompleto, puedeAprobarse, rsNoAplica, situacionRS, camposFichaDesdeTexto } from '@/domain/regulatorio'
+import { validarEdicionRegulatoria } from '@/domain/productos'
 import type { Regulatorio } from '@/domain/tipos'
 
 const reg = (over: Partial<Regulatorio> = {}): Regulatorio => ({
@@ -42,5 +43,26 @@ describe('registro sanitario', () => {
     // 0071: por defecto solo bloquean el registro y su vencimiento
     expect(puedeAprobarse(reg({ fabricante: undefined, concentracion: ' ' }), '2026-10-07').puede).toBe(true)
     expect(datosFaltantes(undefined)).toHaveLength(2)
+  })
+})
+
+describe('«NO APLICA» = el producto no lleva registro sanitario (Gerencia, 16-dic-2026)', () => {
+  const sinRS = reg({ registroSanitario: ' no  aplica ', rsVence: undefined })
+  it('se reconoce sin importar mayúsculas ni espacios', () => {
+    expect(rsNoAplica('NO APLICA')).toBe(true)
+    expect(rsNoAplica(' no  aplica ')).toBe(true)
+    expect(rsNoAplica('EG-1234')).toBe(false)
+    expect(rsNoAplica(undefined)).toBe(false)
+  })
+  it('no pide vencimiento: la ficha está completa y el lote se aprueba', () => {
+    expect(situacionRS(undefined, '2026-12-16', sinRS.registroSanitario)).toBe('NO_APLICA')
+    expect(datosFaltantes(sinRS)).toEqual([])
+    expect(datosVacios(sinRS)).toEqual([])
+    expect(productoCompleto(sinRS)).toBe(true)
+    expect(puedeAprobarse(sinRS, '2026-12-16').puede).toBe(true)
+  })
+  it('guardar «NO APLICA» sin vencimiento no da error; otro registro sin vencimiento sí', () => {
+    expect(validarEdicionRegulatoria({ registroSanitario: 'NO APLICA', rsVence: '' }, undefined).ok).toBe(true)
+    expect(validarEdicionRegulatoria({ registroSanitario: 'EG-1', rsVence: '' }, undefined).ok).toBe(false)
   })
 })
