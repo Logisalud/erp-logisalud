@@ -18,6 +18,57 @@ export type ResultadoRecepcion =
   | { estado: "DESCARTADO"; motivo: string }
   | { estado: "ERROR"; motivo: string };
 
+/**
+ * Dado el aviso, el pedido al que se refiere. Puede venir por id o sólo por
+ * número.
+ */
+async function pedidoDelAviso(
+  db: ReturnType<typeof createAdminClient>,
+  e: EventoWms,
+): Promise<string | null> {
+  if (e.pedidoId) return e.pedidoId;
+  if (!e.pedidoNumero) return null;
+  const { data } = await db.from("orders").select("id").eq("numero", Number(e.pedidoNumero)).maybeSingle();
+  return (data?.id as string | undefined) ?? null;
+}
+
+/**
+ * Guía dada de baja. Limpia la guía del pedido para que la de reemplazo
+ * —que el contrato dice que va a llegar— se pueda registrar.
+ *
+ * NO reabre el pedido: volver de DISPATCHED a READY_FOR_OPERATIONS es
+ * «anulación de despacho», que `workflows.md` deja fuera de alcance. Y en
+ * el caso 3 del contrato la mercadería YA SALIÓ, así que reabrir sería
+ * mentir. Lo que decide Pedidos sobre la factura (anularla dentro de los 7
+ * días o emitir una nota de crédito) es una decisión de personas, no de
+ * esto: el aviso queda guardado con su caso y su motivo.
+ */
+async function aplicarGuiaAnulada(
+  db: ReturnType<typeof createAdminClient>,
+  e: EventoWms,
+): Promise<{ aplicado: boolean; motivo: string | null }> {
+  const orderId = await pedidoDelAviso(db, e);
+  if (!orderId) return { aplicado: false, motivo: `No se encontró el pedido ${e.pedidoNumero ?? ""}.`.trim() };
+
+  const p = e.payload as { caso?: unknown; motivo?: unknown };
+  const { data, error } = await db.rpc("anular_guia_del_pedido", {
+    p_order_id: orderId,
+    p_guia: e.guia,
+    p_caso: p.caso == null ? null : String(p.caso),
+    p_motivo: typeof p.motivo === "string" ? p.motivo : null,
+  });
+  if (error) return { aplicado: false, motivo: error.message };
+
+  const r = data as { resultado?: string; guia_vigente?: string | null } | null;
+  if (r?.resultado === "GUIA_ANULADA") return { aplicado: true, motivo: null };
+  if (r?.resultado === "NO_ERA_LA_VIGENTE") {
+    // El WMS dio de baja una guía que el pedido ya había reemplazado. Está
+    // bien: se deja dicho y no se toca nada.
+    return { aplicado: true, motivo: `La guía ${e.guia} ya no era la vigente del pedido (hoy tiene ${r.guia_vigente ?? "ninguna"}).` };
+  }
+  return { aplicado: false, motivo: `Respuesta inesperada al anular la guía: ${JSON.stringify(data)}` };
+}
+
 /** Las líneas de la guía, tal como las manda el WMS. */
 type LineaGuia = { producto_codigo?: unknown; lote?: unknown; vence?: unknown; cantidad?: unknown };
 
@@ -34,12 +85,7 @@ async function aplicarGuiaEmitida(
   const lineas = Array.isArray(e.payload.lineas) ? (e.payload.lineas as LineaGuia[]) : [];
   if (lineas.length === 0) return { aplicado: false, motivo: "El aviso no trae líneas de la guía." };
 
-  // El pedido puede venir identificado por id o sólo por número.
-  let orderId = e.pedidoId;
-  if (!orderId && e.pedidoNumero) {
-    const { data } = await db.from("orders").select("id").eq("numero", Number(e.pedidoNumero)).maybeSingle();
-    orderId = (data?.id as string | undefined) ?? null;
-  }
+  const orderId = await pedidoDelAviso(db, e);
   if (!orderId) return { aplicado: false, motivo: `No se encontró el pedido ${e.pedidoNumero ?? ""}.`.trim() };
 
   const { data, error } = await db.rpc("despachar_desde_wms", {
@@ -53,8 +99,13 @@ async function aplicarGuiaEmitida(
   const r = data as { resultado?: string } | null;
   // YA_DESPACHADO también cuenta como aplicado: el pedido está cerrado, que
   // es lo que el aviso pedía. Reintentarlo no va a cambiar nada.
-  if (r?.resultado === "DESPACHADO" || r?.resultado === "YA_DESPACHADO") {
-    return { aplicado: true, motivo: r.resultado === "YA_DESPACHADO" ? "El pedido ya estaba despachado." : null };
+  // GUIA_REEMPLAZADA es el caso de una guía dada de baja y reemitida.
+  if (r?.resultado === "DESPACHADO" || r?.resultado === "YA_DESPACHADO" || r?.resultado === "GUIA_REEMPLAZADA") {
+    const nota =
+      r.resultado === "YA_DESPACHADO" ? "El pedido ya estaba despachado."
+      : r.resultado === "GUIA_REEMPLAZADA" ? `Guía de reemplazo ${e.guia} registrada sobre un despacho ya hecho.`
+      : null;
+    return { aplicado: true, motivo: nota };
   }
   return { aplicado: false, motivo: `Respuesta inesperada al despachar: ${JSON.stringify(data)}` };
 }
@@ -94,11 +145,11 @@ export async function recibirEventoWms(cuerpo: unknown): Promise<ResultadoRecepc
   // motivo ya quedó escrito y no se toca el pedido.
   if (motivo !== null) return { estado: "GUARDADO", eventoId: e.eventoId, aplicado: false, motivo };
 
-  if (e.tipo !== "GUIA_EMITIDA") {
+  if (e.tipo !== "GUIA_EMITIDA" && e.tipo !== "GUIA_ANULADA") {
     return { estado: "GUARDADO", eventoId: e.eventoId, aplicado: false, motivo: `${e.tipo}: todavía no se aplica.` };
   }
 
-  const r = await aplicarGuiaEmitida(db, e);
+  const r = e.tipo === "GUIA_ANULADA" ? await aplicarGuiaAnulada(db, e) : await aplicarGuiaEmitida(db, e);
   await db
     .from("wms_eventos")
     .update({

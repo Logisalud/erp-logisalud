@@ -298,6 +298,24 @@ export default async function OrderDetailPage({
               [fulfillment.vehicle?.nombre, fulfillment.driver?.nombre].filter(Boolean).join(" · ") ??
               "—"}
           </p>
+          {/*
+            La guía de remisión. La emite el WMS y llega por el aviso; nadie
+            la digita acá. Si se dio de baja, el pedido queda sin guía
+            vigente y el WMS va a emitir otra: se dice en vez de mostrar un
+            hueco, que se leería como un error del sistema.
+          */}
+          <p className="mt-1 text-sm text-slate-600">
+            Guía de remisión:{" "}
+            {order.guia_remision ? (
+              <span className="font-medium text-slate-900">{order.guia_remision}</span>
+            ) : order.guia_anulada_motivo ? (
+              <span className="text-amber-700">
+                sin guía vigente — {order.guia_anulada_motivo}. El almacén va a emitir una nueva.
+              </span>
+            ) : (
+              "—"
+            )}
+          </p>
           <ul className="mt-3 flex flex-col gap-1 text-sm">
             {fulfillment.fulfillment_items.map((fi, idx) => {
               const pedida = Number(fi.order_item?.cantidad ?? 0);
