@@ -105,7 +105,18 @@ jobs:
     # (docs/wms/gate-0.md §G.1). El contenedor de desarrollo solo trae Postgres 16: la prueba en 17 corre en CI.
     services:
       postgres:
-        image: postgres:17
+        # El espejo público de AWS, no Docker Hub.
+        #
+        # Docker Hub capa los pulls anónimos por IP, y los runners de GitHub
+        # comparten IPs entre miles de proyectos: cuando esa cuota se agota,
+        # el job muere en «Initialize containers» con
+        # «429 Too Many Requests» antes de correr una sola prueba. Pasó el
+        # 16-dic-2026 y dejó `main` en rojo.
+        #
+        # Es la MISMA imagen oficial de Postgres, servida por el espejo
+        # público de AWS, que no capa. Los runners de GitHub corren en AWS,
+        # así que además la bajan de más cerca.
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_PASSWORD: wms_test
           POSTGRES_USER: wms_test
