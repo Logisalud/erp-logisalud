@@ -419,3 +419,9 @@ Reglas 3, 6 y 7 de Gerencia (28-nov-2026). **(3)** Al firmar Katia el acta organ
 - El conductor puede deshacer el rechazo con un motivo corto («El cliente ya aceptó: deshacer rechazo»): solo con la ruta sin cerrar (EN_RUTA o PENDIENTE_CIERRE, que vuelve a EN_RUTA) y si no se abrió un caso de devolución de esa orden después del rechazo. Nada se borra: evento RECHAZO_DESHECHO enlazado al rechazo; la parada vuelve a «Llegué»; el aviso al Jefe de Transporte queda atendido; Natalia recibe «Rechazo deshecho».
 - Un rechazo deshecho deja de contar en Mis rutas, el cierre de la ruta, la Orden de Salida (entregada / no entregada), el LS-FR.43.03 y el seguimiento del cliente.
 - Pruebas: base (`tests/db/rechazo-deshecho.test.ts`, `aislamiento`), dominio (`mis-rutas`) y componentes (`mis-rutas`). La 0089 se aplica a mano.
+
+## Productos: filtro por proveedor y descarga en Excel (2026-12-16, sin migración)
+
+- La lista de Productos filtra por proveedor (el que Compras le puso: `catalogo.productos.proveedor_id` + nombre de `wms.v_proveedores`, solo lectura), con la opción «Sin proveedor en Compras». La búsqueda de texto también encuentra por proveedor y por código BO; el proveedor se ve bajo el código.
+- «Descargar Excel» (`/productos/exportar`) baja exactamente lo que se ve (mismos filtros, mismo orden): código, código BO, descripción, presentación, marca, principio activo, proveedor, estado, registro sanitario, vencimiento (como fecha), situación, fabricante, forma, concentración, condición, estado de la ficha y qué le falta.
+- Filtros y filas en `domain/lista-productos.ts` (la pantalla y el Excel usan lo mismo); Excel en `services/xlsx/productos.ts`. Pruebas: `tests/domain/lista-productos.test.ts`, `tests/services/xlsx-productos.test.ts` y E2E en `e2e/flujos.spec.ts`.

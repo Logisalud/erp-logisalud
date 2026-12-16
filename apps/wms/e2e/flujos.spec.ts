@@ -278,6 +278,25 @@ test.describe('productos y registro sanitario', () => {
     await capturar(page, info, 'productos-sin-resultados')
   })
 
+  test('filtrar por proveedor y descargar la lista en Excel con los mismos filtros', async ({ page }) => {
+    await entrarComo(page, 'jefe_almacen')
+    await page.goto('/wms/productos')
+    const sel = page.getByTestId('f-proveedor')
+    await expect(sel).toBeVisible()
+    await sel.selectOption({ label: (await sel.locator('option').nth(1).textContent())!.trim() })
+    await expect(page).toHaveURL(/prov=/)
+    await expect(page.getByTestId('conteo-productos')).toContainText(/de \d+ productos/)
+    const enlace = page.getByTestId('descargar-productos')
+    const href = (await enlace.getAttribute('href'))!
+    expect(href).toMatch(/^\/wms\/productos\/exportar\?prov=/)
+    const xlsx = await page.request.get(href)
+    expect(xlsx.status()).toBe(200)
+    expect(xlsx.headers()['content-type']).toContain('spreadsheetml')
+    expect((await xlsx.body()).subarray(0, 2).toString()).toBe('PK')
+    expect(xlsx.headers()['content-disposition']).toContain('Productos')
+    await sinDesborde(page)
+  })
+
   test('el detalle muestra dónde está el producto y su estado por unidad', async ({ page }, info) => {
     await entrarComo(page, 'jefe_almacen')
     await page.goto('/wms/productos?q=dapagliflozina')

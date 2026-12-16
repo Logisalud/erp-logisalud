@@ -37,21 +37,25 @@ export function mapearRegulatorio(r: Fila): Regulatorio {
 
 export class RepositorioSupabase extends DevolucionesSupabase implements Repositorio {
   async panorama(): Promise<Panorama> {
-    const [props, poss, asigs, docs, prods, regs, lotes, saldos, ficha] = await Promise.all([
+    const [props, poss, asigs, docs, prods, regs, lotes, saldos, ficha, provs] = await Promise.all([
       traerTodo('propietarios', 'wms'),
       traerTodo('posiciones', 'wms'),
       traerTodo('asignaciones_posicion', 'wms'),
       traerTodo('documentos_sustento', 'wms'),
-      traerTodo('productos', 'catalogo', 'id, codigo, codigo_bonificacion, descripcion, presentacion, marca, principio_activo, unidad_medida, estado'),
+      traerTodo('productos', 'catalogo', 'id, codigo, codigo_bonificacion, descripcion, presentacion, marca, principio_activo, unidad_medida, estado, proveedor_id'),
       traerTodo('producto_regulatorio', 'wms'),
       traerTodo('lotes', 'wms'),
       traerTodo('saldos', 'wms'),
       crearClienteServidor().schema('wms').from('parametros').select('valor').eq('clave', 'ficha_campos_obligatorios').maybeSingle(),
+      // El nombre del proveedor sale de Compras (solo lectura). Si la vista no está, la lista sigue sin proveedor.
+      traerTodo('v_proveedores', 'wms', 'proveedor_id, nombre').catch(() => [] as Record<string, unknown>[]),
     ])
+    const provPorId = new Map(provs.map((r) => [String(r.proveedor_id), String(r.nombre)]))
     const regPorProducto = new Map(regs.map((r) => [String(r.producto_id), mapearRegulatorio(r)]))
     const productos: ProductoConReg[] = prods.map((r) => ({
       id: String(r.id), codigo: String(r.codigo), descripcion: String(r.descripcion), presentacion: s(r.presentacion),
       marca: s(r.marca), principioActivo: s(r.principio_activo), unidadMedida: String(r.unidad_medida ?? 'UND'), codigoBonificacion: s(r.codigo_bonificacion),
+      proveedorId: s(r.proveedor_id), proveedor: r.proveedor_id ? provPorId.get(String(r.proveedor_id)) : undefined,
       estado: r.estado === 'inactivo' ? 'inactivo' : 'activo', reg: regPorProducto.get(String(r.id)),
     }))
     return {
