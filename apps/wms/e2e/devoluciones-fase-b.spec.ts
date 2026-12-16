@@ -82,7 +82,7 @@ test.describe('devoluciones DEV-01', () => {
     const id = c.url.split('/').pop()
     await page.goto(`/wms/devoluciones/recepcion?caso=${id}`)
     await page.getByTestId('cantidad-recibida').first().fill('1')
-    await page.getByTestId('estado-exterior').first().selectOption('BUEN_ESTADO')
+    await page.getByTestId('estado-exterior').first().getByTestId('exterior-BUEN_ESTADO').click()
     await page.getByTestId('guardar-conteo').click()
     await expect(page.getByTestId('panel-verificar')).toBeVisible()
     await expect(page.getByTestId('no-puedes-verificar')).toBeVisible()
