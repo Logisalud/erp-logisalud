@@ -119,6 +119,13 @@ El aviso de guía emitida a Pedidos lleva `pedido_numero` aunque la orden siga p
 - Devuelve `{ pedidos: [...] }`, hasta 8, los más recientes primero, **sin borradores** (`DRAFT`): `pedidoId`, `numero`, `estado`, `fecha`, `cliente { ruc, razonSocial, direccion, ubigeo }`, `vendedor`.
 - En el WMS, el campo «N.° de pedido» de la orden tipo A busca desde 3 letras y, al elegir, llena el cliente, la dirección, el ubigeo y el vendedor. Se puede seguir escribiendo el número a mano. Un pedido que ya llegó por la bandeja o que ya tiene orden sigue mostrando su aviso.
 
+## Clientes y precios para facturar sin pedido (0090, 15-dic-2026)
+
+Para «Nueva factura» y «Nueva nota de crédito» del WMS. Misma firma HMAC y mismo secreto que `pedidos-listos`; **solo lectura** (no crea pedidos ni toca stock).
+- `GET /api/integracion/wms/buscar-clientes?q=<texto>`: `q` de 2 a 80 caracteres; 8 a 11 dígitos busca el RUC o DNI exacto, lo demás por razón social o nombre comercial. Solo clientes `ACTIVO` o `PENDIENTE_DE_VALIDACION`. Devuelve `{ clientes: [...] }`, hasta 8: `clienteId`, `nombre`, `documento`, `direccion`, `tipoComprobante`, `vendedor { nombre, codigo }`, `condicionPago { nombre, dias }`.
+- `GET /api/integracion/wms/precios-cliente?cliente=<uuid>&q=<texto>`: productos activos por código o descripción (hasta 15) con el precio vigente de la lista del canal del cliente (`precioUnitario`, con IGV; `null` si no está en su lista) y su afectación (`afectacion`, `tasaIgv`). 404 si el cliente no existe.
+- En el WMS el precio se puede cambiar; la pantalla avisa «Precio cambiado» frente al de la lista.
+
 ## Stock del almacén hacia Pedidos (0087, 14-dic-2026) — APAGADO hasta el go-live
 
 Pedidos pregunta y el WMS responde (GET firmado; nada escribe en el otro lado).

@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { armarFactura, armarNotaCredito, faltantesParaEmitir, payloadComprobante, type BorradorFactura, type CausaNotaCredito, type MotivoNotaCredito, validarCausaNota } from '@/domain/facturacion'
+import { armarComprobanteManual, armarFactura, type DatosComprobanteManual, armarNotaCredito, faltantesParaEmitir, payloadComprobante, type BorradorFactura, type CausaNotaCredito, type MotivoNotaCredito, validarCausaNota } from '@/domain/facturacion'
 import { modoPilotoActivo } from '@/lib/modo-piloto'
 import { clienteNubefact, modoNubefactActual, NubefactNoConfigurado } from './nubefact/cliente'
 import { repositorio } from './repositorio-actual'
@@ -40,6 +40,15 @@ export async function crearNotaCredito(facturaId: string, motivo: MotivoNotaCred
   const r = armarNotaCredito({ factura: f, notasPrevias: previas, motivo, cantidades, sustento })
   if (!r.ok) return falla(r.errores.join('. '))
   return repo.crearNotaCredito(facturaId, motivo, causa, sustento.trim(), r.lineas, r.totales, actor)
+}
+
+/** 0090: «Nueva factura» (sin orden, no mueve stock) o «Nueva nota de crédito» de una factura externa. Se vuelve a calcular en el servidor. */
+export async function crearComprobanteManual(d: DatosComprobanteManual, actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
+  const repo = repositorio()
+  const par = await repo.parametrosFacturacion(actor)
+  const r = armarComprobanteManual(d, { hoy: hoyLima(), textoObservaciones: d.tipo === 'FACTURA' ? par.observaciones : '', referencial: par.referencial })
+  if (!r.ok) return falla(r.errores.join('. '))
+  return repo.crearComprobanteManual(r.comprobante, actor)
 }
 
 /**

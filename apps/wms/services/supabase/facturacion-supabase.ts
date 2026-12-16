@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { numeroComprobante, type BorradorFactura, type ComprobanteVista, type ContextoFactura, type EstadoComprobante, type GuiaPendienteAnular, type LineaComprobante, type CausaNotaCredito, type MotivoNotaCredito, type PorFacturarVista, type TipoComprobante, type TotalesComprobante } from '@/domain/facturacion'
+import { numeroComprobante, type BorradorFactura, type ComprobanteManual, type ComprobanteVista, type ContextoFactura, type EstadoComprobante, type GuiaPendienteAnular, type LineaComprobante, type CausaNotaCredito, type MotivoNotaCredito, type PorFacturarVista, type TipoComprobante, type TotalesComprobante } from '@/domain/facturacion'
 import type { LineaGuia } from '@/domain/documentacion'
 import type { ModoNubefact } from '@/domain/guia-electronica'
 import { preciosDePedidos } from '../pedidos/precios-pedido'
@@ -75,7 +75,7 @@ export class FacturacionSupabase extends TransportistasSupabase implements Repos
       cliente: { nombre: String(f.cliente_nombre), documento: String(f.cliente_documento), direccion: String(f.cliente_direccion) }, vendedorCodigo: s(f.vendedor_codigo),
       formaPago: f.forma_pago as ComprobanteVista['formaPago'], diasCredito: Number(f.dias_credito ?? 0), fechaEmision: dia(f.fecha_emision), fechaVencimiento: dia(f.fecha_vencimiento),
       observaciones: String(f.observaciones ?? ''), lineas: (f.lineas ?? []) as LineaComprobante[], totales: totales(f),
-      referenciaId: s(f.referencia_id), referenciaNumero: f.referencia_id ? numeros.get(String(f.referencia_id)) : undefined, motivo: s(f.motivo) as MotivoNotaCredito | undefined, causa: s(f.causa) as CausaNotaCredito | undefined, sustento: s(f.sustento),
+      referenciaId: s(f.referencia_id), referenciaNumero: f.referencia_id ? numeros.get(String(f.referencia_id)) : s(f.referencia_externa), referenciaFecha: f.referencia_fecha ? dia(f.referencia_fecha) : undefined, sinPedido: Boolean(f.sin_pedido), motivo: s(f.motivo) as MotivoNotaCredito | undefined, causa: s(f.causa) as CausaNotaCredito | undefined, sustento: s(f.sustento),
       entorno: s(f.entorno), enlacePdf: s(f.enlace_pdf), enlaceXml: s(f.enlace_xml), enlaceCdr: s(f.enlace_cdr), aceptadaSunat: f.aceptada_sunat == null ? undefined : Boolean(f.aceptada_sunat), error: s(f.error),
       creadoPor: nombres.get(String(f.creado_por)) ?? 'Usuario', creadoEn: String(f.creado_en), emitidoPor: f.emitido_por ? (nombres.get(String(f.emitido_por)) ?? 'Usuario') : undefined, emitidoEn: s(f.emitido_en),
     }))
@@ -100,6 +100,24 @@ export class FacturacionSupabase extends TransportistasSupabase implements Repos
       p_factura: facturaId, p_motivo: motivo, p_causa: causa, p_sustento: sustento,
       p_datos: { cliente_documento: f.cliente.documento, cliente_direccion: f.cliente.direccion, lineas, total_gravada: t.gravada, total_inafecta: t.inafecta, total_gratuita: t.gratuita, total_igv: t.igv, total: t.total },
     })
+    return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true, id: String(data) }
+  }
+
+  async parametrosFacturacion(_actor: Actor): Promise<{ observaciones: string; referencial: number }> {
+    const filas = await traerTodo('parametros', 'wms', 'clave, valor')
+    const par = new Map(filas.map((f) => [String(f.clave), String(f.valor ?? '')]))
+    return { observaciones: par.get('factura_observaciones') ?? '', referencial: Number(par.get('factura_valor_referencial_bonificacion') ?? 0.1) || 0.1 }
+  }
+
+  async crearComprobanteManual(c: ComprobanteManual, _actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
+    const datos = {
+      pedido_numero: c.pedidoNumero ?? null, guia: c.guia ?? null, cliente_documento: c.cliente.documento, cliente_nombre: c.cliente.nombre, cliente_direccion: c.cliente.direccion,
+      vendedor_codigo: c.vendedorCodigo ?? null, forma_pago: c.formaPago, dias_credito: c.diasCredito, fecha_emision: c.fechaEmision, fecha_vencimiento: c.fechaVencimiento,
+      observaciones: c.observaciones, lineas: c.lineas, total_gravada: c.totales.gravada, total_inafecta: c.totales.inafecta, total_gratuita: c.totales.gratuita, total_igv: c.totales.igv, total: c.totales.total,
+    }
+    const { data, error } = c.tipo === 'FACTURA'
+      ? await rpc('crear_factura_sin_pedido', { p_datos: datos })
+      : await rpc('crear_nota_credito_externa', { p_referencia: c.referencia?.numero ?? '', p_fecha: c.referencia?.fecha ?? null, p_motivo: c.motivo ?? null, p_causa: c.causa ?? null, p_sustento: c.sustento ?? '', p_datos: datos })
     return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true, id: String(data) }
   }
 

@@ -146,6 +146,10 @@ export interface ComprobanteVista {
   motivo?: MotivoNotaCredito
   causa?: CausaNotaCredito
   sustento?: string
+  /** 0090: factura emitida sin orden del WMS, o nota de crédito de una factura que no está en el WMS. */
+  sinPedido?: boolean
+  /** 0090: nota de crédito de una factura externa: su fecha. */
+  referenciaFecha?: string
   entorno?: string
   enlacePdf?: string
   enlaceXml?: string
@@ -421,3 +425,140 @@ export function filtrarComprobantes(lista: readonly ComprobanteVista[], f: Filtr
 }
 
 export const formatoSoles = (n: number) => n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+// ── Factura y nota de crédito sin pedido (0090, decisión de Sebas 2026-12-15) ───────────────────────────────────────
+// «Nueva factura» de cero (no mueve stock) y «Nueva nota de crédito» de una factura que no está en el WMS. Mismas series (FFF1 y FC01).
+// El cliente y los productos se buscan en Pedidos; el precio sale de la lista del canal del cliente y se puede cambiar.
+
+/** Un cliente de Pedidos para facturar (contrato «buscar-clientes»). */
+export interface ClienteParaFactura {
+  clienteId: string
+  nombre: string
+  documento: string
+  direccion?: string
+  tipoComprobante: 'FACTURA' | 'BOLETA' | 'FACTURA_O_BOLETA'
+  vendedor?: { nombre?: string; codigo?: string }
+  condicionPago?: { nombre: string; dias: number }
+}
+
+/** Un producto con el precio de la lista del cliente (contrato «precios-cliente»). `precioUnitario` null: no está en su lista. */
+export interface ProductoParaFactura {
+  productoCodigo: string
+  descripcion: string
+  unidad: string
+  precioUnitario: number | null
+  afectacion: Afectacion
+  tasaIgv: number
+}
+
+/** Una línea escrita en la pantalla: el precio viene de la lista y se puede cambiar (`precioLista` guarda el de la lista para avisarlo). */
+export interface LineaManual {
+  productoCodigo: string
+  descripcion: string
+  unidad: string
+  cantidad: number
+  precioUnitario: number
+  afectacion: Afectacion
+  tasaIgv: number
+  precioLista?: number | null
+  lote?: string
+  vence?: string | null
+}
+
+export interface DatosComprobanteManual {
+  tipo: TipoComprobante
+  cliente: { nombre: string; documento: string; direccion: string }
+  vendedorCodigo?: string
+  vendedorNombre?: string
+  diasCredito: number
+  condicionPago?: string
+  fechaEmision: string
+  /** Factura: el pedido o la guía que cita (opcionales, solo texto). */
+  pedidoNumero?: string
+  guia?: string
+  /** Nota de crédito: la factura que modifica (fuera del WMS). */
+  referencia?: { numero: string; fecha: string }
+  motivo?: MotivoNotaCredito
+  causa?: CausaNotaCredito | ''
+  detalle?: string
+  lineas: LineaManual[]
+}
+
+export interface ComprobanteManual {
+  tipo: TipoComprobante
+  cliente: { nombre: string; documento: string; direccion: string }
+  vendedorCodigo?: string
+  formaPago: FormaPago
+  diasCredito: number
+  fechaEmision: string
+  fechaVencimiento: string
+  observaciones: string
+  pedidoNumero?: string
+  guia?: string
+  referencia?: { numero: string; fecha: string }
+  motivo?: MotivoNotaCredito
+  causa?: CausaNotaCredito
+  sustento?: string
+  lineas: LineaComprobante[]
+  totales: TotalesComprobante
+}
+
+/** «f001-00012» → «F001-12»; null si no tiene forma de factura. */
+export function normalizarReferenciaFactura(t: string): string | null {
+  const m = /^(F[A-Z0-9]{3})-0*(\d{1,8})$/.exec(t.trim().toUpperCase().replace(/\s+/g, ''))
+  return m ? `${m[1]}-${Number(m[2])}` : null
+}
+
+/** El precio se cambió respecto de la lista del cliente (para avisarlo en pantalla). */
+export const precioCambiado = (l: Pick<LineaManual, 'precioUnitario' | 'precioLista'>) => l.precioLista != null && Math.abs(l.precioLista - l.precioUnitario) > 0.0001
+
+/** Arma la factura o la nota de crédito escrita en la pantalla. Se calcula igual en el navegador (vista previa) y en el servidor (lo que se guarda). */
+export function armarComprobanteManual(d: DatosComprobanteManual, o: { hoy: string; textoObservaciones: string; referencial?: number }): { ok: true; comprobante: ComprobanteManual } | { ok: false; errores: string[] } {
+  const errores: string[] = []
+  const esNota = d.tipo === 'NOTA_CREDITO'
+  const cliente = { nombre: d.cliente.nombre.trim(), documento: d.cliente.documento.trim(), direccion: d.cliente.direccion.trim() }
+  if (!cliente.nombre) errores.push('Falta la razón social del cliente')
+  if (!/^(10|15|17|20)\d{9}$/.test(cliente.documento)) errores.push('El RUC del cliente no es válido (11 dígitos)')
+  if (!cliente.direccion) errores.push('Falta la dirección fiscal del cliente')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.fechaEmision) || d.fechaEmision > o.hoy) errores.push('La fecha de emisión no puede ser futura')
+  let referencia: ComprobanteManual['referencia']
+  let sustento: string | undefined
+  if (esNota) {
+    const numero = normalizarReferenciaFactura(d.referencia?.numero ?? '')
+    if (!numero) errores.push('Escribe la serie y número de la factura (por ejemplo, F001-1234)')
+    const fecha = d.referencia?.fecha ?? ''
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha > o.hoy) errores.push('Escribe la fecha de la factura (no puede ser futura)')
+    if (numero && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) referencia = { numero, fecha }
+    if (!d.motivo || !(d.motivo in MOTIVOS_NOTA_CREDITO)) errores.push('Elige el motivo SUNAT de la nota de crédito')
+    const mala = validarCausaNota(d.causa ?? '', d.detalle ?? '')
+    if (mala) errores.push(mala)
+    else sustento = sustentoDeNota(d.causa as CausaNotaCredito, d.detalle ?? '')
+  }
+  if (d.lineas.length === 0) errores.push('Agrega al menos un producto')
+  const lineas: LineaComprobante[] = []
+  d.lineas.forEach((l, i) => {
+    const n = i + 1
+    if (!l.productoCodigo.trim() || !l.descripcion.trim()) { errores.push(`Ítem ${n}: falta el código o la descripción`); return }
+    if (!Number.isFinite(l.cantidad) || l.cantidad <= 0) { errores.push(`Ítem ${n} (${l.productoCodigo}): la cantidad debe ser mayor que cero`); return }
+    if (!Number.isFinite(l.precioUnitario) || l.precioUnitario < 0) { errores.push(`Ítem ${n} (${l.productoCodigo}): el precio no es válido`); return }
+    lineas.push(calcularLinea({
+      item: n, productoCodigo: l.productoCodigo.trim(), descripcion: l.descripcion.trim(), unidad: l.unidad.trim() || 'UND', cantidad: l.cantidad,
+      lote: l.lote?.trim() || undefined, vence: l.vence || null, afectacion: l.afectacion, bonificacion: esBonificacion(l.productoCodigo, l.precioUnitario),
+      tasaIgv: l.afectacion === 'GRAVADO' ? l.tasaIgv : 0, precioUnitario: l.precioUnitario,
+    }, o.referencial))
+  })
+  const totales = calcularTotales(lineas)
+  if (!errores.length && totales.total <= 0 && totales.gratuita <= 0) errores.push('El total es cero')
+  if (errores.length) return { ok: false, errores }
+  const dias = esNota ? 0 : Math.max(0, Math.floor(d.diasCredito || 0))
+  return {
+    ok: true,
+    comprobante: {
+      tipo: d.tipo, cliente, vendedorCodigo: d.vendedorCodigo?.trim() || undefined,
+      formaPago: dias > 0 ? 'CREDITO' : 'CONTADO', diasCredito: dias, fechaEmision: d.fechaEmision, fechaVencimiento: sumarDias(d.fechaEmision, dias),
+      observaciones: observacionesDeFactura(d.vendedorCodigo?.trim() || undefined, o.textoObservaciones),
+      pedidoNumero: esNota ? undefined : d.pedidoNumero?.trim() || undefined, guia: esNota ? undefined : d.guia?.trim().toUpperCase() || undefined,
+      referencia, motivo: esNota ? d.motivo : undefined, causa: esNota ? (d.causa as CausaNotaCredito) : undefined, sustento, lineas, totales,
+    },
+  }
+}

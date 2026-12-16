@@ -94,7 +94,7 @@ export function BloqueTotales({ t }: { t: TotalesComprobante }) {
 }
 
 type Documento = Pick<ComprobanteVista, 'tipo' | 'cliente' | 'fechaEmision' | 'fechaVencimiento' | 'formaPago' | 'diasCredito' | 'guia' | 'pedidoNumero' | 'vendedorCodigo' | 'observaciones' | 'lineas' | 'totales'> &
-  Partial<Pick<ComprobanteVista, 'salidaNumero' | 'referenciaNumero' | 'motivo' | 'causa' | 'sustento'>>
+  Partial<Pick<ComprobanteVista, 'salidaNumero' | 'referenciaNumero' | 'referenciaFecha' | 'sinPedido' | 'motivo' | 'causa' | 'sustento'>>
 
 /** El comprobante como documento: cabecera en rejilla, ítems en tabla y totales a la derecha. Sin adornos: lo que se va a emitir. */
 export function DocumentoComprobante({ d }: { d: Documento }) {
@@ -109,10 +109,10 @@ export function DocumentoComprobante({ d }: { d: Documento }) {
         <Campo rotulo="Vencimiento"><span className="tabular">{fechaCorta(d.fechaVencimiento)}</span></Campo>
         <Campo rotulo="Forma de pago">{d.formaPago === 'CREDITO' ? `Crédito ${d.diasCredito} días` : 'Contado'}</Campo>
         <Campo rotulo="Guía de remisión"><span className="tabular">{d.guia ?? '—'}</span></Campo>
-        <Campo rotulo="Pedido"><span className="tabular">{d.pedidoNumero ?? '—'}</span>{d.salidaNumero && <span className="block text-xs text-gray-600">{d.salidaNumero}</span>}</Campo>
+        <Campo rotulo="Pedido"><span className="tabular">{d.pedidoNumero ?? '—'}</span>{d.salidaNumero && <span className="block text-xs text-gray-600">{d.salidaNumero}</span>}{d.sinPedido && d.tipo === 'FACTURA' && <span className="block text-xs text-gray-600" data-testid="sin-orden">Sin orden del WMS (no mueve stock)</span>}</Campo>
         <Campo rotulo="COD RP"><span className="tabular">{d.vendedorCodigo ?? '—'}</span></Campo>
         {d.tipo === 'NOTA_CREDITO' && <>
-          <Campo rotulo="Documento relacionado"><span className="tabular">Factura {d.referenciaNumero}</span></Campo>
+          <Campo rotulo="Documento relacionado"><span className="tabular">Factura {d.referenciaNumero}</span>{d.referenciaFecha && <span className="block text-xs tabular text-gray-600">del {fechaCorta(d.referenciaFecha)}{d.sinPedido ? ' · fuera del WMS' : ''}</span>}</Campo>
           <Campo rotulo="Motivo SUNAT">{d.motivo ? `${d.motivo} · ${MOTIVOS_NOTA_CREDITO[d.motivo]}` : '—'}</Campo>
           <Campo rotulo="Por qué se hizo"><span data-testid="causa-nota">{d.causa ? CAUSAS_NOTA_CREDITO[d.causa] : 'Sin causa (antes de la lista)'}</span></Campo>
           <Campo rotulo="Sustento" ancho>{d.sustento}</Campo>

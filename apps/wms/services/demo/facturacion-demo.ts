@@ -2,7 +2,7 @@
 // `reservar_numero_comprobante`, `registrar_emision_comprobante`, `devolver_numero_comprobante`, `descartar_comprobante`). Los precios son de ejemplo.
 import { hoyEnLima } from '@/domain/fechas'
 import {
-  devueltoPorItem, esCausaNotaCredito, type CausaNotaCredito, numeroComprobante, puedeFacturar, type BorradorFactura, type ComprobanteVista, type ContextoFactura, type LineaComprobante, type MotivoNotaCredito,
+  devueltoPorItem, esCausaNotaCredito, normalizarReferenciaFactura, type ComprobanteManual, type CausaNotaCredito, numeroComprobante, puedeFacturar, type BorradorFactura, type ComprobanteVista, type ContextoFactura, type LineaComprobante, type MotivoNotaCredito,
   type GuiaPendienteAnular, type PorFacturarVista, type PreciosPedido, type TotalesComprobante,
 } from '@/domain/facturacion'
 import type { ModoNubefact } from '@/domain/guia-electronica'
@@ -179,6 +179,42 @@ export class FacturacionDemo extends TransportistasDemo implements RepositorioFa
     return { ok: true, id }
   }
 
+  async parametrosFacturacion(_actor: Actor): Promise<{ observaciones: string; referencial: number }> {
+    return { observaciones: 'Mi número de cuenta BCP Soles es 1917315019079.\nMi número de cuenta interbancaria es 00219100731501907958.', referencial: 0.1 }
+  }
+
+  /** 0090 en la demo: mismas reglas que `crear_factura_sin_pedido` y `crear_nota_credito_externa`. No toca stock. */
+  async crearComprobanteManual(c: ComprobanteManual, actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
+    const e = estadoE(); await this.sembrarDespacho(e)
+    const nota = c.tipo === 'NOTA_CREDITO'
+    if (!puedeFacturar(actor.roles)) return falla(nota ? 'No tienes permiso para emitir notas de crédito' : SIN_PERMISO)
+    if (!c.cliente.nombre.trim()) return falla('Falta la razón social del cliente')
+    const hoy = hoyEnLima()
+    if (c.fechaEmision > hoy) return falla('La fecha de emisión no puede ser futura')
+    let ref: string | null = null
+    if (nota) {
+      ref = normalizarReferenciaFactura(c.referencia?.numero ?? '')
+      if (!ref) return falla('Escribe la serie y número de la factura (por ejemplo, F001-1234)')
+      if (fact(e).comprobantes.some((f) => f.tipo === 'FACTURA' && f.numero && f.numeroCompleto === ref)) return falla(`La factura ${ref} está en el WMS: haz la nota de crédito desde esa factura`)
+      if (!c.referencia?.fecha || c.referencia.fecha > hoy) return falla('Escribe la fecha de la factura (no puede ser futura)')
+      if (!c.motivo) return falla('Elige el motivo de la nota de crédito')
+      if (!c.causa || !esCausaNotaCredito(c.causa)) return falla('Elige por qué se hace la nota de crédito')
+      if (!c.sustento?.trim()) return falla('Escribe el sustento de la nota de crédito')
+      if (c.causa === 'OTRO' && c.sustento.trim().length < 5) return falla('Con «Otro motivo», escribe cuál es (al menos 5 letras)')
+    }
+    const malo = validar(c.cliente.documento, c.cliente.direccion, c.lineas, c.totales.total); if (malo) return falla(malo)
+    const id = nuevoId()
+    fact(e).comprobantes.push({
+      id, tipo: c.tipo, estado: 'BORRADOR', serie: nota ? 'FC01' : 'FFF1', numeroCompleto: 'Borrador', sinPedido: true, pedidoNumero: c.pedidoNumero, guia: c.guia, cliente: { ...c.cliente },
+      vendedorCodigo: c.vendedorCodigo, formaPago: nota ? 'CONTADO' : c.formaPago, diasCredito: nota ? 0 : c.diasCredito, fechaEmision: nota ? hoy : c.fechaEmision,
+      fechaVencimiento: nota ? hoy : c.fechaVencimiento, observaciones: c.observaciones, lineas: structuredClone(c.lineas), totales: { ...c.totales },
+      ...(nota ? { referenciaNumero: ref!, referenciaFecha: c.referencia!.fecha, motivo: c.motivo, causa: c.causa, sustento: c.sustento!.trim() } : {}),
+      creadoPor: actor.nombre, creadoEn: ahora(),
+    })
+    registrar(e, actor, nota ? 'nota_credito_externa_creada' : 'factura_sin_pedido_creada', 'comprobantes', id, nota ? `${ref} · motivo ${c.motivo} · ${c.causa}` : c.cliente.documento, c.sustento)
+    return { ok: true, id }
+  }
+
   async reservarNumeroComprobante(id: string, entorno: ModoNubefact, actor: Actor): Promise<ResultadoAccion<{ serie: string; numero: number; reintento: boolean }>> {
     const e = estadoE(); await this.sembrarDespacho(e)
     if (!puedeFacturar(actor.roles)) return falla('No tienes permiso para emitir comprobantes')
@@ -187,7 +223,7 @@ export class FacturacionDemo extends TransportistasDemo implements RepositorioFa
     if (!c) return falla('No encontramos ese comprobante')
     if (c.estado === 'ENVIANDO') return { ok: true, serie: c.serie, numero: c.numero!, reintento: true }
     if (c.estado !== 'BORRADOR') return falla('Este comprobante ya no se puede emitir')
-    if (c.tipo === 'NOTA_CREDITO' && fact(e).comprobantes.find((f) => f.id === c.referenciaId)?.estado !== 'EMITIDO') return falla('La factura de esta nota de crédito no está emitida')
+    if (c.tipo === 'NOTA_CREDITO' && c.referenciaId && fact(e).comprobantes.find((f) => f.id === c.referenciaId)?.estado !== 'EMITIDO') return falla('La factura de esta nota de crédito no está emitida')
     const u = fact(e).ultimo; u[c.serie] = (u[c.serie] ?? 0) + 1
     Object.assign(c, { estado: 'ENVIANDO', numero: u[c.serie], numeroCompleto: numeroComprobante(c.serie, u[c.serie]), entorno, error: undefined })
     return { ok: true, serie: c.serie, numero: c.numero!, reintento: false }
