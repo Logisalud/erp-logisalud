@@ -22,7 +22,12 @@ do $$ begin
 end $$;
 comment on column wms.comprobantes.causa is 'Nota de crédito: por qué se emite (lista cerrada, para medir). OTRO obliga a escribirlo en el sustento.';
 
-drop function if exists wms.crear_nota_credito(uuid, text, text, jsonb);
+do $$ begin
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+             where n.nspname = 'wms' and p.proname = 'crear_nota_credito' and pg_get_function_identity_arguments(p.oid) = 'p_factura uuid, p_motivo text, p_sustento text, p_datos jsonb') then
+    drop function wms.crear_nota_credito(uuid, text, text, jsonb);
+  end if;
+end $$;
 create or replace function wms.crear_nota_credito(p_factura uuid, p_motivo text, p_causa text, p_sustento text, p_datos jsonb) returns uuid
 language plpgsql security definer set search_path = wms, pg_temp as $$
 declare f wms.comprobantes; v_id uuid; v_serie text; l jsonb; v_fact numeric; v_prev numeric; v_causa text := upper(btrim(coalesce(p_causa, '')));
