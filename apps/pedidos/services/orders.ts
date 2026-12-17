@@ -11,6 +11,11 @@ import { calculateLineItem, canEditPaymentTerms } from "@/domain/orders";
 import { admitePrecioCero, hayStockParaPedir } from "@/domain/products";
 import { MENSAJE_SIN_DIRECCION } from "@/domain/customers";
 import { evaluarCambioDeCliente, type ConflictoDePrecio } from "@/domain/order-header";
+import {
+  AMBITO_GENERAL,
+  preciosSegunAmbito,
+  type FilaPrecioConAmbito,
+} from "@/domain/precio-ambito";
 
 export type OrderSummary = {
   id: string;
@@ -448,13 +453,16 @@ export async function addOrderItem(input: {
   if (customerError) throw new Error(customerError.message);
   if (!customer.canal_id) return { ok: false, reason: "NO_CHANNEL" };
 
-  const { data: priceRow } = await supabase
-    .from("price_list_items")
-    .select("precio")
-    .eq("product_id", input.productId)
-    .eq("sales_channel_id", customer.canal_id)
-    .is("vigente_hasta", null)
-    .maybeSingle();
+  // El precio depende de a dónde se entrega: Prades (y en adelante
+  // cualquiera) manda una lista de Lima y otra de provincia. La función
+  // resuelve canal y ubigeo desde el pedido y cae al precio general
+  // cuando el proveedor no tiene lista de provincia.
+  const { data: precioResuelto, error: precioError } = await supabase.rpc(
+    "precio_vigente_de_pedido",
+    { p_order_id: input.orderId, p_product_id: input.productId },
+  );
+  if (precioError) throw new Error(precioError.message);
+  const priceRow = precioResuelto === null ? null : { precio: Number(precioResuelto) };
 
   // Una bonificación se entrega gratis y casi nunca tiene precio propio en
   // la lista del canal: entra a S/ 0.00 explícito en vez de bloquearse.
@@ -869,6 +877,7 @@ export async function updateOrderAddress(input: {
  */
 async function resolvePreciosParaCliente(
   customerId: string,
+  customerAddressId: string,
   productIds: string[],
 ): Promise<Map<string, number | null>> {
   const supabase = createClient();
@@ -890,18 +899,33 @@ async function resolvePreciosParaCliente(
     return precios;
   }
 
+  // El ámbito sale de la dirección a la que iría el pedido con el cliente
+  // nuevo, no del cliente: lo que encarece es el destino.
+  const { data: direccion } = await supabase
+    .from("customer_addresses")
+    .select("ubigeo")
+    .eq("id", customerAddressId)
+    .maybeSingle();
+
+  const { data: ambito, error: ambitoError } = await supabase.rpc("ambito_de_ubigeo", {
+    p_ubigeo: direccion?.ubigeo ?? null,
+  });
+  if (ambitoError) throw new Error(ambitoError.message);
+
   const { data, error } = await supabase
     .from("price_list_items")
-    .select("product_id, precio")
+    .select("product_id, precio, ambito")
     .eq("sales_channel_id", customer.canal_id)
     .is("vigente_hasta", null)
     .in("product_id", productIds);
   if (error) throw new Error(error.message);
 
-  for (const id of productIds) precios.set(id, null);
-  for (const row of (data ?? []) as Array<{ product_id: string; precio: number }>) {
-    precios.set(row.product_id, row.precio);
-  }
+  const resueltos = preciosSegunAmbito(
+    (data ?? []) as FilaPrecioConAmbito[],
+    (ambito as string) ?? AMBITO_GENERAL,
+  );
+
+  for (const id of productIds) precios.set(id, resueltos.get(id) ?? null);
   return precios;
 }
 
@@ -952,6 +976,7 @@ export async function changeOrderCustomer(input: {
 
   const precios = await resolvePreciosParaCliente(
     input.customerId,
+    input.customerAddressId,
     lineas.map((l) => l.product_id),
   );
 

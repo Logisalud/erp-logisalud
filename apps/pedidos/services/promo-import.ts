@@ -94,9 +94,12 @@ async function cargarCatalogos() {
   const [productos, canales, precios, escalas, bonificaciones] = await Promise.all([
     supabase.from("products").select("id, codigo_interno, codigo_proveedor, descripcion, estado"),
     supabase.from("sales_channels").select("id, nombre"),
+    // Sólo el ámbito general: el importador de promociones compara contra
+    // el precio base de la lista, no contra el recargo de provincia.
     supabase
       .from("price_list_items")
       .select("product_id, sales_channel_id, precio")
+      .eq("ambito", "general")
       .is("vigente_hasta", null),
     supabase.from("promo_escalas").select("product_id, sales_channel_id").is("vigente_hasta", null),
     supabase
