@@ -153,6 +153,7 @@ export type PriceHistoryItem = {
   vigente_desde: string;
   vigente_hasta: string | null;
   price_list_id: string | null;
+  ambito: string | null;
   sales_channel: { id: number; nombre: string };
 };
 
@@ -167,7 +168,7 @@ export async function getProductDetail(id: string): Promise<ProductDetail | null
     .select(
       `*, supplier:suppliers(nombre),
       product_tax_profiles(afectacion_tributaria, tasa_aplicable, vvf_sin_igv, vvd_sin_igv, costo_referencial_distribuidora, fecha_vigencia_proveedor, vigente_desde, vigente_hasta),
-      price_list_items(id, precio, vigente_desde, vigente_hasta, price_list_id, sales_channel:sales_channels(id, nombre))`,
+      price_list_items(id, precio, vigente_desde, vigente_hasta, price_list_id, ambito, sales_channel:sales_channels(id, nombre))`,
     )
     .eq("id", id)
     .maybeSingle();

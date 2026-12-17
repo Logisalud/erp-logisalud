@@ -25,6 +25,11 @@ export default async function ProductDetailPage({ params }: { params: { id: stri
   const perfilVigente = product.product_tax_profiles.find((tp) => tp.vigente_hasta === null);
   const currentPrices = product.priceHistory.filter((p) => p.vigente_hasta === null);
   const historicalPrices = product.priceHistory.filter((p) => p.vigente_hasta !== null);
+  // Un precio "general" vale para todo el país salvo que ese mismo canal
+  // tenga además uno de provincia: ahí el general pasa a ser el de Lima.
+  const canalesConPrecioDeProvincia = new Set(
+    currentPrices.filter((p) => p.ambito === "regiones").map((p) => p.sales_channel.id),
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -108,6 +113,7 @@ export default async function ProductDetailPage({ params }: { params: { id: stri
               <thead>
                 <tr className="border-b border-gray-200 text-gray-500">
                   <th className="py-1 pr-3">Canal</th>
+                  <th className="py-1 pr-3">Dónde</th>
                   <th className="py-1 pr-3">Precio</th>
                   <th className="py-1 pr-3">Vigente desde</th>
                 </tr>
@@ -116,6 +122,13 @@ export default async function ProductDetailPage({ params }: { params: { id: stri
                 {currentPrices.map((p) => (
                   <tr key={p.id} className="border-b border-gray-100">
                     <td className="py-1 pr-3">{p.sales_channel.nombre}</td>
+                    <td className="py-1 pr-3">
+                      {p.ambito === "regiones"
+                        ? "Provincia"
+                        : canalesConPrecioDeProvincia.has(p.sales_channel.id)
+                          ? "Lima y Callao"
+                          : "Todo el país"}
+                    </td>
                     <td className="py-1 pr-3">{formatMoney(p.precio)}</td>
                     <td className="py-1 pr-3">{p.vigente_desde}</td>
                   </tr>
