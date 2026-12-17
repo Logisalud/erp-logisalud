@@ -31,6 +31,13 @@ export interface FacturaVista {
   monto_a_pagar_con_descuento: number;
 }
 
+/** Nota de crédito aplicada a una factura de la cartera del vendedor. */
+export interface NotaCreditoVista {
+  comprobante: string;
+  fecha_emision: string;
+  importe: number;
+}
+
 export interface ContadoVista {
   id: string;
   comprobante: string;
@@ -263,7 +270,7 @@ function agruparPorZona(facturas: FacturaVista[]): GrupoZona[] {
 }
 
 export default function VistaVendedorClient({
-  facturas, hoyISO, total, totalNc, totalPagado, totalImporte, contado, contadoTotal, letras, letrasDetalle, factoring, cobranzaMes, token, mostrarWhatsapp,
+  facturas, hoyISO, total, totalNc, totalPagado, totalImporte, contado, contadoTotal, letras, letrasDetalle, notasCredito, factoring, cobranzaMes, token, mostrarWhatsapp,
 }: {
   facturas: FacturaVista[];
   hoyISO: string;
@@ -276,6 +283,8 @@ export default function VistaVendedorClient({
   letras: LetraVista[];
   /** Todas las letras de cada factura (pagadas incluidas), por documento_id. */
   letrasDetalle: Record<string, LetraDetalle[]>;
+  /** Notas de crédito aplicadas a cada factura, por documento_id. */
+  notasCredito: Record<string, NotaCreditoVista[]>;
   /** Facturas en factoring que el cliente todavía no le pagó a la entidad. */
   factoring: FactoringVista[];
   cobranzaMes: ItemMesVista[];
@@ -288,6 +297,15 @@ export default function VistaVendedorClient({
   const [expandidas, setExpandidas] = useState<Set<string>>(new Set());
   const toggleExpandir = (id: string) =>
     setExpandidas(prev => {
+      const s = new Set(prev);
+      if (s.has(id)) s.delete(id); else s.add(id);
+      return s;
+    });
+  // Igual para el detalle de notas de crédito: estado aparte, así abrir las
+  // NC no despliega las letras de la misma tarjeta ni al revés.
+  const [ncAbiertas, setNcAbiertas] = useState<Set<string>>(new Set());
+  const toggleNc = (id: string) =>
+    setNcAbiertas(prev => {
       const s = new Set(prev);
       if (s.has(id)) s.delete(id); else s.add(id);
       return s;
@@ -350,6 +368,9 @@ export default function VistaVendedorClient({
           {facturas.map(f => {
             const dias = diasParaVencer(f.fecha_venc, hoyISO);
             const abierta = expandidas.has(f.id);
+            const ncs = notasCredito[f.id] ?? [];
+            const ncAbierta = ncAbiertas.has(f.id);
+            const totalNcFactura = ncs.reduce((s, n) => s + n.importe, 0);
             return (
               <div key={f.id} className="bg-white rounded-xl border border-gray-200 px-3.5 py-2.5 print:border-gray-300 print:break-inside-avoid">
                 <div className="flex items-baseline justify-between gap-3">
@@ -424,6 +445,47 @@ export default function VistaVendedorClient({
                       hoyISO={hoyISO}
                     />
                   </div>
+                )}
+                {/*
+                  Notas de crédito: el saldo de arriba ya viene rebajado, pero
+                  sin esto el vendedor no sabe por qué una factura de S/ 168
+                  cobra S/ 23,99 ni qué NC mencionarle al cliente. Toda la
+                  línea es el botón, como el resumen de letras.
+                */}
+                {ncs.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => toggleNc(f.id)}
+                      aria-expanded={ncAbierta}
+                      className="w-full mt-1 text-xs flex items-baseline justify-between gap-3 print:hidden"
+                    >
+                      <span className="text-green-600">
+                        {ncs.length === 1 ? 'Nota de crédito aplicada' : `${ncs.length} notas de crédito aplicadas`}
+                      </span>
+                      <span className="flex items-baseline gap-1.5 shrink-0">
+                        <span className="text-green-600 font-semibold tabular-nums">− {fmt(totalNcFactura)}</span>
+                        <span className="font-bold text-green-600">{ncAbierta ? '▼' : '▶'}</span>
+                      </span>
+                    </button>
+                    {/* En papel no hay nada que desplegar: se imprime siempre. */}
+                    <div className={`mt-1.5 -mx-3.5 px-3.5 py-2 bg-green-50/60 border-t border-green-100 ${ncAbierta ? '' : 'hidden print:block'}`}>
+                      <p className="text-[11px] text-gray-500 mb-1">
+                        Factura {f.comprobante} por {fmt(f.importe_total)}
+                      </p>
+                      <ul className="space-y-0.5">
+                        {ncs.map(n => (
+                          <li key={n.comprobante} className="flex items-baseline justify-between gap-3 text-xs">
+                            <span className="text-gray-700">
+                              <span className="font-mono">{n.comprobante}</span>
+                              <span className="text-gray-400"> · {fmtFecha(n.fecha_emision)}</span>
+                            </span>
+                            <span className="text-green-600 tabular-nums shrink-0">− {fmt(n.importe)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </>
                 )}
                 <BotonesWhatsApp f={f} hoyISO={hoyISO} token={token} mostrarWhatsapp={mostrarWhatsapp} />
               </div>

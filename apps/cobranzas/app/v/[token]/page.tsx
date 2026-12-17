@@ -6,7 +6,7 @@ import { calcularDescuento } from '@/lib/descuento';
 import { cobranzaDelMes } from '@/lib/cobranzaDelMes';
 import BotonImprimir from './BotonImprimir';
 import RegistrarAcceso from './RegistrarAcceso';
-import VistaVendedorClient, { FacturaVista, LetraVista, FactoringVista } from './VistaVendedorClient';
+import VistaVendedorClient, { FacturaVista, LetraVista, FactoringVista, NotaCreditoVista } from './VistaVendedorClient';
 import { LetraDetalle } from '@/components/DetalleLetras';
 
 // Filtro SOLO de presentación en la vista del vendedor: se ocultan facturas
@@ -195,6 +195,37 @@ export default async function VistaVendedorPage({ params }: { params: { token: s
       const arr = letrasPorDoc.get(l.documento_id) ?? [];
       arr.push({ numero_letra: l.numero_letra, importe: Number(l.importe) || 0, fecha_vencimiento: l.fecha_vencimiento, estado: l.estado });
       letrasPorDoc.set(l.documento_id, arr);
+    }
+  }
+
+  // Notas de crédito aplicadas a cada factura. La tarjeta mostraba el saldo
+  // ya rebajado pero no cuál NC lo rebajaba, y el vendedor no tenía cómo
+  // explicarle al cliente por qué una factura de S/ 168 cobra S/ 23,99.
+  // Mismo criterio que `v_cobros` para sumar `total_nc`: tipo 07, no
+  // anulada, por `documento_relacionado_id`.
+  //
+  // El filtro de permisos es este `in(...)`, igual que en las letras: los ids
+  // salen de facturasVisibles, ya acotado al vendedor del token.
+  const idsConNc = facturasVisibles.filter(f => Number(f.total_nc) > 0).map(f => f.id);
+  const notasCreditoPorDoc: Record<string, NotaCreditoVista[]> = {};
+  for (let i = 0; i < idsConNc.length; i += 500) {
+    const { data: ncs } = await db
+      .from('documentos')
+      .select('serie, numero, fecha_emision, importe_total, documento_relacionado_id')
+      .eq('tipo', '07')
+      .eq('anulado', false)
+      .in('documento_relacionado_id', idsConNc.slice(i, i + 500))
+      .order('fecha_emision')
+      .order('numero');
+    for (const n of ncs ?? []) {
+      const docId = n.documento_relacionado_id as string;
+      const lista = notasCreditoPorDoc[docId] ?? [];
+      lista.push({
+        comprobante: `${n.serie}-${n.numero}`,
+        fecha_emision: n.fecha_emision,
+        importe: Number(n.importe_total) || 0,
+      });
+      notasCreditoPorDoc[docId] = lista;
     }
   }
 
@@ -433,6 +464,7 @@ export default async function VistaVendedorPage({ params }: { params: { token: s
           letras={letrasVista}
           factoring={factoringVista}
           letrasDetalle={letrasDetallePorDoc}
+          notasCredito={notasCreditoPorDoc}
           cobranzaMes={cobranzaMes}
           token={token}
           mostrarWhatsapp={vendedor.piloto_whatsapp}
