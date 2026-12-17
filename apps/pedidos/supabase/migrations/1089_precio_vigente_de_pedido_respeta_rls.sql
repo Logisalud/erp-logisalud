@@ -10,10 +10,9 @@
 -- y recrear la función, y eso en producción pide confirmación a mano.
 -- En una base nueva la 1087 ya la crea bien y esta no cambia nada.
 --
--- PENDIENTE: al 17/12/2026 esto NO está aplicado en producción — el
--- `drop` quedó esperando confirmación. En producción la función sigue
--- siendo SECURITY DEFINER. No afecta el cálculo del precio, solo quién
--- puede preguntar por el de un pedido ajeno.
+-- Aplicada a mano en producción el 17/12/2026, con la confirmación del
+-- usuario: el `drop` la pide. Verificado después que las tres funciones
+-- del precio quedaron sin definer y que siguen resolviendo igual.
 drop function if exists pedidos.precio_vigente_de_pedido(uuid, uuid);
 
 create or replace function pedidos.precio_vigente_de_pedido(
