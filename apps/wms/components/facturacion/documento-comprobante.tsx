@@ -28,7 +28,22 @@ const soles = (n: number) => `S/ ${formatoSoles(n)}`
 const cantidad = (n: number) => n.toLocaleString('es-PE', { maximumFractionDigits: 4 })
 
 /** La tabla de ítems: Ítem · Cant. · UM · Código · Descripción · V/U · P/U · Importe. En el teléfono, filas compactas. */
-export function TablaItems({ lineas, extra }: { lineas: readonly LineaComprobante[]; extra?: { titulo: string; celda: (l: LineaComprobante) => ReactNode } }) {
+export interface ColumnaExtra { titulo: string; celda: (l: LineaComprobante) => ReactNode }
+
+/** El V/U, y si se cambió a mano, el de lista debajo (queda a la vista en la factura y en la nota). */
+function ValorUnitario({ l }: { l: LineaComprobante }) {
+  return (
+    <>
+      {l.valorUnitario.toLocaleString('es-PE', { minimumFractionDigits: 3, maximumFractionDigits: 4 })}
+      {l.valorLista !== undefined && l.valorLista !== l.valorUnitario && (
+        <span className="block text-xs font-normal text-amber-800" title={l.motivoPrecio} data-testid="precio-cambiado">lista {l.valorLista.toLocaleString('es-PE', { minimumFractionDigits: 3, maximumFractionDigits: 4 })}</span>
+      )}
+    </>
+  )
+}
+
+export function TablaItems({ lineas, extra }: { lineas: readonly LineaComprobante[]; extra?: ColumnaExtra | readonly ColumnaExtra[] }) {
+  const extras: readonly ColumnaExtra[] = !extra ? [] : Array.isArray(extra) ? extra : [extra as ColumnaExtra]
   return (
     <>
       <div className="hidden overflow-x-auto md:block">
@@ -43,7 +58,7 @@ export function TablaItems({ lineas, extra }: { lineas: readonly LineaComprobant
               <th scope="col" className="w-24 px-3 py-2 text-right">V/U</th>
               <th scope="col" className="w-24 px-3 py-2 text-right">P/U</th>
               <th scope="col" className="w-28 px-3 py-2 text-right">Importe</th>
-              {extra && <th scope="col" className="w-32 px-3 py-2 text-right">{extra.titulo}</th>}
+              {extras.map((x) => <th key={x.titulo} scope="col" className="w-32 px-3 py-2 text-right">{x.titulo}</th>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -54,10 +69,10 @@ export function TablaItems({ lineas, extra }: { lineas: readonly LineaComprobant
                 <td className="px-3 py-2 text-gray-700">{l.unidad}</td>
                 <td className="px-3 py-2 tabular text-gray-900">{l.productoCodigo}</td>
                 <td className="px-3 py-2 text-gray-900">{descripcionConLote(l.descripcion, l.lote, l.vence)}{l.bonificacion && <span className="ml-2 text-xs text-gray-600">· bonificación (gratuita)</span>}</td>
-                <td className="px-3 py-2 text-right tabular">{l.valorUnitario.toLocaleString('es-PE', { minimumFractionDigits: 3, maximumFractionDigits: 4 })}</td>
+                <td className="px-3 py-2 text-right tabular"><ValorUnitario l={l} /></td>
                 <td className="px-3 py-2 text-right tabular">{l.precioUnitario.toLocaleString('es-PE', { minimumFractionDigits: 3, maximumFractionDigits: 4 })}</td>
                 <td className="px-3 py-2 text-right tabular font-medium">{formatoSoles(l.bonificacion ? 0 : l.total)}</td>
-                {extra && <td className="px-3 py-2 text-right">{extra.celda(l)}</td>}
+                {extras.map((x) => <td key={x.titulo} className="px-3 py-2 text-right">{x.celda(l)}</td>)}
               </tr>
             ))}
           </tbody>
@@ -67,8 +82,8 @@ export function TablaItems({ lineas, extra }: { lineas: readonly LineaComprobant
         {lineas.map((l) => (
           <li key={l.item} className="space-y-1 px-1 py-3">
             <p className="text-sm text-gray-900"><span className="tabular text-gray-600">{l.item}.</span> {descripcionConLote(l.descripcion, l.lote, l.vence)}</p>
-            <p className="flex flex-wrap justify-between gap-2 text-sm tabular text-gray-700"><span>{l.productoCodigo} · {cantidad(l.cantidad)} {l.unidad} × {l.precioUnitario.toFixed(3)}</span><span className="font-medium text-gray-900">{soles(l.bonificacion ? 0 : l.total)}</span></p>
-            {extra && <div>{extra.celda(l)}</div>}
+            <p className="flex flex-wrap justify-between gap-2 text-sm tabular text-gray-700"><span>{l.productoCodigo} · {cantidad(l.cantidad)} {l.unidad} × {l.precioUnitario.toFixed(3)}{l.valorLista !== undefined && l.valorLista !== l.valorUnitario && <span className="text-amber-800" data-testid="precio-cambiado"> · V/U cambiado (lista {l.valorLista.toFixed(3)})</span>}</span><span className="font-medium text-gray-900">{soles(l.bonificacion ? 0 : l.total)}</span></p>
+            {extras.map((x) => <div key={x.titulo} className="flex items-center justify-between gap-2 text-sm"><span className="text-gray-600">{x.titulo}</span>{x.celda(l)}</div>)}
           </li>
         ))}
       </ul>
@@ -97,7 +112,7 @@ type Documento = Pick<ComprobanteVista, 'tipo' | 'cliente' | 'fechaEmision' | 'f
   Partial<Pick<ComprobanteVista, 'salidaNumero' | 'referenciaNumero' | 'referenciaFecha' | 'sinPedido' | 'motivo' | 'causa' | 'sustento'>>
 
 /** El comprobante como documento: cabecera en rejilla, ítems en tabla y totales a la derecha. Sin adornos: lo que se va a emitir. */
-export function DocumentoComprobante({ d }: { d: Documento }) {
+export function DocumentoComprobante({ d, extra }: { d: Documento; extra?: ColumnaExtra | readonly ColumnaExtra[] }) {
   return (
     <section className="rounded-lg border border-gray-200 bg-white" data-testid="documento-comprobante" aria-label={ETIQUETA_TIPO_COMPROBANTE[d.tipo]}>
       <dl className="grid gap-x-6 gap-y-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -118,7 +133,7 @@ export function DocumentoComprobante({ d }: { d: Documento }) {
           <Campo rotulo="Sustento" ancho>{d.sustento}</Campo>
         </>}
       </dl>
-      <TablaItems lineas={d.lineas} />
+      <TablaItems lineas={d.lineas} extra={extra} />
       <div className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div className="text-sm text-gray-700">
           <p className="text-xs font-medium uppercase tracking-wide text-gray-600">Observaciones</p>

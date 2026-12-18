@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { exigirContexto } from '@/lib/contexto'
 import { repositorio } from '@/services/repositorio-actual'
-import { crearComprobanteManual, crearFactura, crearNotaCredito, emitirComprobante } from '@/services/facturacion'
+import { crearComprobanteManual, crearFactura, crearNotaCredito, emitirComprobante, type CambiosDePrecio } from '@/services/facturacion'
 import { puedeFacturar, type CausaNotaCredito, type DatosComprobanteManual, type MotivoNotaCredito } from '@/domain/facturacion'
 import { modoDemoActivo } from '@/lib/demo'
 import { buscarClientesDemo, buscarClientesEnPedidos, productosDemo, productosEnPedidos } from '@/services/pedidos/facturar-sin-pedido'
@@ -15,9 +15,9 @@ async function quien(): Promise<Actor> {
 }
 const refrescar = () => revalidatePath('/facturacion', 'layout')
 
-export async function crearFacturaAccion(salidaId: string) { const r = await crearFactura(salidaId, await quien()); refrescar(); return r }
-export async function crearNotaCreditoAccion(facturaId: string, motivo: MotivoNotaCredito, causa: CausaNotaCredito, sustento: string, cantidades: Record<number, number>) {
-  const r = await crearNotaCredito(facturaId, motivo, causa, sustento, cantidades, await quien()); refrescar(); return r
+export async function crearFacturaAccion(salidaId: string, cambios?: CambiosDePrecio) { const r = await crearFactura(salidaId, await quien(), cambios); refrescar(); return r }
+export async function crearNotaCreditoAccion(facturaId: string, motivo: MotivoNotaCredito, causa: CausaNotaCredito, sustento: string, cantidades: Record<number, number>, cambios?: CambiosDePrecio) {
+  const r = await crearNotaCredito(facturaId, motivo, causa, sustento, cantidades, await quien(), cambios); refrescar(); return r
 }
 export async function emitirComprobanteAccion(id: string) { const r = await emitirComprobante(id, await quien()); refrescar(); return r }
 export async function descartarComprobanteAccion(id: string, motivo: string) { const r = await repositorio().descartarComprobante(id, motivo, await quien()); refrescar(); return r }

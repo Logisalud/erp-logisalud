@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import { AlertCircle, ArrowLeft, ExternalLink, FlaskConical } from 'lucide-react'
 import { exigirContexto } from '@/lib/contexto'
 import { repositorio } from '@/services/repositorio-actual'
-import { ETIQUETA_TIPO_COMPROBANTE, MOTIVOS_NOTA_CREDITO, devueltoPorItem, fechaCorta, formatoSoles, puedeFacturar } from '@/domain/facturacion'
+import { ETIQUETA_TIPO_COMPROBANTE, MOTIVOS_NOTA_CREDITO, devueltoPorItem, fechaCorta, formatoSoles, puedeCambiarValorUnitario, puedeFacturar } from '@/domain/facturacion'
 import { NOMBRE_MODO } from '@/domain/guia-electronica'
 import { modoNubefactActual } from '@/services/facturacion'
 import { modoPilotoActivo } from '@/lib/modo-piloto'
@@ -72,7 +72,7 @@ export default async function Comprobante({ params }: { params: { id: string } }
               ))}
             </ul>
           )}
-          {quedaPorDevolver ? <FormularioNotaCredito factura={c} devuelto={devuelto} /> : <p className="text-sm text-gray-600">Todo lo facturado ya tiene nota de crédito.</p>}
+          {quedaPorDevolver ? <FormularioNotaCredito factura={c} devuelto={devuelto} puedeCambiar={puedeCambiarValorUnitario(ctx.roles)} /> : <p className="text-sm text-gray-600">Todo lo facturado ya tiene nota de crédito.</p>}
         </section>
       )}
     </div>
