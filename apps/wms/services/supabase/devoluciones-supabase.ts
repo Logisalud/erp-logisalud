@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import {
   MOTIVOS_DE_FABRICA, PARAMETROS_DE_FABRICA, destinosDe,
   type AvisoDevolucion, type CasoDevolucion, type CodigoMotivo, type ConteoLinea, type EntradaCaso, type EstadoCaso, type EstadoExterior, type Evaluacion, type FacturaCandidata,

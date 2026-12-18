@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import {
   claveDeOrden, totalUnidades, type EstadoRuta, type OrdenPlanificable, type ParadaVista, type PanoramaRutas, type PedidoPlanificable, type ConductorEnDocumentos, type DocumentoTipo, type PersonalTransporte, type PlanRuta, type RutaVista, type VehiculoVista,
 } from '@/domain/rutas'

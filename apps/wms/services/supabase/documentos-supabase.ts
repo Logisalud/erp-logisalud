@@ -8,7 +8,7 @@ import {
 } from '@/domain/documentos'
 import type { Actor, ResultadoAccion } from '../repositorio'
 import type { RepositorioDocumentos } from '../repositorio-documentos'
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import { nombresDe } from './entradas-supabase'
 import { PickingSupabase } from './picking-supabase'
 import { mensajeHumano, rpc, s, traerTodo, type Fila } from './util'

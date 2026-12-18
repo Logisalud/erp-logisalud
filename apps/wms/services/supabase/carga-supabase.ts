@@ -4,7 +4,7 @@ import { ITEMS_CHECKLIST_POR_DEFECTO, motivosNoLiberar, normalizarCodigoBulto, t
 import type { ExtrasLsFr } from '@/domain/ls-fr-43-03'
 import type { Actor, ResultadoAccion } from '../repositorio'
 import type { RepositorioCarga } from '../repositorio-carga'
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import { nombresDe } from './entradas-supabase'
 import { EmbalajeSupabase } from './embalaje-supabase'
 import { mensajeHumano, rpc, s, type Fila } from './util'

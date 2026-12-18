@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import {
   AREA_AL_RECIBIR, ESTADO_INICIAL, ETIQUETA_TIPO_INGRESO, MENSAJE_SIN_RECEPCION, pasoDeSolicitud, ROLES_FIRMA, temperaturaFueraDeRango, validarEntradaSolicitud,
   validarLineaSolicitud, validarTransportista, type CambioEntrada, type Decision, type EntradaSolicitud, type EstadoRegistroCompras,

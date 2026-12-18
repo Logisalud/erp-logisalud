@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import { datosParaLsFr, quedoSinEntregar, estadoDeParada, esTerminal, RUTA_PERMITE_MARCAR, todasResueltas, type EventoParada, type EventoParadaVista, type ParadaMia, type RutaMia } from '@/domain/mis-rutas'
 import { claveDeOrden, type EstadoRuta } from '@/domain/rutas'
 import { condicionDeParada } from '@/domain/ruta-del-dia'

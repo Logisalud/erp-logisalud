@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import type {
   Cobertura, EntradaPendiente, EstadoPendiente, FilaExactitud, FocoRevision, PendienteVista, PersonaEquipo, ProgramacionVista, ResultadoFoco, RevisionDiaria,
 } from '@/domain/operacion'

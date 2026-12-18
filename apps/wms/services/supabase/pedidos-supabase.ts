@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import { bandejaDeFila, puedeActualizarBandeja, type ImportacionVista, type PedidoSnapshot, type ResumenImportacion } from '@/domain/pedidos-despacho'
 import type { Actor, ResultadoAccion } from '../repositorio'
 import type { BandejaPedidos, RepositorioPedidos } from '../repositorio-pedidos'

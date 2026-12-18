@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import {
   etapaDeSalida, type AsignacionVista, type CambioFefoPersona, type CambioFefoVista, type EstadoLineaSalida, type EstadoOrdenPicking, type LineaPickingVista, type LineaSalidaVista,
   type AjusteConformidadVista, type LoteEditable, type OrdenPickingResumen, type OrdenPickingVista, type PersonaPicking, type ReemplazoVista, type ResultadoLineaConformidad, type ResultadoConformidad, type ResultadoPicking, type SalidaResumen, type SalidaVista, type TipoNoConformidad,

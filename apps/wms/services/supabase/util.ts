@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import { ordenPaginado } from './claves'
 
 // PostgREST no embebe entre schemas: cada tabla se lee por separado y se une acá

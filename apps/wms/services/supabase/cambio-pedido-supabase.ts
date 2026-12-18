@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import type { DevolucionPickingVista, SalidaResumen, SalidaVista } from '@/domain/despacho'
 import { avisoParaVendedor } from '@/domain/aviso-vendedor'
 import type { ExplicacionFaltante, FaltanteLineaVista } from '@/domain/faltante'
