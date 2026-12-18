@@ -1,4 +1,4 @@
-import { Ban, CalendarClock, CheckCircle2, CircleDashed, Clock, ClipboardCheck, FileSignature, Hourglass, PenLine, ScanSearch, ShieldAlert, Thermometer, TriangleAlert, Truck, UserCheck } from 'lucide-react'
+import { Ban, CalendarClock, CheckCircle2, CircleDashed, Clock, ClipboardCheck, FileSignature, Hourglass, PenLine, ScanSearch, ShieldAlert, Thermometer, TriangleAlert, Truck, Undo2, UserCheck } from 'lucide-react'
 import {
   ETIQUETA_ALERTA, ETIQUETA_ESTADO_SOLICITUD, ETIQUETA_PASO, ETIQUETA_REGISTRO_COMPRAS, ETIQUETA_TIPO_INGRESO, type EstadoActa, type EstadoRegistroCompras, type EstadoSolicitud, type PasoSolicitud,
   type TipoAlerta, type TipoIngreso, type VerificacionLinea,
@@ -53,6 +53,8 @@ export function ChipRegistroCompras({ estado }: { estado: EstadoRegistroCompras 
 }
 
 export function ChipTipoIngreso({ tipo }: { tipo: TipoIngreso }) {
+  // 0092: la devolución se reconoce de un vistazo (la crea el caso DEV al aprobarse).
+  if (tipo === 'DEVOLUCION') return <span className={`${base} border-orange-300 bg-orange-50 text-orange-900`} data-testid="chip-dev"><Undo2 className="h-3.5 w-3.5" aria-hidden /><span className="font-semibold">DEV</span>{ETIQUETA_TIPO_INGRESO[tipo]}</span>
   return <span className={`${base} border-gray-200 bg-white text-gray-800`}>{ETIQUETA_TIPO_INGRESO[tipo]}</span>
 }
 

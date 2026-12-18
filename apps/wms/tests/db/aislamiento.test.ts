@@ -380,6 +380,8 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     'devolucion_por_enlace', 'enviar_devolucion_por_enlace',
     // 0089: el conductor deshace un «Rechazado por el cliente» (`_resultado_vigente` es interna)
     'deshacer_rechazo_parada',
+    // 0092: devoluciones en un solo módulo (`_doc_origen_devolucion` y `_ingreso_de_caso_devolucion` son internas)
+    'crear_ingreso_de_devolucion', 'devoluciones_avisadas_por_conductor',
     // 0085: facturación desde la pre-guía (`_validar_comprobante` y `_comprobante_inmutable` son internas)
     'ordenes_por_facturar', 'contexto_factura', 'crear_factura', 'crear_nota_credito', 'crear_factura_sin_pedido', 'crear_nota_credito_externa', 'reservar_numero_comprobante', 'registrar_emision_comprobante', 'devolver_numero_comprobante', 'descartar_comprobante',
     // 0084: el stock sale al emitir la guía; `_descontar_stock_por_guia`, `_reponer_stock_de_guia` y `_tr_guia_mueve_stock` son internas (no se conceden)

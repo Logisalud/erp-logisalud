@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { CheckCircle2, CircleDashed, FileText, Loader2, Search, XCircle } from 'lucide-react'
 import { buscarOrdenDevolucionAccion, crearCasoDevolucionAccion } from '@/app/acciones-devoluciones'
 import {
@@ -43,15 +43,27 @@ export function ResultadoMatriz({ reglas, resultado, testid = 'resultado-matriz'
  * despachado. El motivo es de lista cerrada. Antes de guardar se ve qué dirá la matriz (la base la vuelve a correr al guardar).
  * Con `origen = RECHAZO_ENTREGA` es la variante «Rechazo en la entrega».
  */
-export function FormCaso({ origen, motivos, parametros, ahora }: { origen: OrigenCaso; motivos: MotivoDevolucion[]; parametros: ParametrosDevolucion; ahora: string }) {
+export function FormCaso({ origen, motivos, parametros, ahora, razon, cambio = false, buscarInicial, salidaInicial, numerar = 1 }: {
+  origen: OrigenCaso; motivos: MotivoDevolucion[]; parametros: ParametrosDevolucion; ahora: string
+  /** 0092 «Volvió en el camión»: con «No se pudo entregar» todas las líneas llevan ese motivo (no se elige). */
+  razon?: 'RECHAZADO' | 'NO_ENTREGADO'
+  /** 0092 «Cambio mano a mano»: la resolución es fija (sin nota de crédito). */
+  cambio?: boolean
+  /** Lo avisado por el conductor: busca y elige la orden sola. */
+  buscarInicial?: string; salidaInicial?: string
+  /** El número del primer paso de este formulario (el registro en 3 pasos empieza en 2). */
+  numerar?: number
+}) {
   const rechazo = origen === 'RECHAZO_ENTREGA'
-  const activos = motivos.filter((m) => m.activo)
-  const [texto, setTexto] = useState('')
+  const noEntregado = razon === 'NO_ENTREGADO'
+  const activos = motivos.filter((m) => m.activo && (m.codigo !== 'NO_ENTREGADO' || noEntregado))
+  const [texto, setTexto] = useState(buscarInicial ?? '')
+  const [reprogramar, setReprogramar] = useState(false)
   const [resultados, setResultados] = useState<OrdenOrigenDevolucion[] | null>(null)
   const [orden, setOrden] = useState<OrdenOrigenDevolucion | null>(null)
   const [lineas, setLineas] = useState<EstadoLinea[]>([])
   const [ambito, setAmbito] = useState<Ambito>('LIMA')
-  const [resolucion, setResolucion] = useState<Resolucion>('NOTA_CREDITO')
+  const [resolucion, setResolucion] = useState<Resolucion>(cambio ? 'CANJE' : 'NOTA_CREDITO')
   const [enlaceCliente, setEnlaceCliente] = useState(true)
   const [entregado, setEntregado] = useState('')
   const [contacto, setContacto] = useState({ nombre: '', celular: '' })
@@ -69,9 +81,21 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
   })
   const elegir = (o: OrdenOrigenDevolucion) => {
     setOrden(o); setResultados(null); setHecho(null); setAviso(null)
-    setLineas(o.lineas.map(() => ({ cantidad: '', motivo: '', motivoTexto: '' })))
+    // «No se pudo entregar»: vuelve todo lo que salió, con ese motivo (se puede bajar la cantidad).
+    setLineas(o.lineas.map((l) => (noEntregado ? { cantidad: String(l.cantidad), motivo: 'NO_ENTREGADO', motivoTexto: '' } : { cantidad: '', motivo: '', motivoTexto: '' })))
     setEntregado(o.entrega ?? '')
   }
+  // Lo avisado por el conductor llega con la orden: se busca y se elige sola.
+  const precargado = useRef(false)
+  useEffect(() => {
+    if (precargado.current || !buscarInicial) return
+    precargado.current = true
+    empezarBusqueda(async () => {
+      const rs = await buscarOrdenDevolucionAccion(buscarInicial)
+      const o = rs.find((x) => x.salidaId === salidaInicial) ?? (rs.length === 1 ? rs[0] : undefined)
+      if (o) elegir(o); else setResultados(rs)
+    })
+  }, [buscarInicial, salidaInicial])
   const cambiar = (i: number, cambio: Partial<EstadoLinea>) => setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, ...cambio } : l)))
 
   /** Provincia: el cliente llena lo que devuelve desde un enlace (el caso nace «Esperando al cliente»). */
@@ -79,7 +103,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
   const entrada: EntradaCaso | null = useMemo(() => {
     if (!orden) return null
     return {
-      origen, ambito, resolucion, esperarCliente: esperar || undefined, cliente: { ruc: orden.ruc ?? '', nombre: orden.cliente }, salidaId: orden.salidaId,
+      origen, ambito, resolucion, esperarCliente: esperar || undefined, reprogramar: (rechazo && reprogramar) || undefined, cliente: { ruc: orden.ruc ?? '', nombre: orden.cliente }, salidaId: orden.salidaId,
       entregadoEn: entregado ? `${entregado}T12:00:00-05:00` : null,
       contacto: !rechazo && (contacto.nombre.trim() || contacto.celular.trim()) ? { nombre: contacto.nombre.trim(), celular: contacto.celular.trim() } : undefined,
       recojo: !rechazo && direccion.trim() ? { direccion: direccion.trim() } : undefined,
@@ -89,7 +113,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
         aDevolver: Number(lineas[i]?.cantidad || 0), motivo: lineas[i]?.motivo ?? '', motivoTexto: lineas[i]?.motivoTexto || undefined,
       })),
     }
-  }, [orden, origen, ambito, resolucion, esperar, entregado, contacto, direccion, observaciones, lineas, rechazo])
+  }, [orden, origen, ambito, resolucion, esperar, entregado, contacto, direccion, observaciones, lineas, rechazo, reprogramar])
 
   const errores = entrada ? validarCaso(entrada, motivos) : []
   const conCantidad = entrada?.lineas.some((l) => l.aDevolver > 0) ?? false
@@ -109,7 +133,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
     return (
       <section className="space-y-3 rounded-lg border border-green-200 bg-green-50 p-4" role="status" data-testid="caso-creado">
         <p className="flex items-center gap-2 font-medium text-green-900"><CheckCircle2 className="h-5 w-5" aria-hidden />Caso {hecho.numero} creado.</p>
-        <p className="text-sm text-gray-900">{hecho.resultado === 'ESPERANDO_CLIENTE' ? 'Espera al cliente: en el caso, genera el enlace y cópialo con el mensaje para mandárselo.' : hecho.resultado === 'AUTOMATICA' ? 'La matriz lo aprobó sola: sigue el conteo en el Área de Devoluciones.' : `Va a excepción${hecho.fuera72h ? ' («Fuera de 72 h»)' : ''}: le llegó un aviso a Natalia.`}
+        <p className="text-sm text-gray-900">{hecho.resultado === 'ESPERANDO_CLIENTE' ? 'Espera al cliente: en el caso, genera el enlace y cópialo con el mensaje para mandárselo.' : hecho.resultado === 'AUTOMATICA' ? 'Se aprobó sola. Ya está su solicitud de ingreso para que el almacén la reciba (o, si falta la factura, el caso te la pide).' : `Va a excepción${hecho.fuera72h ? ' («Fuera de 72 h»)' : ''}: le llegó un aviso a Natalia.`}
           {hecho.rechazoTotal && ' Es un rechazo total: queda la tarea «Dar de baja la guía».'}</p>
         <div className="flex flex-wrap gap-2">
           <Link href={`/devoluciones/${hecho.id}`} className="btn-primary" data-testid="ver-caso-creado">Ver el caso</Link>
@@ -122,7 +146,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
   return (
     <div className="space-y-5" data-testid={rechazo ? 'form-rechazo' : 'form-caso'}>
       <section className="space-y-2" aria-labelledby="titulo-origen">
-        <h2 id="titulo-origen" className="font-heading text-lg font-semibold uppercase tracking-wide text-gray-900">1. La orden de origen</h2>
+        <h2 id="titulo-origen" className="font-heading text-lg font-semibold uppercase tracking-wide text-gray-900">{numerar}. {numerar > 1 ? '¿De qué orden?' : 'La orden de origen'}</h2>
         <div className="flex flex-wrap items-end gap-2">
           <div className="w-full sm:max-w-md sm:flex-1">
             <label htmlFor="buscar-orden" className="etiqueta">Guía, pedido u orden</label>
@@ -161,7 +185,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
       {orden && (
         <>
           <section className="space-y-2" aria-labelledby="titulo-lineas">
-            <h2 id="titulo-lineas" className="font-heading text-lg font-semibold uppercase tracking-wide text-gray-900">2. {rechazo ? 'Lo que el cliente rechaza' : 'Lo que el cliente devuelve'}</h2>
+            <h2 id="titulo-lineas" className="font-heading text-lg font-semibold uppercase tracking-wide text-gray-900">{numerar + 1}. {numerar > 1 ? '¿Qué vuelve?' : rechazo ? 'Lo que el cliente rechaza' : 'Lo que el cliente devuelve'}</h2>
             {esperar
               ? <p className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800" data-testid="lo-llena-el-cliente">Lo llena el cliente desde el enlace: marca qué devuelve, con lote, vencimiento y motivo.</p>
               : <p className="text-sm text-gray-600">Escribe la cantidad solo en los productos que vuelven. No puede pasar de lo despachado en la guía.</p>}
@@ -174,13 +198,13 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
                     <p className="text-xs text-gray-600">Lote {l.lote}{l.vence ? ` · vence ${fechaCorta(l.vence)}` : ''} · despachado {l.cantidad}</p>
                     {!esperar && <div className="grid gap-2 sm:grid-cols-3">
                       <div>
-                        <label htmlFor={`cantidad-${i}`} className="etiqueta">{rechazo ? 'Rechaza' : 'Devuelve'}</label>
+                        <label htmlFor={`cantidad-${i}`} className="etiqueta">{noEntregado ? 'Vuelve' : rechazo ? 'Rechaza' : 'Devuelve'}</label>
                         <input id={`cantidad-${i}`} type="number" inputMode="numeric" min={0} max={l.cantidad} step={1} className="campo tabular" value={lineas[i]?.cantidad ?? ''}
                           onChange={(e) => cambiar(i, { cantidad: e.target.value })} data-testid="cantidad-linea" />
                       </div>
                       <div>
                         <label htmlFor={`motivo-${i}`} className="etiqueta">Motivo</label>
-                        <select id={`motivo-${i}`} className="campo" value={lineas[i]?.motivo ?? ''} onChange={(e) => cambiar(i, { motivo: e.target.value })} data-testid="motivo-linea">
+                        <select id={`motivo-${i}`} className="campo" value={lineas[i]?.motivo ?? ''} onChange={(e) => cambiar(i, { motivo: e.target.value })} disabled={noEntregado} data-testid="motivo-linea">
                           <option value="">Elige el motivo</option>
                           {activos.map((x) => <option key={x.codigo} value={x.codigo}>{x.nombre}</option>)}
                         </select>
@@ -199,7 +223,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
           </section>
 
           <section className="space-y-3" aria-labelledby="titulo-datos">
-            <h2 id="titulo-datos" className="font-heading text-lg font-semibold uppercase tracking-wide text-gray-900">3. Datos del caso</h2>
+            <h2 id="titulo-datos" className="font-heading text-lg font-semibold uppercase tracking-wide text-gray-900">{numerar + 2}. {numerar > 1 ? 'Datos' : 'Datos del caso'}</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <fieldset>
                 <legend className="etiqueta">Ámbito</legend>
@@ -211,7 +235,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
                   ))}
                 </div>
               </fieldset>
-              <fieldset>
+              {!cambio && numerar === 1 && <fieldset>
                 <legend className="etiqueta">Resolución</legend>
                 <div className="flex flex-wrap gap-2">
                   {(['NOTA_CREDITO', 'CANJE'] as const).map((r) => (
@@ -220,8 +244,15 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
                     </label>
                   ))}
                 </div>
-                {resolucion === 'CANJE' && <p className="mt-1 text-xs text-gray-600">El canje siempre va a excepción. Se cierra con lo recogido, lo entregado y su documento, sin nota de crédito.</p>}
-              </fieldset>
+                {resolucion === 'CANJE' && <p className="mt-1 text-xs text-gray-600">El cambio mano a mano siempre va a excepción. Se cierra con lo recogido, lo entregado y su documento, sin nota de crédito.</p>}
+              </fieldset>}
+              {cambio && <p className="self-end rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800 sm:col-span-1" data-testid="es-cambio">Cambio mano a mano: no lleva nota de crédito y lo aprueba Natalia.</p>}
+              {rechazo && numerar > 1 && (
+                <label className="flex min-h-11 items-center gap-2 text-sm text-gray-900 sm:col-span-2">
+                  <input type="checkbox" checked={reprogramar} onChange={(e) => setReprogramar(e.target.checked)} data-testid="reprogramar" />
+                  El cliente sí lo quiere otro día (al emitirse la nota, se avisa a Natalia para que el vendedor ingrese el pedido de nuevo)
+                </label>
+              )}
               {!rechazo && ambito === 'PROVINCIA' && (
                 <label className="flex min-h-11 items-center gap-2 text-sm text-gray-900 sm:col-span-2">
                   <input type="checkbox" checked={enlaceCliente} onChange={(e) => setEnlaceCliente(e.target.checked)} data-testid="esperar-cliente" />
@@ -250,7 +281,7 @@ export function FormCaso({ origen, motivos, parametros, ahora }: { origen: Orige
           {total && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950" data-testid="aviso-rechazo-total">Rechazo total: el cliente no se queda con nada. Al guardar queda la tarea «Dar de baja la guía» {orden.guia}.</p>}
           <MensajeAviso aviso={aviso} />
           <button type="button" className="btn-primary" onClick={guardar} disabled={guardando || (!conCantidad && !esperar)} data-testid="guardar-caso">
-            {guardando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}{guardando ? 'Guardando…' : rechazo ? 'Registrar el rechazo' : esperar ? 'Abrir el caso y esperar al cliente' : 'Abrir el caso'}
+            {guardando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}{guardando ? 'Guardando…' : numerar > 1 ? (esperar ? 'Registrar y esperar al cliente' : 'Registrar devolución') : rechazo ? 'Registrar el rechazo' : esperar ? 'Abrir el caso y esperar al cliente' : 'Abrir el caso'}
           </button>
         </>
       )}

@@ -14,14 +14,14 @@ export type Ambito = 'LIMA' | 'PROVINCIA'
 export type Resolucion = 'NOTA_CREDITO' | 'CANJE'
 export type EstadoCaso = 'ESPERANDO_CLIENTE' | 'POR_APROBAR' | 'APROBADO' | 'RECHAZADO' | 'CONTADO' | 'VERIFICADO' | 'CERRADO'
 export type EstadoExterior = 'BUEN_ESTADO' | 'EMPAQUE_DANADO' | 'PRODUCTO_DANADO'
-export type CodigoMotivo = 'ERROR_DESPACHO' | 'ERROR_PEDIDO' | 'DETERIORADO' | 'DEFECTO_CALIDAD' | 'PROXIMO_VENCIMIENTO' | 'VENCIDO' | 'OTROS'
+export type CodigoMotivo = 'ERROR_DESPACHO' | 'ERROR_PEDIDO' | 'DETERIORADO' | 'DEFECTO_CALIDAD' | 'PROXIMO_VENCIMIENTO' | 'VENCIDO' | 'OTROS' | 'NO_ENTREGADO'
 export type HitoGreen = 'SOLICITUD' | 'RECOJO' | 'LLEGADA_AGENCIA_LIMA' | 'ENTREGA_LURIN'
-export type TipoAviso = 'CASO_NUEVO' | 'POR_APROBAR' | 'APROBADO' | 'EXCEPCION_EN_RUTA' | 'CONTEO_VERIFICADO' | 'NOTA_DEMORADA' | 'CLIENTE_ENVIO' | 'RECHAZO_EN_RUTA' | 'RECHAZO_DESHECHO'
+export type TipoAviso = 'CASO_NUEVO' | 'POR_APROBAR' | 'APROBADO' | 'EXCEPCION_EN_RUTA' | 'CONTEO_VERIFICADO' | 'NOTA_DEMORADA' | 'CLIENTE_ENVIO' | 'RECHAZO_EN_RUTA' | 'RECHAZO_DESHECHO' | 'CONTEO_CAMBIO' | 'INGRESO_A_MANO' | 'REPROGRAMAR'
 export type DestinoAviso = 'gestor_devoluciones' | 'aprobador_devoluciones' | 'facturacion'
 
 export const ETIQUETA_ORIGEN: Record<OrigenCaso, string> = { RECHAZO_ENTREGA: 'Rechazo en la entrega', RECOJO_POSTERIOR: 'Recojo posterior' }
 export const ETIQUETA_AMBITO: Record<Ambito, string> = { LIMA: 'Lima', PROVINCIA: 'Provincia' }
-export const ETIQUETA_RESOLUCION: Record<Resolucion, string> = { NOTA_CREDITO: 'Nota de crédito', CANJE: 'Canje' }
+export const ETIQUETA_RESOLUCION: Record<Resolucion, string> = { NOTA_CREDITO: 'Nota de crédito', CANJE: 'Cambio mano a mano' }
 export const ETIQUETA_ESTADO_CASO: Record<EstadoCaso, string> = {
   ESPERANDO_CLIENTE: 'Esperando al cliente', POR_APROBAR: 'Por aprobar', APROBADO: 'Aprobado', RECHAZADO: 'Rechazado',
   CONTADO: 'Contado, por verificar', VERIFICADO: 'Conteo verificado', CERRADO: 'Cerrado',
@@ -58,6 +58,8 @@ export const MOTIVOS_DE_FABRICA: readonly MotivoDevolucion[] = [
   // «Vencido» no está en la leyenda del formato: se imprime como 6 Otros (vencido) hasta que Katia lo apruebe (D-218).
   { codigo: 'VENCIDO', nombre: 'Vencido', codigoFormato: 6, requiereTexto: false, permiteAutomatica: false, soloRechazoEntrega: false, activo: true },
   { codigo: 'OTROS', nombre: 'Otros', codigoFormato: 6, requiereTexto: true, permiteAutomatica: false, soloRechazoEntrega: false, activo: true },
+  // 0092: «No se pudo entregar» (volvió en el camión sin llegar a manos del cliente)
+  { codigo: 'NO_ENTREGADO', nombre: 'No se pudo entregar', codigoFormato: 6, requiereTexto: false, permiteAutomatica: true, soloRechazoEntrega: true, activo: true },
 ]
 export const LEYENDA_FORMATO: readonly string[] = ['1 Error de despacho', '2 Vencimiento próximo', '3 Producto deteriorado', '4 Defectos de calidad', '5 Error de pedido', '6 Otros (especificar)']
 
@@ -179,6 +181,12 @@ export interface CasoDevolucion {
   verificacion?: { por: Persona; en: string } | null
   solicitudId?: string
   solicitudNumero?: string
+  /** 0092: el estado de la solicitud de ingreso del caso (BORRADOR, ENVIADA, PROGRAMADA, EN_RECEPCION, CERRADA, ANULADA). */
+  solicitudEstado?: string
+  /** 0092: el caso aprobado no pudo crear su solicitud (falta la factura o boleta de origen): el porqué. */
+  ingresoAMano?: string | null
+  /** 0092: el cliente sí lo quiere otro día (al emitir la nota se avisa para que el vendedor lo ingrese de nuevo). */
+  reprogramar?: boolean
   nota?: NotaRegistrada | null
   canje?: { recogido: string; entregado: string; documento: string; en: string } | null
   cierreComercial?: { tipo: 'NOTA' | 'EXCEPCIONAL' | 'CANJE'; en: string; detalle?: string } | null
@@ -252,6 +260,8 @@ export interface EntradaCaso {
   lineas: Omit<LineaCaso, 'id' | 'recibida' | 'estadoExterior'>[]
   /** El cliente llena las líneas desde el enlace (provincia): el caso nace esperando al cliente. */
   esperarCliente?: boolean
+  /** 0092: el cliente sí lo quiere otro día. */
+  reprogramar?: boolean
 }
 
 export function validarCaso(e: EntradaCaso, motivos: readonly MotivoDevolucion[] = MOTIVOS_DE_FABRICA): string[] {
@@ -403,7 +413,7 @@ export const puedeContarDevolucion = (roles: readonly Rol[]) => puede(roles, 'ge
 // ── «Dónde va y qué sigue»: un único botón de acción ─────────────────────────────────────────────────────────────────────────────────────────────
 
 export type AccionCaso =
-  | 'COPIAR_ENLACE' | 'APROBAR' | 'PROGRAMAR_RECOJO' | 'HITO_GREEN' | 'REGISTRAR_RETIRO' | 'CONTAR' | 'VERIFICAR' | 'NOTA' | 'CANJE' | 'BAJA_GUIA'
+  | 'COPIAR_ENLACE' | 'APROBAR' | 'PROGRAMAR_RECOJO' | 'HITO_GREEN' | 'REGISTRAR_RETIRO' | 'CONTAR' | 'VERIFICAR' | 'NOTA' | 'CANJE' | 'BAJA_GUIA' | 'INGRESO' | 'VER_SOLICITUD'
 
 export interface SiguienteDelCaso { titulo: string; texto: string; accion?: AccionCaso; boton?: string; quien: string; puedeYo: boolean }
 
