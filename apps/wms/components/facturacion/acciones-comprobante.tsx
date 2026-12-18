@@ -4,8 +4,9 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { AlertCircle, CheckCircle2, Loader2, Send } from 'lucide-react'
 import { crearFacturaAccion, crearNotaCreditoAccion, descartarComprobanteAccion, emitirComprobanteAccion } from '@/app/acciones-facturacion'
-import { CAUSAS_NOTA_CREDITO, MOTIVOS_NOTA_CREDITO, formatoSoles, motivoEsTotal, sustentoDeNota, validarCausaNota, type CausaNotaCredito, type ComprobanteVista, type LineaComprobante, type MotivoNotaCredito } from '@/domain/facturacion'
-import { TablaItems } from './documento-comprobante'
+import { CAUSAS_NOTA_CREDITO, MOTIVOS_NOTA_CREDITO, calcularTotales, formatoSoles, motivoEsTotal, sustentoDeNota, validarCausaNota, type CausaNotaCredito, type ComprobanteVista, type LineaComprobante, type MotivoNotaCredito, type BorradorFactura } from '@/domain/facturacion'
+import { DocumentoComprobante, TablaItems } from './documento-comprobante'
+import { usePreciosEditables } from './precios-editables'
 
 type Aviso = { tipo: 'error' | 'ok'; texto: string } | null
 
@@ -32,6 +33,32 @@ export function BotonCrearFactura({ salidaId }: { salidaId: string }) {
         {pend && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}{pend ? 'Guardando…' : 'Crear factura (borrador)'}
       </button>
       <MensajeAviso aviso={aviso} />
+    </div>
+  )
+}
+
+/** La vista previa de la factura y «Crear factura». Facturación (Arlette y Marycielo) puede cambiar el V/U con su motivo. */
+export function FacturaConPrecios({ borrador, puedeCambiar }: { borrador: BorradorFactura; puedeCambiar: boolean }) {
+  const router = useRouter()
+  const [pend, start] = useTransition()
+  const [aviso, setAviso] = useState<Aviso>(null)
+  const p = usePreciosEditables(borrador.lineas, { activo: puedeCambiar })
+  const crear = () => start(async () => {
+    if (p.errores.length) { setAviso({ tipo: 'error', texto: p.errores.join('. ') }); return }
+    const r = await crearFacturaAccion(borrador.salidaId, p.cambios)
+    if (r.ok) router.push(`/facturacion/${r.id}`); else setAviso({ tipo: 'error', texto: r.mensaje })
+  })
+  return (
+    <div className="space-y-4">
+      <DocumentoComprobante d={{ ...borrador, tipo: 'FACTURA', salidaNumero: undefined, lineas: p.lineas, totales: calcularTotales(p.lineas) }} extra={p.columna} />
+      {puedeCambiar && !p.campoMotivo && <p className="text-sm text-gray-600" data-testid="ayuda-vu">¿Otro precio? Escribe el nuevo V/U (sin IGV) en la columna «Nuevo V/U».</p>}
+      {p.campoMotivo && <div className="max-w-xl">{p.campoMotivo}</div>}
+      <div className="space-y-2">
+        <button type="button" className="btn-primary" disabled={pend} data-testid="crear-factura" onClick={crear}>
+          {pend && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}{pend ? 'Guardando…' : 'Crear factura (borrador)'}
+        </button>
+        <MensajeAviso aviso={aviso} />
+      </div>
     </div>
   )
 }
@@ -82,7 +109,7 @@ export function AccionesComprobante({ c, entorno }: { c: Pick<ComprobanteVista, 
 }
 
 /** Nota de crédito de una factura emitida: 01 y 06 toman todo lo que queda; 07 deja elegir cantidades por ítem. */
-export function FormularioNotaCredito({ factura, devuelto }: { factura: ComprobanteVista; devuelto: Record<number, number> }) {
+export function FormularioNotaCredito({ factura, devuelto, puedeCambiar = false }: { factura: ComprobanteVista; devuelto: Record<number, number>; puedeCambiar?: boolean }) {
   const router = useRouter()
   const [pend, start] = useTransition()
   const [abierto, setAbierto] = useState(false)
@@ -94,7 +121,8 @@ export function FormularioNotaCredito({ factura, devuelto }: { factura: Comproba
 
   const yaDevuelto = (l: LineaComprobante) => devuelto[l.item] ?? 0
   const queda = (l: LineaComprobante) => Math.max(0, l.cantidad - yaDevuelto(l))
-  const total = factura.lineas.reduce((s, l) => {
+  const precios = usePreciosEditables(factura.lineas, { activo: puedeCambiar, tope: true, filtro: (l) => queda(l) > 0 })
+  const total = precios.lineas.reduce((s, l) => {
     const n = motivoEsTotal(motivo) ? queda(l) : Number(cant[l.item] || 0)
     return s + (l.bonificacion ? 0 : (l.total / l.cantidad) * Math.min(n, queda(l)))
   }, 0)
@@ -106,7 +134,8 @@ export function FormularioNotaCredito({ factura, devuelto }: { factura: Comproba
     for (const [k, v] of Object.entries(cant)) if (Number(v) > 0) cantidades[Number(k)] = Number(v)
     const falta = validarCausaNota(causa, detalle)
     if (falta || !causa) { setAviso({ tipo: 'error', texto: falta ?? 'Elige por qué se hace la nota de crédito' }); return }
-    const r = await crearNotaCreditoAccion(factura.id, motivo, causa, sustentoDeNota(causa, detalle), cantidades)
+    if (precios.errores.length) { setAviso({ tipo: 'error', texto: precios.errores.join('. ') }); return }
+    const r = await crearNotaCreditoAccion(factura.id, motivo, causa, sustentoDeNota(causa, detalle), cantidades, precios.cambios)
     if (r.ok) router.push(`/facturacion/${r.id}`); else setAviso({ tipo: 'error', texto: r.mensaje })
   })
 
@@ -131,14 +160,15 @@ export function FormularioNotaCredito({ factura, devuelto }: { factura: Comproba
             ? <>Sale impreso en la nota: <span className="font-medium text-gray-900">«{sustentoDeNota(causa, detalle) || '…'}»</span></>
             : 'Elige primero el motivo; el detalle se agrega al texto impreso.'}</p></div>
       </div>
-      <TablaItems lineas={factura.lineas} extra={{
+      <TablaItems lineas={precios.lineas} extra={[...(precios.columna ? [precios.columna] : []), {
         titulo: motivoEsTotal(motivo) ? 'Se devuelve' : 'Devolver',
         celda: (l) => motivoEsTotal(motivo) || queda(l) === 0
           ? <span className="tabular text-gray-700">{queda(l) === 0 ? 'ya devuelto' : queda(l).toLocaleString('es-PE')}</span>
           : <span className="inline-flex items-center gap-1"><label htmlFor={`nc-${l.item}`} className="sr-only">Cantidad a devolver del ítem {l.item}</label>
               <input id={`nc-${l.item}`} type="number" inputMode="decimal" min={0} max={queda(l)} step="any" className="campo !w-24 text-right tabular" value={cant[l.item] ?? ''} placeholder="0"
                 onChange={(e) => setCant((x) => ({ ...x, [l.item]: e.target.value }))} data-testid="cantidad-nc" /><span className="text-xs text-gray-600">/ {queda(l).toLocaleString('es-PE')}</span></span>,
-      }} />
+      }]} />
+      {precios.campoMotivo && <div className="max-w-xl">{precios.campoMotivo}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-gray-700">Total aproximado de la nota: <span className="tabular font-semibold text-gray-900" data-testid="total-nc">S/ {formatoSoles(total)}</span></p>
         <div className="flex gap-2">

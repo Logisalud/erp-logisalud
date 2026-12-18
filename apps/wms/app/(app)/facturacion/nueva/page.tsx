@@ -2,13 +2,12 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AlertCircle, ArrowLeft } from 'lucide-react'
 import { exigirContexto } from '@/lib/contexto'
-import { puedeFacturar } from '@/domain/facturacion'
+import { puedeCambiarValorUnitario, puedeFacturar } from '@/domain/facturacion'
 import { hoyEnLima } from '@/domain/fechas'
 import { repositorio } from '@/services/repositorio-actual'
 import { FormularioComprobanteManual } from '@/components/facturacion/comprobante-manual'
 import { vistaPreviaFactura } from '@/services/facturacion'
-import { DocumentoComprobante } from '@/components/facturacion/documento-comprobante'
-import { BotonCrearFactura } from '@/components/facturacion/acciones-comprobante'
+import { FacturaConPrecios } from '@/components/facturacion/acciones-comprobante'
 
 export const metadata = { title: 'Nueva factura — WMS LOGISALUD' }
 
@@ -45,8 +44,7 @@ export default async function NuevaFactura({ searchParams }: { searchParams: { s
       {v.ok ? (
         <>
           {v.esPreGuia && <p className="text-sm text-gray-700" data-testid="aviso-pre-guia">La guía {v.borrador.guia} todavía es pre-guía: la factura la cita con ese número.</p>}
-          <DocumentoComprobante d={{ ...v.borrador, tipo: 'FACTURA', salidaNumero: undefined }} />
-          <BotonCrearFactura salidaId={v.borrador.salidaId} />
+          <FacturaConPrecios borrador={v.borrador} puedeCambiar={puedeCambiarValorUnitario(ctx.roles)} />
         </>
       ) : (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-900" data-testid="factura-no-se-puede">

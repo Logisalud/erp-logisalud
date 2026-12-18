@@ -97,6 +97,9 @@ export interface LineaComprobante {
   subtotal: number
   igv: number
   total: number
+  /** V/U cambiado a mano (Arlette o Marycielo): el V/U de lista que tenía y por qué se cambió. Queda guardado en la línea. */
+  valorLista?: number
+  motivoPrecio?: string
 }
 
 export interface TotalesComprobante { gravada: number; inafecta: number; gratuita: number; igv: number; total: number }
@@ -394,6 +397,32 @@ export function faltantesParaEmitir(c: Pick<ComprobanteVista, 'tipo' | 'estado' 
 
 /** Quién factura (0085): el rol Facturación y el Administrador. */
 export const puedeFacturar = (roles: readonly string[]) => roles.includes('facturacion') || roles.includes('admin_wms')
+/** Cambiar el V/U al facturar o en la nota de crédito: solo el rol Facturación (Arlette y Marycielo; Sebas, 18-dic-2026). El Administrador no. */
+export const puedeCambiarValorUnitario = (roles: readonly string[]) => roles.includes('facturacion')
+
+/**
+ * Aplica los V/U escritos a mano (`valores`: ítem → V/U sin IGV). Recalcula la línea (P/U = V/U con IGV) y guarda el V/U de lista y el motivo.
+ * Una bonificación no se cambia. `tope`: en la nota de crédito, el V/U no puede pasar el de la factura.
+ */
+export function aplicarValoresUnitarios(lineas: readonly LineaComprobante[], valores: Record<number, number>, motivo: string, o: { tope?: boolean } = {}):
+  { ok: true; lineas: LineaComprobante[]; cambiadas: number } | { ok: false; errores: string[] } {
+  const errores: string[] = []
+  let cambiadas = 0
+  const salida = lineas.map((l) => {
+    const v = valores[l.item]
+    if (v === undefined || v === null || Number.isNaN(v)) return l
+    if (!Number.isFinite(v) || v <= 0) { errores.push(`Ítem ${l.item}: escribe un V/U mayor que 0`); return l }
+    if (r4(v) === r4(l.valorUnitario)) return l
+    if (l.bonificacion) { errores.push(`Ítem ${l.item}: una bonificación no cambia de precio`); return l }
+    if (o.tope && r4(v) > r4(l.valorUnitario)) { errores.push(`Ítem ${l.item}: el V/U de la nota no puede pasar el de la factura (${l.valorUnitario})`); return l }
+    const tasa = l.afectacion === 'GRAVADO' ? l.tasaIgv : 0
+    cambiadas += 1
+    const nueva = calcularLinea({ ...l, precioUnitario: r4(v * (1 + tasa / 100)) })
+    return { ...nueva, valorUnitario: r4(v), valorLista: l.valorLista ?? l.valorUnitario, motivoPrecio: motivo.trim() }
+  })
+  if (cambiadas > 0 && motivo.trim().length < 5) errores.push('Escribe por qué cambias el precio (al menos 5 letras)')
+  return errores.length ? { ok: false, errores } : { ok: true, lineas: salida, cambiadas }
+}
 
 /** Lo que responde Nubefact al generar o consultar una factura o nota de crédito. `yaExiste`: ese número ya está en Nubefact (se consulta en vez de repetir). */
 export type RespuestaComprobante =
