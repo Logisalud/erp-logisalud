@@ -72,19 +72,33 @@ describe("el stock en la pantalla del pedido", () => {
     // Dos avisos distintos y los dos hacen falta: el de la línea dice qué
     // pasa con ESE producto, y el del pie dice por qué no sale el pedido.
     expect(screen.getByText(/el almacén no tiene unidades/i)).toBeTruthy();
-    expect(screen.getByText(/hay una línea sin stock: DHP200/i)).toBeTruthy();
+    expect(
+      screen.getByText(/hay una línea sin stock suficiente: DHP200 \(sin stock\)/i),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: /enviar pedido/i }).hasAttribute("disabled")).toBe(
       true,
     );
   });
 
-  it("pedir más de lo que hay avisa, pero deja enviar", () => {
-    // El archivo de stock es la foto del día: puede estar atrasado
-    // respecto de lo que entró hoy a almacén, y Operaciones ajusta la
-    // cantidad real al despachar.
+  it("pedir más de lo que hay tampoco deja enviar, y el pie dice cuánto hay", () => {
+    // Antes del 18-dic-2026 esto solo avisaba. El aviso salía al lado de la
+    // línea, arriba en la lista, y el pedido salía igual con más de lo que
+    // había.
     pintar(1);
 
     expect(screen.getByText(/estás pidiendo 2/i)).toBeTruthy();
+    expect(
+      screen.getByText(/hay una línea sin stock suficiente: DHP200 \(pedís 2, hay 1\)/i),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /enviar pedido/i }).hasAttribute("disabled")).toBe(
+      true,
+    );
+  });
+
+  it("pedir justo lo que hay sí deja enviar", () => {
+    pintar(2);
+
+    expect(screen.getByText("Stock: 2")).toBeTruthy();
     expect(screen.getByRole("button", { name: /enviar pedido/i }).hasAttribute("disabled")).toBe(
       false,
     );

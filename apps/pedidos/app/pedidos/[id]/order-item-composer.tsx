@@ -172,8 +172,17 @@ export function OrderItemComposer({
    * hoy con cero. El pedido no sale así — despacharlo sería prometerle al
    * cliente algo que no existe.
    */
-  const lineasSinStock = items.filter(
-    (i) => !hayStockParaPedir(stockPorProducto[i.product_id] ?? 0),
+  // Lo pedido de cada producto, sumando sus líneas: dos de 60 sobre un
+  // stock de 100 no entran, aunque cada una por separado parezca que sí.
+  const pedidoPorProducto = items.reduce<Record<string, number>>((acc, i) => {
+    acc[i.product_id] = (acc[i.product_id] ?? 0) + i.cantidad;
+    return acc;
+  }, {});
+
+  // Desde el 18-dic-2026 "no alcanza" frena igual que "no hay": el aviso
+  // solo no se veía, y el pedido llegaba a despacho con más de lo que había.
+  const lineasSinStock = items.filter((i) =>
+    excedeElStock(pedidoPorProducto[i.product_id] ?? 0, stockPorProducto[i.product_id] ?? 0),
   );
 
   async function buscarProducto(term: string): Promise<ComboboxOption[]> {
@@ -569,20 +578,29 @@ export function OrderItemComposer({
                     */}
                     {(() => {
                       const disponible = stockPorProducto[item.product_id] ?? 0;
-                      const sinStock = !hayStockParaPedir(disponible);
-                      const deMas = excedeElStock(item.cantidad, disponible);
-                      if (!sinStock && !deMas) {
+                      const pedido = pedidoPorProducto[item.product_id] ?? 0;
+                      if (!excedeElStock(pedido, disponible)) {
                         return (
                           <p className="cifra mt-0.5 text-sm text-slate-600">
                             {etiquetaDeStock(disponible)}
                           </p>
                         );
                       }
+                      // Una bonificación no tiene cantidad propia que bajar:
+                      // la decide el producto que la genera.
+                      const comoArreglarlo = item.es_linea_gratis
+                        ? "Bajá la cantidad del producto que la genera."
+                        : "Bajá la cantidad o quitá esta línea para poder enviar el pedido.";
+                      const otrasLineas = pedido !== item.cantidad;
                       return (
                         <p className="mt-0.5 text-sm font-medium text-red-700">
-                          {sinStock
-                            ? "Sin stock — el almacén no tiene unidades. Quitá esta línea para poder enviar el pedido."
-                            : `${etiquetaDeStock(disponible)} — estás pidiendo ${item.cantidad}. Operaciones va a despachar lo que haya.`}
+                          {!hayStockParaPedir(disponible)
+                            ? `Sin stock — el almacén no tiene unidades. ${comoArreglarlo}`
+                            : `${etiquetaDeStock(disponible)} — ${
+                                otrasLineas
+                                  ? `el pedido lleva ${pedido} de este producto`
+                                  : `estás pidiendo ${item.cantidad}`
+                              }. ${comoArreglarlo}`}
                         </p>
                       );
                     })()}
@@ -923,12 +941,26 @@ export function OrderItemComposer({
         {lineasSinStock.length > 0 && (
           <p className="mx-auto max-w-4xl px-4 pt-1.5 text-sm font-medium text-red-700 sm:px-6">
             {lineasSinStock.length === 1
-              ? "Hay una línea sin stock: "
-              : `Hay ${lineasSinStock.length} líneas sin stock: `}
-            {lineasSinStock
-              .map((i) => i.product?.codigo_interno ?? "—")
-              .join(", ")}
-            . Quitalas para poder enviar el pedido.
+              ? "Hay una línea sin stock suficiente: "
+              : `Hay ${lineasSinStock.length} líneas sin stock suficiente: `}
+            {Array.from(
+              new Map(
+                lineasSinStock.map((i) => {
+                  const hay = stockPorProducto[i.product_id] ?? 0;
+                  const pedido = pedidoPorProducto[i.product_id] ?? 0;
+                  return [
+                    i.product_id,
+                    hay <= 0
+                      ? `${i.product?.codigo_interno ?? "—"} (sin stock)`
+                      : `${i.product?.codigo_interno ?? "—"} (pedís ${pedido}, hay ${hay})`,
+                  ] as const;
+                }),
+              ).values(),
+            ).join(", ")}
+            .{" "}
+            {lineasSinStock.some((i) => i.es_linea_gratis)
+              ? "Bajá la cantidad del producto que genera la bonificación, o quitá las líneas sin stock."
+              : "Bajá las cantidades o quitá esas líneas para poder enviar el pedido."}
           </p>
         )}
         {items.length > 0 && !celularOk && (
