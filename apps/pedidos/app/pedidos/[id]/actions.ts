@@ -8,7 +8,7 @@ import {
   cancelOrder,
   changeOrderCustomer,
   deleteDraftOrder,
-  lineasSinStockDelPedido,
+  lineasBloqueadasPorStock,
   marcarBonificacionManual,
   quitarBonificacionManual,
   removeOrderItem,
@@ -59,6 +59,8 @@ export async function agregarProducto(
           "Ese producto está inactivo y no se puede facturar, así que no se puede agregar al pedido.",
         SIN_STOCK:
           "No hay stock de ese producto (0 unidades), así que no se puede agregar al pedido.",
+        SIN_STOCK_SUFICIENTE:
+          "No alcanza el stock para esa cantidad.",
         FUERA_DE_ZONA:
           "Ese producto no se distribuye en el distrito de entrega de este pedido.",
       };
@@ -130,15 +132,33 @@ export async function enviarPedido(
   try {
     const userId = await requireUserId();
 
-    // Stock cero frena el envío. No está en submit_order —que vive en SQL—
-    // porque el stock es un archivo que carga el almacén todos los días y
-    // la regla se decide acá, con el mensaje escrito para el vendedor.
-    const sinStock = await lineasSinStockDelPedido(orderId);
-    if (sinStock.length > 0) {
+    // El stock frena el envío: cero y también "no alcanza". No está en
+    // submit_order —que vive en SQL— porque el stock es un archivo que
+    // carga el almacén todos los días y la regla se decide acá, con el
+    // mensaje escrito para el vendedor.
+    //
+    // Se vuelve a mirar al enviar y no solo al agregar: una línea pudo
+    // entrar con stock de sobra y quedarse corta con la carga del día
+    // siguiente.
+    const bloqueadas = await lineasBloqueadasPorStock(orderId);
+    if (bloqueadas.length > 0) {
+      const detalle = bloqueadas
+        .map((l) =>
+          l.hay <= 0
+            ? `${l.codigo} (sin stock)`
+            : `${l.codigo} (pedís ${l.pedido}, hay ${l.hay})`,
+        )
+        .join(", ");
+      // Una bonificación no se edita: la cantidad la decide el producto que
+      // la genera, así que decirle "quitá esa línea" manda al vendedor a un
+      // botón que no existe.
+      const comoArreglarlo = bloqueadas.some((l) => l.esBonificacion)
+        ? "Bajá la cantidad del producto que genera la bonificación, o quitá las líneas que no tienen stock."
+        : bloqueadas.length === 1
+          ? "Bajá la cantidad o quitá esa línea para poder enviar el pedido."
+          : "Bajá las cantidades o quitá esas líneas para poder enviar el pedido.";
       throw new Error(
-        sinStock.length === 1
-          ? `No hay stock de ${sinStock[0]}. Quitá esa línea para poder enviar el pedido.`
-          : `No hay stock de estos productos: ${sinStock.join(", ")}. Quitá esas líneas para poder enviar el pedido.`,
+        `No hay stock suficiente: ${detalle}. ${comoArreglarlo}`,
       );
     }
 

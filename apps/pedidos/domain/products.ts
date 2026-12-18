@@ -163,24 +163,38 @@ export function admitePrecioCero(codigoInterno: string): boolean {
 }
 
 /**
- * ¿Se puede pedir este producto, mirando el stock?
+ * ¿Se puede ofrecer este producto, mirando el stock?
  *
  * Regla de negocio (2026-10-22): **stock 0 bloquea**. Lo que el almacén no
  * tiene no se vende: el vendedor lo ofrecía igual, el pedido entraba, y el
  * problema aparecía recién en el despacho, con el cliente esperando.
- *
- * Pedir MÁS de lo que hay no bloquea, avisa: el archivo de stock es una
- * foto del día y puede estar atrasado respecto de lo que entró hoy a
- * almacén, así que frenar el pedido ahí costaría ventas reales. Quien
- * despacha ajusta la cantidad en su pantalla, que ya está hecha para eso.
  */
 export function hayStockParaPedir(stock: number): boolean {
   return stock > 0;
 }
 
-/** Pide más de lo que hay: no frena el pedido, pero tiene que verse. */
+/**
+ * ¿La cantidad pedida supera lo que hay?
+ *
+ * Regla de negocio (2026-12-18): **pedir de más bloquea igual que pedir
+ * sobre cero**. Hasta esta fecha solo avisaba, con el argumento de que el
+ * archivo del almacén es la foto del día y frenar costaría ventas. En la
+ * práctica el aviso se pasaba por alto —salía al lado de la línea, arriba
+ * en la lista, y abajo el botón de enviar no decía nada— y el pedido
+ * llegaba a despacho con más de lo que había. El pedido 737 pidió 100
+ * cajas de LIXAVAN 20MG habiendo 86.
+ *
+ * El costo de la regla nueva es real y conocido: si el archivo está
+ * atrasado respecto de lo que entró hoy a almacén, se frena una venta que
+ * se podía hacer. Se eligió ese costo antes que el de prometerle al
+ * cliente mercadería que no existe.
+ *
+ * Cero entra acá por sí solo: cualquier cantidad supera a cero. Se deja
+ * igual `hayStockParaPedir` porque el catálogo lo usa para otra pregunta
+ * —si el producto se puede ofrecer— y ahí no hay cantidad todavía.
+ */
 export function excedeElStock(cantidad: number, stock: number): boolean {
-  return stock > 0 && cantidad > stock;
+  return cantidad > stock;
 }
 
 /** Cómo se escribe el stock en pantalla, con su unidad. */
