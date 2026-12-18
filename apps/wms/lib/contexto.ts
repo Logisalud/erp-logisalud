@@ -32,11 +32,12 @@ export async function obtenerContexto(): Promise<Contexto | null> {
     if (!p) return null
     return { usuario: { id: `demo:${p.clave}`, nombre: p.nombre }, cargo: p.cargo, roles: rolesEfectivos(p.roles, { piloto: await pilotoParaAdmin(p.roles) }), rolesAsignados: p.roles, demo: true }
   }
-  const { perfilActual, usuarioActual, crearClienteServidor } = await import('@logisalud/auth/server')
-  const user = await usuarioActual()
-  if (!user) return null
-  const perfil = await perfilActual()
+  // Un solo cliente por request (lib/supabase-servidor): la sesión vencida se renueva una vez, no en cada lectura.
+  const { crearClienteServidor } = await import('./supabase-servidor')
   const supabase = crearClienteServidor()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return null
+  const { data: perfil } = await supabase.from('perfiles').select('nombre').eq('id', user.id).maybeSingle()
   const hoy = new Date().toISOString().slice(0, 10)
   const { data } = await supabase.schema('wms').from('usuario_roles').select('rol, desde, hasta').eq('user_id', user.id)
   // Solo roles que existen: una fila histórica de un rol retirado (reemplazo_jefe) no da nada
@@ -45,7 +46,7 @@ export async function obtenerContexto(): Promise<Contexto | null> {
     .map((r: { rol: string }) => r.rol as Rol)
     .filter((r) => r in ETIQUETA_ROL)
   const { data: c } = await supabase.schema('wms').from('cargos_usuario').select('cargo').eq('user_id', user.id).maybeSingle()
-  return { usuario: { id: user.id, nombre: perfil?.nombre ?? user.email ?? 'Usuario' }, cargo: (c as { cargo?: string } | null)?.cargo, roles: rolesEfectivos(roles, { piloto: await pilotoParaAdmin(roles) }), rolesAsignados: roles, demo: false }
+  return { usuario: { id: user.id, nombre: (perfil as { nombre?: string } | null)?.nombre ?? user.email ?? 'Usuario' }, cargo: (c as { cargo?: string } | null)?.cargo, roles: rolesEfectivos(roles, { piloto: await pilotoParaAdmin(roles) }), rolesAsignados: roles, demo: false }
 }
 
 /** Exige sesión; sin sesión manda al login. Sin roles WMS, a la pantalla de sin acceso. */

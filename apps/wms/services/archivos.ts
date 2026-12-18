@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { createHash } from 'node:crypto'
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import { modoDemoActivo } from '@/lib/demo'
 import { archivosEnMemoria } from './archivos-memoria'
 

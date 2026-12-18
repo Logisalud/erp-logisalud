@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import type {
   AjusteVista, CargaInicialVista, ConteoVista, ErrorFilaCarga, EstadoConteo, EstadoOrden, FilaCargaInicial, FilaHistoriaLote, FilaKardex,
   FiltroKardex, LineaConteoVista, LineaEjecutar, LineaOrdenMovimiento, OrdenMovimiento, ReporteVista, VistaGuardada, ResultadoLinea, RevisionLinea, TipoMovimientoLedger,

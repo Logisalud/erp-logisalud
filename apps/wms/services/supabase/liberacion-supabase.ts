@@ -1,7 +1,7 @@
 import { esSalidaConfirmada } from '@/domain/despacho'
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import type { OrganolepticaVista } from '@/domain/entradas-vistas'
 import { ESTADO_INICIAL } from '@/domain/entradas'
 import { tablaRige, type AntecedenteCalidadVista, type PanoramaMuestreo, type TablaMuestreoVista, type TramoMuestreo } from '@/domain/muestreo'

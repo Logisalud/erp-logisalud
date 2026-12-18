@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import {
   PARAMETROS_FORMATO_BAJA, contenidoDeOrden, sustentoFaltante,
   type ContenidoOrdenBaja, type DatosEvaluacionBaja, type EntradaBaja, type EstadoOrdenBaja, type EvaluacionBajaVista, type LineaBajaVista, type MotivoBaja,

@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import { normalizarModoPiloto, type ModoPiloto } from '@/domain/modo-piloto'
 import { situacionOc, TEXTO_ERROR_SINCRONIZACION, type EstadoSincronizacionOc, type OcPilotoVista, type ResultadoSincronizacionAuto, type ResumenSincronizacion } from '@/domain/oc-versiones'
 import type { Actor, ResultadoAccion } from '../repositorio'

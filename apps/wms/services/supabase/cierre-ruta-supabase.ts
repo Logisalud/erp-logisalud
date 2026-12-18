@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { crearClienteServidor } from '@logisalud/auth/server'
+import { crearClienteServidor } from '@/lib/supabase-servidor'
 import type { InformeLogger, LecturaLogger, LecturasLoggerVista } from '@/domain/data-logger'
 import type { CierreRutaVista, EscaneoLsFr, ExtrasLsFr, ImpresionLsFr } from '@/domain/ls-fr-43-03'
 import type { Actor, ResultadoAccion } from '../repositorio'
