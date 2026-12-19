@@ -134,7 +134,11 @@ begin
   end;
   return null;
 end $$;
-drop trigger if exists devolucion_crea_ingreso on wms.devolucion_casos;
+do $$ begin
+  if exists (select 1 from pg_trigger where tgname = 'devolucion_crea_ingreso' and tgrelid = 'wms.devolucion_casos'::regclass) then
+    drop trigger devolucion_crea_ingreso on wms.devolucion_casos;
+  end if;
+end $$;
 create constraint trigger devolucion_crea_ingreso after insert or update of estado on wms.devolucion_casos
   deferrable initially deferred for each row when (new.estado = 'APROBADO' and new.solicitud_id is null)
   execute function wms.trg_devolucion_crea_ingreso();
@@ -184,7 +188,11 @@ begin
   end if;
   return null;
 end $$;
-drop trigger if exists devolucion_conteo_por_acta on wms.acta_firmas;
+do $$ begin
+  if exists (select 1 from pg_trigger where tgname = 'devolucion_conteo_por_acta' and tgrelid = 'wms.acta_firmas'::regclass) then
+    drop trigger devolucion_conteo_por_acta on wms.acta_firmas;
+  end if;
+end $$;
 create trigger devolucion_conteo_por_acta after insert on wms.acta_firmas for each row execute function wms.trg_devolucion_conteo_por_acta();
 
 -- 2. Un caso con solicitud no se cuenta en la pantalla vieja.
@@ -205,7 +213,11 @@ begin
   end if;
   return null;
 end $$;
-drop trigger if exists devolucion_reprogramar on wms.devolucion_casos;
+do $$ begin
+  if exists (select 1 from pg_trigger where tgname = 'devolucion_reprogramar' and tgrelid = 'wms.devolucion_casos'::regclass) then
+    drop trigger devolucion_reprogramar on wms.devolucion_casos;
+  end if;
+end $$;
 create trigger devolucion_reprogramar after update of nota_numero on wms.devolucion_casos for each row execute function wms.trg_devolucion_reprogramar();
 
 -- 4. Una orden con un caso de devolución abierto no admite un retorno suelto.
