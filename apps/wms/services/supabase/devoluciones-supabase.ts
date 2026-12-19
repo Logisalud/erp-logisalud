@@ -1,3 +1,4 @@
+import type { AvisadaPorConductor } from '@/domain/devoluciones-flujo'
 import 'server-only'
 
 import { crearClienteServidor } from '@/lib/supabase-servidor'
@@ -53,7 +54,23 @@ function aCaso(f: Fila, lineas: Fila[], eventos: Fila[], tareas: Fila[], nombres
       .sort((a, b) => HITOS.indexOf(a.hito) - HITOS.indexOf(b.hito)),
     tareas: tareas.map((t) => ({ id: String(t.id), tipo: 'BAJA_GUIA' as const, creadaEn: String(t.creada_en), cerradaEn: s(t.cerrada_en) ?? null, fechaBaja: t.fecha_baja ? dia(t.fecha_baja) : null, cerradaPor: t.cerrada_por ? persona(t.cerrada_por, nombres).nombre : null })),
     eventos: eventos.sort((a, b) => String(a.en).localeCompare(String(b.en))).map((x) => ({ tipo: String(x.tipo), en: String(x.en), por: x.por ? persona(x.por, nombres).nombre : undefined, detalle: s(x.detalle) })),
+    // 0092: la solicitud de ingreso del caso; sin ella, por qué no se pudo crear sola.
+    solicitudId: s(f.solicitud_id), reprogramar: Boolean(f.reprogramar),
+    ingresoAMano: !f.solicitud_id && f.estado === 'APROBADO' ? (s(eventos.filter((x) => x.tipo === 'INGRESO_A_MANO').pop()?.detalle) ?? null) : null,
   }
+}
+
+/** 0092: número y estado de la solicitud de ingreso de cada caso. */
+async function conSolicitudes(casos: CasoDevolucion[]): Promise<CasoDevolucion[]> {
+  const ids = [...new Set(casos.map((c) => c.solicitudId).filter((x): x is string => !!x))]
+  if (!ids.length) return casos
+  const filas: Fila[] = []
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await db().from('solicitudes').select('id, numero, estado').in('id', ids.slice(i, i + 200))
+    filas.push(...((data ?? []) as Fila[]))
+  }
+  const m = new Map(filas.map((f) => [String(f.id), f]))
+  return casos.map((c) => { const f = c.solicitudId ? m.get(c.solicitudId) : undefined; return f ? { ...c, solicitudNumero: String(f.numero), solicitudEstado: String(f.estado) } : c })
 }
 
 const HITOS: readonly string[] = ['SOLICITUD', 'RECOJO', 'LLEGADA_AGENCIA_LIMA', 'ENTREGA_LURIN']
@@ -71,7 +88,7 @@ export class DevolucionesSupabase extends FacturacionSupabase implements Reposit
     const nombres = await nombresDe(idsPersonas(casos, eventos, tareas, hitos))
     const [l, e, t, h, en] = [agrupar(lineas), agrupar(eventos), agrupar(tareas), agrupar(hitos), agrupar(enlaces)]
     const de = (m: Map<string, Fila[]>, c: Fila) => m.get(String(c.id)) ?? []
-    return casos.reverse().map((c) => aCaso(c, de(l, c), de(e, c), de(t, c), nombres, de(h, c), de(en, c)))
+    return conSolicitudes(casos.reverse().map((c) => aCaso(c, de(l, c), de(e, c), de(t, c), nombres, de(h, c), de(en, c))))
   }
 
   async casoDevolucion(id: string, _actor: Actor): Promise<CasoDevolucion | null> {
@@ -82,7 +99,8 @@ export class DevolucionesSupabase extends FacturacionSupabase implements Reposit
       db().from('devolucion_hitos').select('*').eq('caso_id', id), db().from('devolucion_enlaces').select('id, caso_id, creado_en, vence_en, revocado_en, usado_en').eq('caso_id', id),
     ])
     const [lineas, eventos, tareas, hitos, enlaces] = [(l.data ?? []) as Fila[], (e.data ?? []) as Fila[], (t.data ?? []) as Fila[], (h.data ?? []) as Fila[], (en.data ?? []) as Fila[]]
-    return aCaso(c as Fila, lineas, eventos, tareas, await nombresDe(idsPersonas([c as Fila], eventos, tareas, hitos)), hitos, enlaces)
+    const [caso] = await conSolicitudes([aCaso(c as Fila, lineas, eventos, tareas, await nombresDe(idsPersonas([c as Fila], eventos, tareas, hitos)), hitos, enlaces)])
+    return caso
   }
 
   async motivosDevolucion(): Promise<MotivoDevolucion[]> {
@@ -125,7 +143,7 @@ export class DevolucionesSupabase extends FacturacionSupabase implements Reposit
       p: {
         origen: e.origen, ambito: e.ambito, resolucion: e.resolucion, cliente: e.cliente, vendedor: e.vendedor ?? null, salida_id: e.salidaId ?? null, guia: e.guia ?? null,
         factura: e.factura ?? null, entregado_en: e.entregadoEn ?? null, contacto: e.contacto ?? null, recojo: e.recojo ?? null, observaciones: e.observaciones ?? null,
-        esperar_cliente: e.esperarCliente ?? false,
+        esperar_cliente: e.esperarCliente ?? false, reprogramar: e.reprogramar ?? false,
         lineas: e.lineas.map((l) => ({
           producto_id: l.productoId ?? null, producto_codigo: l.productoCodigo, producto: l.producto, lote: l.lote, vence: l.vence ?? null, a_devolver: l.aDevolver,
           guia: l.guia ?? null, factura: l.factura ?? null, motivo: l.motivo, motivo_texto: l.motivoTexto ?? null,
@@ -155,6 +173,20 @@ export class DevolucionesSupabase extends FacturacionSupabase implements Reposit
   async registrarNotaDevolucion(id: string, n: NotaDevolucion, _actor: Actor): Promise<ResultadoAccion> {
     const { error } = await rpc('registrar_nota_devolucion', { p_caso: id, p_numero: n.numero, p_fecha: n.fecha || null, p_enviada_en: n.enviadaEn || null })
     return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true }
+  }
+
+  async crearIngresoDeDevolucion(id: string, docTipo: 'FACTURA' | 'BOLETA', docNumero: string, _actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
+    const { data, error } = await rpc('crear_ingreso_de_devolucion', { p_caso: id, p_doc_tipo: docTipo, p_doc_numero: docNumero })
+    return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true, id: String(data) }
+  }
+
+  async avisadasPorConductor(_actor: Actor): Promise<AvisadaPorConductor[]> {
+    const { data, error } = await rpc('devoluciones_avisadas_por_conductor', {})
+    if (error) return []
+    return ((data ?? []) as Fila[]).map((a) => ({
+      paradaId: String(a.parada_id), evento: a.evento as AvisadaPorConductor['evento'], motivo: s(a.motivo), hora: String(a.hora), ruta: String(a.ruta ?? ''), conductor: s(a.conductor),
+      salidaId: String(a.salida_id), salidaNumero: s(a.salida_numero), pedidoNumero: s(a.pedido_numero), cliente: String(a.cliente ?? 'Cliente'), ruc: s(a.ruc),
+    }))
   }
 
   async cerrarTareaBajaGuia(id: string, fecha: string, _actor: Actor): Promise<ResultadoAccion> {

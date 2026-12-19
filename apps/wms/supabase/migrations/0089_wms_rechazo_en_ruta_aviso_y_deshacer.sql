@@ -15,11 +15,15 @@
 alter table wms.devolucion_avisos alter column caso_id drop not null;
 alter table wms.devolucion_avisos add column if not exists parada_id uuid references wms.ruta_paradas(id);
 do $$ begin
-  if exists (select 1 from pg_constraint where conname = 'devolucion_avisos_tipo_check' and conrelid = 'wms.devolucion_avisos'::regclass) then
-    alter table wms.devolucion_avisos drop constraint devolucion_avisos_tipo_check;
+  -- solo si la lista actual no trae RECHAZO_DESHECHO: re-ejecutada después de la 0092 (que la amplía) no la vuelve a achicar
+  if not exists (select 1 from pg_constraint where conname = 'devolucion_avisos_tipo_check' and conrelid = 'wms.devolucion_avisos'::regclass
+                 and pg_get_constraintdef(oid) like '%RECHAZO_DESHECHO%') then
+    if exists (select 1 from pg_constraint where conname = 'devolucion_avisos_tipo_check' and conrelid = 'wms.devolucion_avisos'::regclass) then
+      alter table wms.devolucion_avisos drop constraint devolucion_avisos_tipo_check;
+    end if;
+    alter table wms.devolucion_avisos add constraint devolucion_avisos_tipo_check check (tipo in ('CASO_NUEVO', 'POR_APROBAR', 'APROBADO', 'EXCEPCION_EN_RUTA', 'CONTEO_VERIFICADO',
+      'NOTA_DEMORADA', 'CLIENTE_ENVIO', 'RECHAZO_EN_RUTA', 'RECHAZO_DESHECHO'));
   end if;
-  alter table wms.devolucion_avisos add constraint devolucion_avisos_tipo_check check (tipo in ('CASO_NUEVO', 'POR_APROBAR', 'APROBADO', 'EXCEPCION_EN_RUTA', 'CONTEO_VERIFICADO',
-    'NOTA_DEMORADA', 'CLIENTE_ENVIO', 'RECHAZO_EN_RUTA', 'RECHAZO_DESHECHO'));
   if not exists (select 1 from pg_constraint where conname = 'devolucion_avisos_caso_o_parada' and conrelid = 'wms.devolucion_avisos'::regclass) then
     alter table wms.devolucion_avisos add constraint devolucion_avisos_caso_o_parada check (caso_id is not null or parada_id is not null);
   end if;

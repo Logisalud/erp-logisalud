@@ -163,14 +163,19 @@ describe('0085: Facturación', () => {
 })
 
 describe('0088: Devoluciones (DEV-01)', () => {
-  it('la gestora ve casos, recepción y avisos sin el almacén; Natalia, casos y avisos; el auxiliar, solo la recepción', async () => {
+  it('0092: un solo «Devoluciones» (sin «Retornos» ni «Recepción de devoluciones» en el menú); el auxiliar no lo ve', async () => {
     const { construirMenu, principalesTelefono } = await import('@/domain/menu')
     const hrefs = (r: Parameters<typeof construirMenu>[0]) => construirMenu(r).flatMap((s) => s.items.map((i) => i.href))
-    expect(hrefs(['gestor_devoluciones'])).toEqual(['/', '/devoluciones/recepcion', '/devoluciones', '/devoluciones/avisos'])
+    expect(hrefs(['gestor_devoluciones'])).toEqual(['/', '/devoluciones', '/devoluciones/avisos'])
     expect(hrefs(['aprobador_devoluciones'])).toEqual(['/', '/devoluciones', '/devoluciones/avisos'])
-    expect(hrefs(['auxiliar'])).toContain('/devoluciones/recepcion')
+    expect(hrefs(['auxiliar'])).not.toContain('/devoluciones/recepcion')
     expect(hrefs(['auxiliar'])).not.toContain('/devoluciones')
-    expect(hrefs(['admin_wms'])).toEqual(expect.arrayContaining(['/devoluciones', '/devoluciones/avisos', '/devoluciones/recepcion']))
+    expect(hrefs(['jefe_transporte'])).toContain('/devoluciones')
+    for (const r of [['admin_wms'], ['jefe_almacen'], ['direccion_tecnica']] as const) {
+      expect(hrefs([...r])).toContain('/devoluciones')
+      expect(hrefs([...r])).not.toContain('/retornos')
+      expect(hrefs([...r])).not.toContain('/devoluciones/recepcion')
+    }
     expect(principalesTelefono(['aprobador_devoluciones'], construirMenu(['aprobador_devoluciones']))).toEqual(['/', '/devoluciones', '/devoluciones/avisos'])
   })
 })

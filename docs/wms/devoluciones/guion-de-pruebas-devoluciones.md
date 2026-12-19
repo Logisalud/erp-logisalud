@@ -9,7 +9,7 @@ para el cliente se copian con un botón. Consultas del cliente: devoluciones@log
 
 | Persona | En la demo | Qué hace |
 |---|---|---|
-| Marycielo | «Marycielo (gestora de devoluciones)» | Abre los casos, genera el enlace de provincia, programa el recojo, anota los hitos de Green, cuenta, registra el canje y la baja de guía. |
+| Marycielo | «Marycielo (gestora de devoluciones)» | Abre los casos, genera el enlace de provincia, programa el recojo, anota los hitos de Green, registra el cambio mano a mano y la baja de guía. **No cuenta:** desde la 0092 cuenta el almacén (Charlie, Christians o un auxiliar) en el acta de recepción de la solicitud de ingreso del caso. |
 | Roberto | (mismo rol `gestor_devoluciones`) | Lo mismo que Marycielo; sirve como segunda persona para verificar el conteo. |
 | Arlette | «Facturación» | Recibe el aviso del conteo verificado y registra la nota de crédito. |
 | Natalia | «Natalia (aprueba devoluciones)» | Aprueba o rechaza (con motivo) lo que la matriz manda a excepción. |
@@ -20,7 +20,7 @@ para el cliente se copian con un botón. Consultas del cliente: devoluciones@log
 
 ## 1. Rechazo en la entrega que se aprueba solo (Marycielo)
 
-1. Entra como Marycielo y ve a **Control › Casos de devolución › Rechazo en la entrega**.
+1. Entra como Marycielo y ve a **Devoluciones › Registrar devolución › Volvió en el camión**.
 2. Busca `TTT1-00090001` y elige la orden. Verás el botón **Formato de devolución prellenado (PDF)**: ábrelo y revisa que salga el
    cliente, la guía y los productos con lote y vencimiento, con la cantidad y el motivo en blanco (los llena el chofer con el cliente).
    Revisa el encabezado: Cód. POE, Cód. Formato y «Fecha de vigencia: Desde 01.09.2026 hasta 01.09.2028»; 12 filas por hoja.
@@ -42,7 +42,7 @@ para el cliente se copian con un botón. Consultas del cliente: devoluciones@log
 
 ## 3. Conteo y verificación por otra persona; aviso a Arlette
 
-1. Como Marycielo, ve a **Almacén › Recepción de devoluciones** y elige el caso de la prueba 1 (o uno nuevo).
+1. Como el auxiliar de almacén (casos abiertos antes de la 0092), ve a **Recepción de devoluciones** desde la ficha del caso y elige el caso de la prueba 1 (o uno nuevo).
 2. Cuenta por línea: cantidad recibida y estado exterior. Pulsa **Registrar el conteo**. Verás «Tú hiciste este conteo: lo verifica otra persona».
 3. Entra como **Roberto** (en la demo, como **Auxiliar de almacén**) y abre el mismo caso en Recepción: pulsa **Verificar el conteo**.
 4. Entra como **Arlette** (Facturación): en **Avisos de devoluciones** está «conteo verificado. Ya puedes emitir la nota de crédito por lo recibido».

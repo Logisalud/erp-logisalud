@@ -12,7 +12,9 @@ import {
   type LineaCaso, type MotivoDevolucion, type ParametrosDevolucion, type RespuestaEnlaceDevolucion, type RespuestaEnvioDevolucion, type TipoAviso,
 } from '@/domain/devoluciones'
 import { modoEjemplos } from '@/lib/demo'
-import { ahora, conIdsDeterministas, estadoE, falla, nuevoId } from './entradas-demo'
+import { ahora, alFirmarConteo, alertar, conIdsDeterministas, estadoE, falla, MotorEntradas, nuevoId } from './entradas-demo'
+import { eventosVigentes, type EventoParadaVista } from '@/domain/mis-rutas'
+import { puedeRegistrarDevolucion, type AvisadaPorConductor } from '@/domain/devoluciones-flujo'
 import { dev, type EnlaceDemo } from './devoluciones-estado'
 import { desp } from './despacho-demo'
 import { registrar, type EstadoDemo } from './estado'
@@ -150,7 +152,7 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
       salidaId: origen?.salidaId, salidaNumero: origen?.salidaNumero, pedidoNumero: origen?.pedidoNumero, guia: origen?.guia, factura: en.factura, contacto: en.contacto, recojo: en.recojo,
       entregadoEn, creadoEn: ahoraIso, creadoPor: { id: actor.id, nombre: actor.nombre }, lineas, evaluacion,
       decision: aprobado ? { resultado: 'AUTOMATICA', en: ahoraIso } : undefined, hitosGreen: [], tareas: [], eventos: [], observaciones: en.observaciones?.trim() || undefined,
-      ejemplo: (origen as OrdenEjemplo | null)?.ejemplo || undefined,
+      ejemplo: (origen as OrdenEjemplo | null)?.ejemplo || undefined, reprogramar: en.reprogramar || undefined,
     }
     d.casos.push(c)
     this.evento(c, 'CREADO', actor.nombre, `${ETIQUETA_ORIGEN[c.origen]} · ${c.cliente.nombre}`)
@@ -159,6 +161,7 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
       this.evento(c, 'EXCEPCION', undefined, evaluacion.fuera72h ? 'Fuera de 72 h: va a excepción (no se rechaza sola).' : 'La matriz lo mandó a excepción.')
       this.avisar(e, c, 'POR_APROBAR', 'aprobador_devoluciones', `Devolución ${c.numero} (${c.cliente.nombre}) espera tu aprobación${evaluacion.fuera72h ? ': Fuera de 72 h' : ''}.`)
     }
+    if (aprobado) this.crearIngreso(e, c, actor)
     const total = esRechazoTotal(c) && !!origen && c.lineas.reduce((t, l) => t + l.aDevolver, 0) === origen.lineas.reduce((t, l) => t + l.cantidad, 0)
     if (total) {
       c.tareas.push({ id: nuevoId(), tipo: 'BAJA_GUIA', creadaEn: ahoraIso })
@@ -197,14 +200,14 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
   async casosDevolucion(actor: Actor): Promise<CasoDevolucion[]> {
     const e = estadoE(); await this.sembrarDevoluciones(e)
     if (!puedeVerDevoluciones(actor.roles) && !puedeContarDevolucion(actor.roles)) return []
-    return structuredClone([...dev(e).casos].reverse())
+    return structuredClone([...dev(e).casos].reverse()).map((c) => this.conSolicitud(e, c))
   }
 
   async casoDevolucion(id: string, actor: Actor): Promise<CasoDevolucion | null> {
     const e = estadoE(); await this.sembrarDevoluciones(e)
     if (!puedeVerDevoluciones(actor.roles) && !puedeContarDevolucion(actor.roles)) return null
     const c = this.caso(e, id)
-    return c ? structuredClone(c) : null
+    return c ? this.conSolicitud(e, structuredClone(c)) : null
   }
 
   async motivosDevolucion(): Promise<MotivoDevolucion[]> { return structuredClone([...MOTIVOS_DE_FABRICA]) }
@@ -212,7 +215,7 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
 
   async ordenesParaDevolucion(texto: string, actor: Actor): Promise<OrdenOrigenDevolucion[]> {
     const e = estadoE()
-    if (!puedeGestionarDevoluciones(actor.roles)) return []
+    if (!puedeRegistrarDevolucion(actor.roles)) return []
     const q = texto.trim().toUpperCase()
     if (q.length < 3) return []
     return (await this.origenes(e)).filter((o) => [o.salidaNumero, o.guia, o.pedidoNumero ?? ''].some((x) => x.toUpperCase().includes(q))).slice(0, 10)
@@ -220,7 +223,7 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
 
   async crearCasoDevolucion(en: EntradaCaso, actor: Actor): Promise<ResultadoAccion<ResultadoCasoNuevo>> {
     const e = estadoE(); await this.sembrarDevoluciones(e)
-    if (!puedeGestionarDevoluciones(actor.roles)) return falla('No tienes permiso para abrir casos de devolución')
+    if (!puedeRegistrarDevolucion(actor.roles)) return falla('No tienes permiso para abrir casos de devolución')
     const origen = en.salidaId ? (await this.origenes(e)).find((o) => o.salidaId === en.salidaId) ?? null : null
     if (en.salidaId && !origen) return falla('No encontramos esa orden')
     return this.crearEn(e, en, actor, origen)
@@ -238,6 +241,7 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
     this.evento(c, aprobar ? 'EXCEPCION_APROBADA' : 'RECHAZADO', actor.nombre, motivo.trim() || undefined)
     for (const a of dev(e).avisos) if (a.casoId === id && a.tipo === 'POR_APROBAR') a.leido = true
     if (aprobar) this.avisar(e, c, 'APROBADO', 'gestor_devoluciones', `Devolución ${c.numero} (${c.cliente.nombre}): excepción aprobada. Sigue el recojo y el conteo.`)
+    if (aprobar) this.crearIngreso(e, c, actor)
     registrar(e, actor, aprobar ? 'devolucion_excepcion_aprobada' : 'devolucion_rechazada', 'devolucion_casos', id, c.numero, motivo.trim() || undefined)
     return { ok: true }
   }
@@ -248,6 +252,7 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
     const c = this.caso(e, id)
     if (!c) return falla('No encontramos ese caso')
     if (c.estado !== 'APROBADO') return falla('Solo se cuenta un caso aprobado')
+    if (c.solicitudId) return falla('Este caso se cuenta en el acta de recepción de su solicitud de ingreso')
     if (c.origen === 'RECOJO_POSTERIOR' && c.ambito === 'LIMA' && !c.retiradoEn) return falla('Primero registra el retiro de la mercadería (recojo en Lima)')
     if (c.origen === 'RECOJO_POSTERIOR' && c.ambito === 'PROVINCIA' && !c.hitosGreen.some((h) => h.hito === 'ENTREGA_LURIN')) return falla('Primero registra la entrega de Green en Lurín')
     const errores = validarConteo(c, conteo)
@@ -291,7 +296,12 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
     if (!/^[A-Z0-9]{4}-\d{1,8}$/.test(numero)) return falla('Escribe la serie y el número de la nota (por ejemplo FC01-123)')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(nota.fecha)) return falla('Escribe la fecha de la nota')
     if (nota.enviadaEn && nota.enviadaEn.slice(0, 10) < nota.fecha) return falla('El envío no puede ser anterior a la fecha de la nota')
+    const primeraNota = !c.nota
     c.nota = { numero, fecha: nota.fecha, enviadaEn: nota.enviadaEn || null, origen: 'REGISTRADA' }
+    if (primeraNota && c.reprogramar) {
+      this.evento(c, 'REPROGRAMAR', undefined, 'El cliente sí lo quiere otro día: el pedido se ingresa de nuevo en Pedidos.')
+      this.avisar(e, c, 'REPROGRAMAR', 'aprobador_devoluciones', `Devolución ${c.numero} (${c.cliente.nombre}): nota ${numero} emitida. El cliente sí quiere el pedido ${c.pedidoNumero ?? ''} otro día: pide al vendedor que lo ingrese de nuevo en Pedidos (sale con guía y factura nuevas).`)
+    }
     if (nota.enviadaEn) {
       c.cierreComercial = { tipo: 'NOTA', en: ahora() }
       for (const a of dev(e).avisos) if (a.casoId === id && a.tipo === 'CONTEO_VERIFICADO') a.leido = true
@@ -501,7 +511,115 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
       this.evento(c, 'EXCEPCION', undefined, evaluacion.fuera72h ? 'Fuera de 72 h: va a excepción (no se rechaza sola).' : 'La matriz lo mandó a excepción.')
       this.avisar(e, c, 'POR_APROBAR', 'aprobador_devoluciones', `Devolución ${c.numero} (${c.cliente.nombre}) espera tu aprobación${evaluacion.fuera72h ? ': Fuera de 72 h' : ''}.`)
     }
+    if (aprobado) this.crearIngreso(e, c, c.creadoPor?.id ? { id: c.creadoPor.id, nombre: c.creadoPor.nombre, roles: ['gestor_devoluciones'] } : { id: 'cliente', nombre: 'Cliente', roles: [] })
     this.avisar(e, c, 'CLIENTE_ENVIO', 'gestor_devoluciones', `Devolución ${c.numero} (${c.cliente.nombre}): el cliente llenó el enlace. ${aprobado ? 'La matriz la aprobó sola.' : 'Va a excepción.'} Sigue pedir el recojo a Green.`)
     return { estado: 'OK', numero: c.numero, resultado: evaluacion.resultado, correo }
   }
+
+  // ── 0092: el caso aprobado se recibe como una solicitud de ingreso ──
+
+  private conSolicitud(e: EstadoDemo, c: CasoDevolucion): CasoDevolucion {
+    const sol = c.solicitudId ? e.solicitudes.find((x) => x.id === c.solicitudId) : undefined
+    return sol ? { ...c, solicitudNumero: sol.numero, solicitudEstado: sol.estado } : c
+  }
+
+  /** `_ingreso_de_caso_devolucion` + el trigger de 0092: sin factura o boleta de origen (o sin el producto en el catálogo), el caso pide completarla a mano. */
+  private crearIngreso(e: EstadoDemo, c: CasoDevolucion, actor: Actor, doc?: { tipo: 'FACTURA' | 'BOLETA'; numero: string }): ResultadoAccion<{ id: string }> {
+    if (c.solicitudId) return { ok: true, id: c.solicitudId }
+    // `_doc_origen_devolucion`: la factura del caso o, si no, la factura emitida de su orden en Facturación
+    const emitida = c.salidaId ? ((e as EstadoDemo & { facturacion?: { comprobantes: { tipo: string; estado: string; salidaId?: string; numeroCompleto: string }[] } }).facturacion?.comprobantes ?? [])
+      .find((x) => x.tipo === 'FACTURA' && x.estado === 'EMITIDO' && x.salidaId === c.salidaId) : undefined
+    const numero = doc?.numero ?? (c.factura?.numero?.trim().toUpperCase() || emitida?.numeroCompleto)
+    const tipo = doc?.tipo ?? (numero?.startsWith('B') ? 'BOLETA' : 'FACTURA')
+    const fallo = (mensaje: string): ResultadoAccion<{ id: string }> => {
+      if (!doc && !c.eventos.some((x) => x.tipo === 'INGRESO_A_MANO')) {
+        c.ingresoAMano = mensaje
+        this.evento(c, 'INGRESO_A_MANO', undefined, mensaje)
+        this.avisar(e, c, 'INGRESO_A_MANO', 'gestor_devoluciones', `Devolución ${c.numero} (${c.cliente.nombre}): no se pudo crear su solicitud de ingreso (${mensaje}). Complétala desde el caso.`)
+      }
+      return falla(mensaje)
+    }
+    if (!numero) return fallo('Falta la factura o boleta de origen: escríbela en el caso para crear la solicitud de ingreso.')
+    const salida = c.salidaId ? desp(e).salidas.find((x) => x.id === c.salidaId) : undefined
+    const lineas = []
+    for (const l of c.lineas.filter((x) => x.aDevolver > 0)) {
+      const prod = e.panorama.productos.find((p) => p.id === l.productoId || p.codigo === l.productoCodigo)
+      if (!prod) return fallo(`No encontramos el producto ${l.productoCodigo} en el catálogo`)
+      if (!l.vence) return fallo(`${l.producto} (lote ${l.lote}): falta la fecha de vencimiento para anunciar la devolución`)
+      lineas.push({ productoId: prod.id, lote: l.lote, vence: l.vence, cantidad: l.aDevolver })
+    }
+    if (!lineas.length) return fallo('El caso no tiene productos por devolver')
+    const sistema: Actor = { id: actor.id, nombre: actor.nombre, roles: ['asistente_dt'] }
+    const r = new MotorEntradas().crearSolicitud({
+      tipo: 'DEVOLUCION', propietarioId: salida?.propietarioId ?? e.panorama.propietarios[0]?.id, guiaNumero: c.guia, docOriginalTipo: tipo, docOriginalNumero: numero,
+      motivo: `Devolución ${c.numero} · ${c.cliente.nombre}`, observaciones: c.observaciones, lineas,
+    }, false, sistema)
+    if (!r.ok) return fallo(r.mensaje)
+    const sol = e.solicitudes.find((x) => x.id === r.id)!
+    sol.estado = 'ENVIADA'; sol.creadoPor = actor.nombre
+    if (salida) sol.retorno = { salidaId: salida.id, salidaNumero: salida.numero, motivo: c.lineas.filter((l) => l.aDevolver > 0).every((l) => l.motivo === 'NO_ENTREGADO') ? 'NO_ENTREGADO' : 'RECHAZADO_CLIENTE', guiaNumero: c.guia }
+    c.solicitudId = r.id; c.solicitudNumero = r.numero; c.ingresoAMano = null
+    this.evento(c, 'INGRESO_CREADO', undefined, `Solicitud de ingreso ${r.numero} (por autorizar).`)
+    alertar(e, 'RETORNO_POR_AUTORIZAR', 'asistente_dt', `La devolución ${c.numero} (${c.cliente.nombre}) tiene su solicitud de ingreso ${r.numero} por autorizar. Autorízala para que el almacén la reciba.`, `retorno:${r.id}`, r.id)
+    for (const a of dev(e).avisos) if (a.casoId === c.id && a.tipo === 'INGRESO_A_MANO') a.leido = true
+    return { ok: true, id: r.id }
+  }
+
+  async crearIngresoDeDevolucion(id: string, docTipo: 'FACTURA' | 'BOLETA', docNumero: string, actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
+    const e = estadoE(); await this.sembrarDevoluciones(e)
+    if (!puedeRegistrarDevolucion(actor.roles)) return falla('No tienes permiso para crear la solicitud de esta devolución')
+    const c = this.caso(e, id)
+    if (!c) return falla('No encontramos ese caso')
+    if (c.estado !== 'APROBADO') return falla('La solicitud de ingreso se crea con el caso aprobado')
+    const numero = docNumero.trim().toUpperCase()
+    if (!/^[A-Z0-9]{4}-\d{1,8}$/.test(numero)) return falla('Escribe la factura o boleta como serie-número (ej.: F001-123)')
+    if (docTipo !== 'FACTURA' && docTipo !== 'BOLETA') return falla('Elige factura o boleta')
+    return this.crearIngreso(e, c, actor, { tipo: docTipo, numero })
+  }
+
+  /** `devoluciones_avisadas_por_conductor`: rechazos y «no se pudo entregar» de Mis rutas, sin deshacer y sin caso todavía. */
+  async avisadasPorConductor(actor: Actor): Promise<AvisadaPorConductor[]> {
+    const e = estadoE(); await this.sembrarDevoluciones(e)
+    if (!puedeRegistrarDevolucion(actor.roles) && !puedeAprobarDevoluciones(actor.roles)) return []
+    const guardados = (e as EstadoDemo & { eventosParada?: (EventoParadaVista & { paradaId: string; rutaId: string })[] }).eventosParada ?? []
+    const origenes = await this.origenes(e)
+    const d = desp(e)
+    const fuera = new Set(dev(e).casos.filter((c) => c.estado !== 'RECHAZADO' && c.salidaId).map((c) => c.salidaId!))
+    for (const s of e.solicitudes) if (s.retorno && s.estado !== 'ANULADA') fuera.add(s.retorno.salidaId)
+    const out: AvisadaPorConductor[] = []
+    for (const paradaId of new Set(guardados.map((x) => x.paradaId))) {
+      const vigentes = eventosVigentes(guardados.filter((x) => x.paradaId === paradaId))
+      const ultimo = vigentes.filter((x) => x.evento === 'RECHAZADO' || x.evento === 'NO_ENTREGADO').pop()
+      if (!ultimo) continue
+      const ruta = d.rutas.find((r) => r.paradas.some((p) => p.id === paradaId))
+      const parada = ruta?.paradas.find((p) => p.id === paradaId)
+      if (!ruta || !parada?.salidaId || fuera.has(parada.salidaId)) continue
+      const o = origenes.find((x) => x.salidaId === parada.salidaId)
+      const conductor = d.personal.find((p) => p.id === ruta.conductorId)?.nombre
+      out.push({ paradaId, evento: ultimo.evento as 'RECHAZADO' | 'NO_ENTREGADO', motivo: ultimo.motivo ?? undefined, hora: ultimo.hora, ruta: ruta.numero, conductor, salidaId: parada.salidaId,
+        salidaNumero: o?.salidaNumero ?? d.salidas.find((x) => x.id === parada.salidaId)?.numero, pedidoNumero: o?.pedidoNumero, cliente: o?.cliente ?? 'Cliente', ruc: o?.ruc })
+    }
+    return out.sort((a, b) => b.hora.localeCompare(a.hora))
+  }
 }
+
+/** `devolucion_conteo_por_acta` (0092): la firma del responsable del conteo da el caso por contado y avisa a Facturación (o al gestor, en el cambio mano a mano). */
+alFirmarConteo.push((e, solicitudId, actor) => {
+  const c = dev(e).casos.find((x) => x.solicitudId === solicitudId)
+  if (!c || c.nota || c.estado === 'CERRADO' || c.estado === 'RECHAZADO') return
+  const s = e.solicitudes.find((x) => x.id === solicitudId)
+  if (!s) return
+  const cambio = c.eventos.some((x) => x.tipo === 'CONTEO_EN_ACTA' || x.tipo === 'CONTEO_CAMBIO')
+  for (const l of c.lineas) {
+    l.recibida = s.lineas.filter((y) => y.productoId === l.productoId && y.lote.toUpperCase() === l.lote.toUpperCase()).reduce((t, y) => t + y.cantidad, 0)
+  }
+  const hora = ahora()
+  c.estado = 'VERIFICADO'
+  c.conteo = { por: { id: actor.id, nombre: actor.nombre }, en: hora }; c.verificacion = { por: { id: actor.id, nombre: actor.nombre }, en: hora }
+  c.eventos.push({ tipo: cambio ? 'CONTEO_CAMBIO' : 'CONTEO_EN_ACTA', en: hora, por: actor.nombre, detalle: `Contado en el acta de ${s.numero}.` })
+  const canje = c.resolucion === 'CANJE'
+  dev(e).avisos.unshift({ id: nuevoId(), casoId: c.id, casoNumero: c.numero, tipo: cambio ? 'CONTEO_CAMBIO' : 'CONTEO_VERIFICADO', destino: canje ? 'gestor_devoluciones' : 'facturacion',
+    mensaje: cambio ? `Devolución ${c.numero} (${c.cliente.nombre}): el conteo cambió. Revisa las cantidades antes de emitir la nota de crédito.`
+      : canje ? `Devolución ${c.numero} (${c.cliente.nombre}) ya está contada: entrega el reemplazo.` : `Devolución ${c.numero} (${c.cliente.nombre}) ya está contada: emite la nota de crédito.`,
+    creadoEn: hora, leido: false })
+})
