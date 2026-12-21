@@ -75,6 +75,26 @@ export function estadosVisiblesPorDefecto(): EstadoObligacion[] {
   return CATEGORIAS_VISIBLES_POR_DEFECTO.flatMap((c) => [...estadosDeCategoria(c)])
 }
 
+/**
+ * Todo lo que todavía debe plata: lo visible por defecto menos lo ya
+ * pagado. Pedido de Mariela (2026-12-21) para el Excel — en «Todas», lo
+ * pagado del año entero entierra las veinte filas que importan, y filtrar
+ * en la planilla después de bajarla es trabajo que la pantalla ya sabe
+ * hacer.
+ *
+ * No es una categoría más: una categoría agrupa estados que se excluyen
+ * entre sí, y esto cruza varias. Por eso viaja como su propio parámetro,
+ * igual que «Listas para pagar».
+ *
+ * Lo convertido en cuotas también queda afuera: esa obligación ya no se
+ * paga como tal — se paga la letra, que es otra fila.
+ */
+export function estadosQueDebenPlata(): EstadoObligacion[] {
+  return estadosVisiblesPorDefecto().filter(
+    (e) => categoriaDeEstado(e) !== 'pagada' && categoriaDeEstado(e) !== 'en_cuotas'
+  )
+}
+
 /** El texto exacto de la fila — la categoría es del filtro, no de la fila. */
 export function etiquetaExactaDeEstado(estado: EstadoObligacion): string {
   return ETIQUETA_ESTADO[estado]
