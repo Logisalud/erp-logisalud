@@ -46,7 +46,7 @@ export async function listarMisOperaciones(): Promise<FilaOperacion[]> {
     supabase
       .schema('cuentas_x_pagar')
       .from('obligaciones')
-      .select('id, codigo, estado, moneda, total, created_at, anulada_motivo, rechazo_motivo, categoria_pago_directo_id')
+      .select('id, codigo, estado, moneda, total, created_at, anulada_motivo, rechazo_motivo, categoria_pago_directo_id, observaciones, proveedor_id, proveedor_servicio_id')
       .eq('origen', 'gasto_directo')
       .eq('created_by', usuario.id)
       .order('created_at', { ascending: false }),
@@ -85,8 +85,10 @@ export async function listarMisOperaciones(): Promise<FilaOperacion[]> {
 
   const [pagosPorObligacion, proveedores, proveedoresServicio, categoriasPD, categoriasGasto] = await Promise.all([
     mapaPagos(idsObligacion),
-    mapaNombres('compras', 'proveedores', filasOC.map((o) => o.proveedor_id)),
-    mapaNombres('servicios', 'proveedores_servicio', filasOS.map((o) => o.proveedor_servicio_id)),
+    // Un Pago Directo también le paga a un proveedor (de compras o de
+    // servicio): su nombre va en el detalle.
+    mapaNombres('compras', 'proveedores', [...filasOC.map((o) => o.proveedor_id), ...filasPD.map((o) => o.proveedor_id)]),
+    mapaNombres('servicios', 'proveedores_servicio', [...filasOS.map((o) => o.proveedor_servicio_id), ...filasPD.map((o) => o.proveedor_servicio_id)]),
     mapaNombres('cuentas_x_pagar', 'categorias_pago_directo', filasPD.map((o) => o.categoria_pago_directo_id), 'nombre'),
     mapaNombres('gastos', 'categorias_gasto', filasSol.map((s) => s.categoria_id), 'nombre'),
   ])
@@ -112,6 +114,7 @@ export async function listarMisOperaciones(): Promise<FilaOperacion[]> {
       codigo: oc.codigo,
       fechaCreacion: oc.created_at,
       referencia: proveedores.get(oc.proveedor_id) ?? null,
+      detalle: null,
       monto: totales.total,
       moneda: oc.moneda,
       estadoTexto: estado.texto,
@@ -134,6 +137,7 @@ export async function listarMisOperaciones(): Promise<FilaOperacion[]> {
       codigo: os.codigo,
       fechaCreacion: os.created_at,
       referencia: proveedoresServicio.get(os.proveedor_servicio_id) ?? null,
+      detalle: null,
       monto: Number(os.monto_estimado),
       moneda: os.moneda,
       estadoTexto: estado.texto,
@@ -155,6 +159,10 @@ export async function listarMisOperaciones(): Promise<FilaOperacion[]> {
       codigo: pd.codigo,
       fechaCreacion: pd.created_at,
       referencia: categoriasPD.get(pd.categoria_pago_directo_id) ?? null,
+      detalle: [
+        proveedores.get(pd.proveedor_id) ?? proveedoresServicio.get(pd.proveedor_servicio_id),
+        pd.observaciones?.trim(),
+      ].filter(Boolean).join(' — ') || null,
       monto: Number(pd.total),
       moneda: pd.moneda,
       estadoTexto: estado.texto,
@@ -177,6 +185,8 @@ export async function listarMisOperaciones(): Promise<FilaOperacion[]> {
       codigo: sol.codigo,
       fechaCreacion: sol.created_at,
       referencia: categoriasGasto.get(sol.categoria_id) ?? sol.descripcion ?? null,
+      // Si no hay categoría, la descripción ya es la referencia: no se repite.
+      detalle: categoriasGasto.get(sol.categoria_id) ? sol.descripcion?.trim() || null : null,
       monto: Number(sol.monto_solicitado),
       moneda: sol.moneda,
       estadoTexto: estado.texto,
