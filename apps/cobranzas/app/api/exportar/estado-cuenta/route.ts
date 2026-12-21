@@ -128,10 +128,16 @@ export async function GET(req: NextRequest) {
     {
       const rucs = Array.from(new Set(data.map(r => (r as Record<string, unknown>).cliente_ruc as string)));
       for (let i = 0; i < rucs.length; i += 200) {
-        const { data: cs } = await db
+        // El error se mira: este Excel trajo las dos columnas de comentario
+        // vacías desde el PR #285 porque `comentarios_cliente` tenía RLS
+        // encendido y cero policies, y la consulta devolvía vacío sin
+        // fallar. Tragarse el error convirtió un permiso mal puesto en
+        // "parece que nadie comenta nada".
+        const { data: cs, error } = await db
           .from('comentarios_cliente')
           .select('cliente_ruc, comentario')
           .in('cliente_ruc', rucs.slice(i, i + 200));
+        if (error) throw new Error(error.message);
         for (const c of cs ?? []) {
           comentarioPorCliente.set(c.cliente_ruc as string, c.comentario as string);
         }

@@ -22,6 +22,38 @@ export async function GET(req: NextRequest) {
   const db = supabaseAdmin();
   const reporte = await construirFasesCobranza(db, fechaCorte);
 
+  /**
+   * Los comentarios de cobranza, para que el motivo viaje con la deuda.
+   *
+   * Es lo que pidió Cobranza: en las fases de +60 días lo primero que se
+   * busca es por qué sigue abierta, y hasta ahora había que entrar factura
+   * por factura en la pantalla. Se leen con el service role, igual que el
+   * resto de este reporte, así que no dependen del RLS de la sesión.
+   */
+  const comentarioPorCliente = new Map<string, string>();
+  const comentarioPorDoc = new Map<string, string>();
+  {
+    const rucs = Array.from(new Set(reporte.clientes.map(c => c.clienteRuc)));
+    for (let i = 0; i < rucs.length; i += 200) {
+      const { data, error } = await db
+        .from('comentarios_cliente')
+        .select('cliente_ruc, comentario')
+        .in('cliente_ruc', rucs.slice(i, i + 200));
+      if (error) throw new Error(error.message);
+      for (const c of data ?? []) comentarioPorCliente.set(c.cliente_ruc as string, c.comentario as string);
+    }
+
+    const ids = reporte.clientes.flatMap(c => c.facturas.map(f => f.documentoId));
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await db
+        .from('comentarios_documento')
+        .select('documento_id, comentario')
+        .in('documento_id', ids.slice(i, i + 200));
+      if (error) throw new Error(error.message);
+      for (const c of data ?? []) comentarioPorDoc.set(c.documento_id as string, c.comentario as string);
+    }
+  }
+
   const wb = XLSX.utils.book_new();
 
   const wsResumen = XLSX.utils.json_to_sheet(reporte.resumen.map(r => ({
@@ -50,10 +82,12 @@ export async function GET(req: NextRequest) {
       'Días Vencido': f.diasVencido,
       'Saldo': f.saldo,
       'Con letras': f.tieneLetras ? 'Sí' : 'No',
+      'Comentario factura': comentarioPorDoc.get(f.documentoId) ?? '',
+      'Comentario cliente': comentarioPorCliente.get(c.clienteRuc) ?? '',
     }))
   );
   const wsDetalle = XLSX.utils.json_to_sheet(detalleRows, { cellDates: true });
-  wsDetalle['!cols'] = [{ wch: 6 }, { wch: 35 }, { wch: 13 }, { wch: 16 }, { wch: 14 }, { wch: 13 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 10 }];
+  wsDetalle['!cols'] = [{ wch: 6 }, { wch: 35 }, { wch: 13 }, { wch: 16 }, { wch: 14 }, { wch: 13 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 60 }, { wch: 60 }];
   const rD = XLSX.utils.decode_range(wsDetalle['!ref'] ?? 'A1');
   wsDetalle['!autofilter'] = { ref: XLSX.utils.encode_range(rD) };
   XLSX.utils.book_append_sheet(wb, wsDetalle, 'Detalle por factura');
@@ -72,9 +106,10 @@ export async function GET(req: NextRequest) {
       'Top 80%': c.top80 ? 'Sí' : 'No',
       'Saldo total por cobrar': c.saldoTotalPorCobrar,
       'N° docs': c.nDocs,
+      'Comentario cliente': comentarioPorCliente.get(c.clienteRuc) ?? '',
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
-    ws['!cols'] = [{ wch: 35 }, { wch: 13 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 9 }, { wch: 18 }, { wch: 9 }];
+    ws['!cols'] = [{ wch: 35 }, { wch: 13 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 9 }, { wch: 18 }, { wch: 9 }, { wch: 60 }];
     XLSX.utils.book_append_sheet(wb, ws, `Fase ${fase} ${FASE_NOMBRE[fase]}`.slice(0, 31));
   }
 
