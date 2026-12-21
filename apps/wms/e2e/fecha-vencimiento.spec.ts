@@ -103,7 +103,7 @@ test.describe('selector de fecha del vencimiento', () => {
 
   test('6. devolución de provincia (enlace público del cliente): el vencimiento de cada producto tiene calendario', async ({ page }) => {
     await entrarComo(page, 'gestor_devoluciones')
-    await page.goto('/wms/devoluciones/nuevo')
+    await page.goto('/wms/devoluciones/nuevo?tipo=RECOJO')
     await page.getByTestId('buscar-orden').fill('TTT1-00090001')
     await page.getByTestId('boton-buscar-orden').click()
     await page.getByTestId('elegir-orden').first().click()

@@ -21,6 +21,8 @@ export async function verificarConteoAccion(id: string) { const r = await reposi
 export async function registrarNotaAccion(id: string, nota: NotaDevolucion) { const r = await repositorio().registrarNotaDevolucion(id, nota, await quien()); refrescar(); return r }
 export async function cerrarBajaGuiaAccion(id: string, fecha: string) { const r = await repositorio().cerrarTareaBajaGuia(id, fecha, await quien()); refrescar(); return r }
 export async function marcarAvisoAccion(id: string) { const r = await repositorio().marcarAvisoDevolucion(id, await quien()); refrescar(); return r }
+/** 0092: sin factura o boleta, el caso aprobado no creó su solicitud de ingreso: se escribe aquí y se crea. */
+export async function crearIngresoDevolucionAccion(id: string, docTipo: 'FACTURA' | 'BOLETA', docNumero: string) { const r = await repositorio().crearIngresoDeDevolucion(id, docTipo, docNumero, await quien()); refrescar(); revalidatePath('/entradas', 'layout'); return r }
 
 // ── Fase B ──
 export async function programarRecojoAccion(id: string, fecha: string) { const r = await repositorio().programarRecojoDevolucion(id, fecha, await quien()); refrescar(); return r }

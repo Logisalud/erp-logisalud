@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { ArrowRight, CheckCircle2, Loader2, XCircle } from 'lucide-react'
 import {
-  cerrarBajaGuiaAccion, crearEnlaceAccion, decidirExcepcionAccion, programarRecojoAccion, registrarCanjeAccion, registrarHitoAccion, registrarRetiroAccion,
+  cerrarBajaGuiaAccion, crearEnlaceAccion, crearIngresoDevolucionAccion, decidirExcepcionAccion, programarRecojoAccion, registrarCanjeAccion, registrarHitoAccion, registrarRetiroAccion,
 } from '@/app/acciones-devoluciones'
 import { direccionEnlaceDevolucion, mensajeEnlace, siguienteHitoGreen, ETIQUETA_HITO_GREEN, type CasoDevolucion, type SiguienteDelCaso } from '@/domain/devoluciones'
 import { BotonCopiar } from './avisos'
@@ -216,14 +216,44 @@ export function FormBajaGuia({ casoId, guia, hoy }: { casoId: string; guia?: str
   )
 }
 
+/** 0092: el caso aprobado sin factura o boleta de origen: se escribe y se crea su solicitud de ingreso. */
+export function FormIngresoAMano({ casoId, motivo }: { casoId: string; motivo?: string | null }) {
+  const { pend, aviso, correr } = useAccion()
+  const [tipo, setTipo] = useState<'FACTURA' | 'BOLETA'>('FACTURA')
+  const [numero, setNumero] = useState('')
+  return (
+    <div className="space-y-2" data-testid="form-ingreso-a-mano">
+      {motivo && <p className="text-sm text-gray-700" data-testid="motivo-a-mano">{motivo}</p>}
+      <div className="flex flex-wrap items-end gap-2">
+        <fieldset className="flex gap-2">
+          <legend className="etiqueta">Documento</legend>
+          {(['FACTURA', 'BOLETA'] as const).map((t) => (
+            <label key={t} className="flex min-h-11 items-center gap-2 rounded-md border border-gray-300 bg-white px-3 text-sm">
+              <input type="radio" name="doc-tipo" checked={tipo === t} onChange={() => setTipo(t)} data-testid={`doc-${t}`} />{t === 'FACTURA' ? 'Factura' : 'Boleta'}
+            </label>
+          ))}
+        </fieldset>
+        <div>
+          <label htmlFor="doc-numero" className="etiqueta">Serie y número</label>
+          <input id="doc-numero" className="campo tabular uppercase" placeholder={tipo === 'FACTURA' ? 'F001-123' : 'B001-45'} value={numero} onChange={(e) => setNumero(e.target.value)} data-testid="doc-numero" />
+        </div>
+        <button type="button" className="btn-primary" disabled={pend || !numero.trim()} onClick={() => correr(() => crearIngresoDevolucionAccion(casoId, tipo, numero.trim()), 'Listo: se creó la solicitud de ingreso. El almacén ya la ve.')} data-testid="crear-ingreso">
+          {pend && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Crear la solicitud de ingreso
+        </button>
+      </div>
+      <MensajeAviso aviso={aviso} />
+    </div>
+  )
+}
+
 /** «Dónde va y qué sigue»: el paso siguiente del caso, quién lo hace y, si me toca, el botón. */
 export function PasoSiguiente({ caso, sig, hoy, correo }: {
-  caso: Pick<CasoDevolucion, 'id' | 'guia' | 'numero' | 'cliente' | 'enlace' | 'hitosGreen' | 'recojoProgramado'>; sig: SiguienteDelCaso; hoy: string; correo: string
+  caso: Pick<CasoDevolucion, 'id' | 'guia' | 'numero' | 'cliente' | 'enlace' | 'hitosGreen' | 'recojoProgramado' | 'solicitudId' | 'ingresoAMano'>; sig: SiguienteDelCaso; hoy: string; correo: string
 }) {
   return (
     <section className="space-y-3 rounded-lg border-2 border-logisalud-teal bg-white p-4" aria-labelledby="titulo-sigue" data-testid="paso-siguiente" data-accion={sig.accion ?? ''}>
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-gray-600">Qué sigue</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-gray-600">Ahora</p>
         <h2 id="titulo-sigue" className="font-heading text-xl font-semibold uppercase tracking-wide text-gray-900">{sig.titulo}</h2>
         <p className="mt-1 text-gray-800">{sig.texto}</p>
         <p className="mt-1 text-sm text-gray-600">Lo hace: {sig.quien}</p>
@@ -247,6 +277,10 @@ export function PasoSiguiente({ caso, sig, hoy, correo }: {
       )}
       {sig.puedeYo && sig.accion === 'HITO_GREEN' && <FormHitoGreen caso={caso} hoy={hoy} />}
       {sig.puedeYo && sig.accion === 'CANJE' && <FormCanje casoId={caso.id} />}
+      {sig.puedeYo && sig.accion === 'INGRESO' && <FormIngresoAMano casoId={caso.id} motivo={caso.ingresoAMano} />}
+      {sig.accion === 'VER_SOLICITUD' && caso.solicitudId && (
+        <Link href={`/entradas/${caso.solicitudId}`} className={sig.puedeYo ? 'btn-primary' : 'btn-secondary'} data-testid="ir-solicitud">{sig.boton}<ArrowRight className="h-4 w-4" aria-hidden /></Link>
+      )}
     </section>
   )
 }

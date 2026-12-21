@@ -56,7 +56,7 @@ describe('menú lateral por rol (D-131 a D-133)', () => {
   it('Sandra da conformidad y prepara; Katia ve Calidad y Carga inicial pero no las colas de piso; Admin ve Carga inicial', () => {
     expect(etiquetas(persona('asistente_dt'), 'despacho')).toEqual(['Preparar pedidos (picking)', 'Dar conformidad'])
     const katia = hrefs(persona('direccion_tecnica'))
-    expect(katia).toEqual(expect.arrayContaining(['/pedidos', '/salidas', '/calidad', '/carga-inicial', '/retornos']))
+    expect(katia).toEqual(expect.arrayContaining(['/pedidos', '/salidas', '/calidad', '/carga-inicial', '/devoluciones']))
     expect(katia).not.toContain('/picking')
     expect(hrefs(persona('admin_wms'))).toContain('/carga-inicial')
     expect(hrefs(persona('jefe_almacen'))).not.toContain('/carga-inicial')

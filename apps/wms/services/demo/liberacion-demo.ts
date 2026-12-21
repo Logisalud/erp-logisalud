@@ -282,6 +282,9 @@ export class LiberacionDemo extends CierreRutaDemo implements RepositorioLiberac
     if (!puedeOriginarRetorno(actor.roles)) return falla('No tienes permiso para registrar el retorno de una Orden de Salida')
     const s = desp(e).salidas.find((x) => x.id === entrada.salidaId)
     if (!s) return falla('No encontramos esa Orden de Salida')
+    // 0092: si la orden ya tiene su devolución (DEV), se sigue desde Devoluciones
+    const dev = ((e as EstadoDemo & { devoluciones?: { casos: { salidaId?: string; estado: string; numero: string }[] } }).devoluciones?.casos ?? []).find((c) => c.salidaId === s.id && c.estado !== 'RECHAZADO')
+    if (dev) return falla(`Esta orden ya tiene su devolución (${dev.numero}): síguela desde Devoluciones`)
     const info = await this.salidaParaRetorno(s.id)
     const v = validarRetorno(entrada, info!)
     if (!v.ok) return falla(v.mensaje, v.errores as Record<string, string>)

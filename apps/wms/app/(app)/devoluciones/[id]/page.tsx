@@ -5,9 +5,11 @@ import { exigirContexto } from '@/lib/contexto'
 import { hoyLima } from '@/lib/hoy-lima'
 import { repositorio } from '@/services/repositorio-actual'
 import {
-  ETIQUETA_AMBITO, ETIQUETA_ESTADO_EXTERIOR, ETIQUETA_HITO_GREEN, ETIQUETA_ORIGEN, ETIQUETA_RESOLUCION, HITOS_GREEN, NOTA_CODIGO_FORMATO, motivoPorCodigo, notaDemorada,
-  plazosProvincia, puedeContarDevolucion, puedeVerDevoluciones, siguienteDelCaso,
+  ETIQUETA_AMBITO, ETIQUETA_ESTADO_EXTERIOR, ETIQUETA_HITO_GREEN, ETIQUETA_RESOLUCION, HITOS_GREEN, NOTA_CODIGO_FORMATO, motivoPorCodigo, notaDemorada,
+  plazosProvincia, puedeContarDevolucion, puedeVerDevoluciones,
 } from '@/domain/devoluciones'
+import { ahoraDelCaso, etiquetaTipo, pasosDelCaso, puedeRegistrarDevolucion } from '@/domain/devoluciones-flujo'
+import { LineaDePasos } from '@/components/devoluciones/linea-de-pasos'
 import { ChipEjemplo, ChipEstadoCaso, ChipFuera72h, ChipNotaDemorada, fechaCorta, fechaHora } from '@/components/devoluciones/comunes'
 import { PasoSiguiente } from '@/components/devoluciones/acciones-caso'
 import { ResultadoMatriz } from '@/components/devoluciones/form-caso'
@@ -18,16 +20,16 @@ const NOMBRE_EVENTO: Record<string, string> = {
   CREADO: 'Caso abierto', APROBADO_AUTOMATICO: 'Aprobado por la matriz', EXCEPCION: 'A excepción', EXCEPCION_APROBADA: 'Excepción aprobada', RECHAZADO: 'Rechazado',
   TAREA_BAJA_GUIA: 'Tarea: dar de baja la guía', BAJA_GUIA: 'Guía dada de baja', CONTADO: 'Contado', VERIFICADO: 'Conteo verificado', NOTA_REGISTRADA: 'Nota de crédito registrada', NOTA_ENVIADA: 'Nota de crédito enviada',
   ESPERANDO_CLIENTE: 'Esperando al cliente', ENLACE_CREADO: 'Enlace generado', CLIENTE_ENVIO: 'El cliente llenó el enlace', RECOJO_PROGRAMADO: 'Recojo programado',
-  RECOJO_REPROGRAMADO: 'Recojo reprogramado', RETIRADO: 'Mercadería retirada', HITO_GREEN: 'Hito de Green', CANJE: 'Canje registrado', NOTA_DEMORADA: 'Nota de crédito demorada',
+  RECOJO_REPROGRAMADO: 'Recojo reprogramado', RETIRADO: 'Mercadería retirada', HITO_GREEN: 'Hito de Green', CANJE: 'Cambio mano a mano registrado', INGRESO_CREADO: 'Solicitud de ingreso creada', INGRESO_A_MANO: 'Falta la factura o boleta', CONTEO_EN_ACTA: 'Contado en el acta', CONTEO_CAMBIO: 'El conteo cambió', REPROGRAMAR: 'Lo quiere otro día: aviso a Natalia', NOTA_DEMORADA: 'Nota de crédito demorada',
 }
 
 export default async function FichaCaso({ params }: { params: { id: string } }) {
   const ctx = await exigirContexto()
-  if (!puedeVerDevoluciones(ctx.roles) && !puedeContarDevolucion(ctx.roles)) redirect('/')
+  if (!puedeVerDevoluciones(ctx.roles) && !puedeContarDevolucion(ctx.roles) && !puedeRegistrarDevolucion(ctx.roles)) redirect('/')
   const actor = { id: ctx.usuario.id, nombre: ctx.usuario.nombre, roles: ctx.roles }
   const [c, motivos, parametros] = await Promise.all([repositorio().casoDevolucion(params.id, actor), repositorio().motivosDevolucion(), repositorio().parametrosDevolucion()])
   if (!c) notFound()
-  const sig = siguienteDelCaso(c, ctx.roles, ctx.usuario.id)
+  const sig = ahoraDelCaso(c, ctx.roles, ctx.usuario.id)
   const baja = c.tareas.find((t) => t.tipo === 'BAJA_GUIA')
   const contado = c.lineas.some((l) => l.recibida != null)
   const hoy = hoyLima()
@@ -36,16 +38,17 @@ export default async function FichaCaso({ params }: { params: { id: string } }) 
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <Link href="/devoluciones" className="inline-flex items-center gap-1 text-sm text-gray-700 hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden />Casos de devolución</Link>
+      <Link href="/devoluciones" className="inline-flex items-center gap-1 text-sm text-gray-700 hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden />Devoluciones</Link>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm text-gray-600">{ETIQUETA_ORIGEN[c.origen]} · {ETIQUETA_AMBITO[c.ambito]}</p>
+          <p className="text-sm text-gray-600" data-testid="tipo-del-caso">{etiquetaTipo(c)}{c.origen === 'RECHAZO_ENTREGA' ? ` · ${ETIQUETA_AMBITO[c.ambito]}` : ''}</p>
           <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900 tabular" data-testid="caso-titulo">{c.numero}</h1>
           <p className="text-gray-900">{c.cliente.nombre} <span className="text-sm tabular text-gray-600">· RUC {c.cliente.ruc}</span></p>
           <p className="text-sm text-gray-700">
             {c.pedidoNumero ? `Pedido ${c.pedidoNumero} · ` : ''}{c.guia ? `Guía ${c.guia}` : 'Sin guía'}
             {c.salidaId && c.salidaNumero && <> · <Link href={`/salidas/${c.salidaId}`} className="underline-offset-2 hover:underline">{c.salidaNumero}</Link></>}
             {c.entregadoEn ? ` · entregado el ${fechaCorta(c.entregadoEn)}` : ''}
+            {c.solicitudId && c.solicitudNumero && <> · <Link href={`/entradas/${c.solicitudId}`} className="underline-offset-2 hover:underline" data-testid="solicitud-del-caso">Solicitud {c.solicitudNumero}</Link></>}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
@@ -56,6 +59,7 @@ export default async function FichaCaso({ params }: { params: { id: string } }) 
         </div>
       </header>
 
+      <LineaDePasos pasos={pasosDelCaso(c)} />
       <PasoSiguiente caso={c} sig={sig} hoy={hoy} correo={parametros.correoDevoluciones} />
 
       <section className="flex flex-wrap items-center gap-3 text-sm text-gray-800" aria-label="Formato de devolución" data-testid="formato-caso">

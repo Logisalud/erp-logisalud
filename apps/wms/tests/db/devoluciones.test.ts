@@ -65,7 +65,8 @@ const caso = (o: Origen, extra: { origen?: string; aDevolver: number; motivo: st
 })
 const crear = (quien: string, p: object) => como(quien, async (c) => (await c.query('select wms.crear_caso_devolucion($1) r', [p])).rows[0].r as { id: string; numero: string; resultado: string; fuera72h: boolean; rechazo_total: boolean })
 const leerCaso = (id: string) => uno('select * from wms.devolucion_casos where id = $1', [id])
-const avisos = (id: string) => q('select tipo, destino, mensaje, leido_en from wms.devolucion_avisos where caso_id = $1 order by creado_en', [id])
+// 0092: sin factura de origen, el caso aprobado avisa «complétala desde el caso» (INGRESO_A_MANO); esas pruebas lo dejan aparte
+const avisos = (id: string) => q("select tipo, destino, mensaje, leido_en from wms.devolucion_avisos where caso_id = $1 and tipo <> 'INGRESO_A_MANO' order by creado_en", [id])
 const lineasDe = (id: string) => q('select * from wms.devolucion_lineas where caso_id = $1 order by orden', [id])
 
 beforeAll(async () => {
@@ -176,7 +177,7 @@ describe('0088 · casos de devolución', () => {
   it('bandeja: el aviso lo marca leído quien tiene el rol de destino, no otro', async () => {
     const o = await salidaConGuia(3)
     const r = await crear(gestor, caso(o, { aDevolver: 1, motivo: 'VENCIDO' }))
-    const id = (await uno('select id from wms.devolucion_avisos where caso_id = $1', [r.id])).id as string
+    const id = (await uno("select id from wms.devolucion_avisos where caso_id = $1 and tipo <> 'INGRESO_A_MANO'", [r.id])).id as string
     expect((await falla(como(arlette, (c) => c.query('select wms.marcar_aviso_devolucion($1)', [id])))).message).toMatch(/no es para ti/)
     await como(natalia, (c) => c.query('select wms.marcar_aviso_devolucion($1)', [id]))
     expect((await uno('select leido_por from wms.devolucion_avisos where id = $1', [id])).leido_por).toBe(natalia)

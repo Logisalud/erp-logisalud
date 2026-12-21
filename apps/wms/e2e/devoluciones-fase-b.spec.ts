@@ -10,7 +10,7 @@ const ESCRITORIO = 'desktop-1440x900'
 const TELEFONO = 'telefono-390x844'
 
 /** Busca la orden de ejemplo y llena la primera línea; devuelve la dirección de la ficha del caso creado. */
-async function abrirCaso(page: Page, ruta: '/wms/devoluciones/rechazo' | '/wms/devoluciones/nuevo', guia: string, cantidad: string, motivo: string, resultado: 'AUTOMATICA' | 'EXCEPCION') {
+async function abrirCaso(page: Page, ruta: '/wms/devoluciones/rechazo' | '/wms/devoluciones/nuevo?tipo=RECOJO', guia: string, cantidad: string, motivo: string, resultado: 'AUTOMATICA' | 'EXCEPCION') {
   await page.goto(ruta)
   await page.getByTestId('buscar-orden').fill(guia)
   await page.getByTestId('boton-buscar-orden').click()
@@ -45,7 +45,8 @@ test.describe('devoluciones DEV-01', () => {
     await page.goto(c.url)
     await expect(page.getByTestId('caso-titulo')).toHaveText(c.numero)
     await expect(page.getByTestId('estado-caso')).toHaveAttribute('data-estado', 'APROBADO')
-    await expect(page.getByTestId('paso-siguiente')).toHaveAttribute('data-accion', 'CONTAR')
+    // 0092: sin factura de origen, el caso pide escribirla para crear su solicitud de ingreso
+    await expect(page.getByTestId('paso-siguiente')).toHaveAttribute('data-accion', 'INGRESO')
     const formato = await page.request.get((await page.getByTestId('pdf-formato').getAttribute('href'))!)
     expect(formato.headers()['content-type']).toContain('application/pdf')
     await sinDesborde(page)
@@ -54,7 +55,7 @@ test.describe('devoluciones DEV-01', () => {
   test('2. excepción «Fuera de 72 h» aprobada por Natalia; luego el recojo en Lima: programar y registrar el retiro', async ({ page }, info) => {
     test.skip(info.project.name !== ESCRITORIO, 'solo en 1440x900')
     await entrarComo(page, 'gestor_devoluciones')
-    const c = await abrirCaso(page, '/wms/devoluciones/nuevo', 'TTT1-00090002', '3', 'ERROR_PEDIDO', 'EXCEPCION')
+    const c = await abrirCaso(page, '/wms/devoluciones/nuevo?tipo=RECOJO', 'TTT1-00090002', '3', 'ERROR_PEDIDO', 'EXCEPCION')
     await expect(page.getByTestId('caso-creado')).toContainText('Natalia')
 
     await entrarComo(page, 'aprobador_devoluciones')
@@ -71,7 +72,7 @@ test.describe('devoluciones DEV-01', () => {
     await page.getByTestId('programar-recojo').click()
     await expect(page.getByTestId('paso-siguiente')).toHaveAttribute('data-accion', 'REGISTRAR_RETIRO')
     await page.getByTestId('registrar-retiro').click()
-    await expect(page.getByTestId('paso-siguiente')).toHaveAttribute('data-accion', 'CONTAR')
+    await expect(page.getByTestId('paso-siguiente')).toHaveAttribute('data-accion', 'INGRESO')
     await expect(page.getByTestId('recojo-del-caso')).toContainText('Retirado')
   })
 
@@ -102,7 +103,7 @@ test.describe('devoluciones DEV-01', () => {
   test('4. provincia en el teléfono: el cliente llena el enlace con su RUC y la matriz lo aprueba', async ({ page }, info) => {
     test.skip(info.project.name !== TELEFONO, 'solo en 390x844')
     await entrarComo(page, 'gestor_devoluciones')
-    await page.goto('/wms/devoluciones/nuevo')
+    await page.goto('/wms/devoluciones/nuevo?tipo=RECOJO')
     await page.getByTestId('buscar-orden').fill('TTT1-00090001')
     await page.getByTestId('boton-buscar-orden').click()
     await page.getByTestId('elegir-orden').first().click()
@@ -177,6 +178,51 @@ test.describe('devoluciones DEV-01', () => {
     await expect(page.getByTestId('paso-siguiente')).toHaveAttribute('data-accion', 'BAJA_GUIA')
     await page.getByTestId('registrar-baja-guia').click()
     await expect(page.getByTestId('baja-registrada')).toContainText('TTT1-00090003')
-    await expect(page.getByTestId('paso-siguiente')).toHaveAttribute('data-accion', 'CONTAR')
+    await expect(page.getByTestId('paso-siguiente')).toHaveAttribute('data-accion', 'INGRESO')
+  })
+
+  test('6. un solo módulo: «No se pudo entregar» en 3 pasos, la lista lo ordena y el caso pide la factura que falta', async ({ page }, info) => {
+    test.skip(info.project.name !== ESCRITORIO && info.project.name !== TELEFONO, 'escritorio y teléfono')
+    await entrarComo(page, 'jefe_transporte')
+    await page.goto('/wms/devoluciones')
+    await expect(page.getByRole('heading', { level: 1, name: 'Devoluciones' })).toBeVisible()
+    await page.getByTestId('ir-nuevo-caso').click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Registrar devolución' })).toBeVisible()
+    await expect(page.getByTestId('registrar-devolucion')).not.toContainText(/canje/i)
+    await page.getByTestId('tipo-CAMION').click()
+    await page.getByTestId('razon-NO_ENTREGADO').check()
+    await page.getByTestId('buscar-orden').fill('TTT1-00090002')
+    await page.getByTestId('boton-buscar-orden').click()
+    await page.getByTestId('elegir-orden').first().click()
+    await expect(page.getByTestId('cantidad-linea').first()).toHaveValue('12')
+    await expect(page.getByTestId('motivo-linea').first()).toBeDisabled()
+    await page.getByTestId('reprogramar').check()
+    await page.getByTestId('guardar-caso').click()
+    await expect(page.getByTestId('caso-creado')).toBeVisible()
+    const numero = (await page.getByTestId('caso-creado').textContent())?.match(/DEV-\d{4}-\d{5}/)?.[0] ?? ''
+
+    await page.goto('/wms/devoluciones')
+    const fila = page.getByTestId('fila-devolucion').filter({ hasText: numero })
+    await expect(fila.getByTestId('etapa-caso')).toHaveAttribute('data-etapa', 'FALTA_DOCUMENTO')
+    await expect(fila).toContainText('Volvió en el camión · No se pudo entregar')
+    await expect(fila).toContainText('Lo quiere otro día')
+    await page.getByTestId('filtro-POR_LLEGAR').click()
+    await expect(page.getByTestId('fila-devolucion').filter({ hasText: numero })).toHaveCount(1)
+    await sinDesborde(page)
+
+    await fila.click()
+    await expect(page.getByTestId('linea-de-pasos').locator('[aria-current="step"]')).toContainText('Llega al almacén')
+    // no se entregó nada: primero la baja de la guía (la registra un gestor), luego pide la factura
+    await expect(page.getByTestId('paso-siguiente')).toHaveAttribute('data-accion', 'BAJA_GUIA')
+    const ficha = page.url()
+    await entrarComo(page, 'gestor_devoluciones')
+    await page.goto(ficha)
+    await page.getByTestId('registrar-baja-guia').click()
+    await expect(page.getByTestId('baja-registrada')).toContainText('TTT1-00090002')
+    await expect(page.getByTestId('paso-siguiente')).toHaveAttribute('data-accion', 'INGRESO')
+    await page.getByTestId('doc-numero').fill('F001')
+    await page.getByTestId('crear-ingreso').click()
+    await expect(page.getByTestId('aviso-error')).toContainText('serie-número')
+    await sinDesborde(page)
   })
 })

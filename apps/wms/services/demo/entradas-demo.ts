@@ -64,6 +64,8 @@ const idDeClave = (clave: string, n: number) => {
 }
 
 export const ahora = () => new Date().toISOString()
+/** 0092: lo que pasa al firmar el responsable del conteo (las devoluciones lo usan para dar el caso por contado). */
+export const alFirmarConteo: ((e: EstadoDemo, solicitudId: string, actor: Actor) => void)[] = []
 export const falla = (mensaje: string, errores?: Record<string, string>): { ok: false; mensaje: string; errores?: Record<string, string> } => ({ ok: false, mensaje, errores })
 const horasAtras = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
 type ConClave = AlertaVista & { clave?: string }
@@ -1116,6 +1118,7 @@ export class MotorEntradas {
       // 0073: queda la firma guardada de QUIEN TIENE LA SESIÓN (su referencia y su huella), con su usuario, la hora y la huella del acta
       a.firmas.push({ rol: firma.rol, nombre: firma.rol === 'DIRECCION_TECNICA' ? nombreFirmaDt(actor.nombre, actor.roles) : actor.nombre, capturadoPor: actor.nombre, firmadoEn: ahora(), hash: a.hash, ...firmaParaActa(e, actor) })
     }
+    if (firma.rol === 'RESPONSABLE_CONTEO') for (const f of alFirmarConteo) f(e, a.solicitudId, actor)
     const completa = ROLES_FIRMA.every((r) => a.firmas.some((f) => f.rol === r))
     registrar(e, actor, 'acta_recepcion_firmada', 'actas_recepcion', a.numero, `Firma: ${ETIQUETA_ROL_FIRMA[firma.rol]}${completa ? ' (acta completa)' : ''}`)
     if (completa) {

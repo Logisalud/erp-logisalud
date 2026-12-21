@@ -6,7 +6,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 const acciones = vi.hoisted(() => ({
   buscarOrdenDevolucionAccion: vi.fn(), crearCasoDevolucionAccion: vi.fn(), decidirExcepcionAccion: vi.fn(), registrarConteoAccion: vi.fn(),
   verificarConteoAccion: vi.fn(), registrarNotaAccion: vi.fn(), cerrarBajaGuiaAccion: vi.fn(), marcarAvisoAccion: vi.fn(),
-  programarRecojoAccion: vi.fn(), registrarRetiroAccion: vi.fn(), registrarHitoAccion: vi.fn(), registrarCanjeAccion: vi.fn(), crearEnlaceAccion: vi.fn(),
+  programarRecojoAccion: vi.fn(), registrarRetiroAccion: vi.fn(), registrarHitoAccion: vi.fn(), registrarCanjeAccion: vi.fn(), crearEnlaceAccion: vi.fn(), crearIngresoDevolucionAccion: vi.fn(),
 }))
 vi.mock('@/app/acciones-devoluciones', () => acciones)
 
@@ -15,7 +15,11 @@ import { FormCaso } from '@/components/devoluciones/form-caso'
 import { FormConteo, PanelVerificar } from '@/components/devoluciones/recepcion'
 import { BandejaAvisos } from '@/components/devoluciones/avisos'
 import { PistaFactura } from '@/components/devoluciones/nota'
-import { FormCanje, FormHitoGreen, FormProgramarRecojo, GenerarEnlace } from '@/components/devoluciones/acciones-caso'
+import { FormCanje, FormHitoGreen, FormIngresoAMano, FormProgramarRecojo, GenerarEnlace } from '@/components/devoluciones/acciones-caso'
+import { AvisadasPorConductor, TableroDevoluciones } from '@/components/devoluciones/tablero'
+import { RegistrarDevolucion } from '@/components/devoluciones/registrar-devolucion'
+import { LineaDePasos } from '@/components/devoluciones/linea-de-pasos'
+import { pasosDelCaso } from '@/domain/devoluciones-flujo'
 import { MOTIVOS_DE_FABRICA, PARAMETROS_DE_FABRICA, type CasoDevolucion } from '@/domain/devoluciones'
 import type { OrdenOrigenDevolucion } from '@/services/repositorio-devoluciones'
 
@@ -223,5 +227,67 @@ describe('devoluciones — fase B en la ficha', () => {
     await waitFor(() => expect(acciones.registrarConteoAccion).toHaveBeenCalledWith('c1', [
       { lineaId: 'l1', recibida: 4, estadoExterior: 'BUEN_ESTADO' }, { lineaId: 'l2', recibida: 1, estadoExterior: 'EMPAQUE_DANADO' },
     ]))
+  })
+})
+
+describe('devoluciones en un solo módulo (0092)', () => {
+  const orden: OrdenOrigenDevolucion = {
+    salidaId: 's1', salidaNumero: 'OS-2026-0001', guia: 'TTT1-100', pedidoNumero: 'PED-1', cliente: 'Botica San Juan', ruc: '20100000029', entrega: null,
+    lineas: [{ productoCodigo: 'P-001', producto: 'Paracetamol 500 mg', lote: 'L1', vence: '2028-06-30', cantidad: 10 }],
+  }
+  it('el tablero ordena por etapa, cuenta por chip y dice qué sigue en cada caso', () => {
+    render(<TableroDevoluciones roles={['facturacion']} actorId="u1" casos={[
+      caso({ id: 'a', numero: 'DEV-2026-00001', origen: 'RECHAZO_ENTREGA', estado: 'APROBADO', solicitudId: 's', solicitudNumero: 'SI-2026-0001', solicitudEstado: 'ENVIADA' }),
+      caso({ id: 'b', numero: 'DEV-2026-00002', estado: 'VERIFICADO' }),
+    ]} />)
+    const filas = screen.getAllByTestId('fila-devolucion')
+    expect(filas.map((f) => f.getAttribute('data-caso'))).toEqual(['DEV-2026-00002', 'DEV-2026-00001'])
+    expect(within(filas[0]).getByTestId('etapa-caso')).toHaveTextContent('Nota por emitir')
+    expect(within(filas[0]).getByTestId('que-sigue')).toHaveTextContent('Te toca: Emitir la nota de crédito')
+    expect(within(filas[1]).getByTestId('que-sigue')).toHaveTextContent('Autorizar la solicitud · Sandra')
+    expect(screen.getByTestId('filtro-POR_LLEGAR')).toHaveTextContent('1')
+    fireEvent.click(screen.getByTestId('filtro-POR_APROBAR'))
+    expect(screen.getByTestId('sin-devoluciones-filtro')).toHaveTextContent('Nada en esta etapa')
+  })
+  it('lo avisado por el conductor se registra con un toque (tipo, razón y orden precargados)', () => {
+    render(<AvisadasPorConductor puedeRegistrar avisadas={[{ paradaId: 'p1', evento: 'NO_ENTREGADO', motivo: 'Local cerrado', hora: '2026-12-18T15:00:00Z', ruta: 'R-1', salidaId: 's1', salidaNumero: 'OS-2026-0001', cliente: 'Botica San Juan' }]} />)
+    expect(screen.getByTestId('avisada')).toHaveTextContent('No se pudo entregar: Local cerrado')
+    expect(screen.getByTestId('registrar-avisada').getAttribute('href')).toBe('/devoluciones/nuevo?tipo=CAMION&razon=NO_ENTREGADO&salida=s1&q=OS-2026-0001')
+  })
+  it('«No se pudo entregar»: vuelve todo con ese motivo y se puede marcar «lo quiere otro día»', async () => {
+    acciones.buscarOrdenDevolucionAccion.mockResolvedValue([orden])
+    acciones.crearCasoDevolucionAccion.mockResolvedValue({ ok: true, id: 'c9', numero: 'DEV-2026-00009', resultado: 'AUTOMATICA', fuera72h: false, rechazoTotal: true })
+    await act(async () => { render(<RegistrarDevolucion motivos={[...MOTIVOS_DE_FABRICA]} parametros={PARAMETROS_DE_FABRICA} ahora="2026-12-18T10:00:00Z" inicial={{ tipo: 'CAMION', razon: 'NO_ENTREGADO', q: 'OS-2026-0001', salida: 's1' }} />) })
+    expect(await screen.findByTestId('orden-elegida')).toHaveTextContent('OS-2026-0001')
+    expect(screen.getByTestId('cantidad-linea')).toHaveValue(10)
+    expect(screen.getByTestId('motivo-linea')).toHaveValue('NO_ENTREGADO')
+    expect(screen.getByTestId('motivo-linea')).toBeDisabled()
+    expect(screen.queryByTestId('resolucion-CANJE')).toBeNull()
+    fireEvent.click(screen.getByTestId('reprogramar'))
+    await act(async () => { fireEvent.click(screen.getByTestId('guardar-caso')) })
+    expect(acciones.crearCasoDevolucionAccion.mock.calls[0][0]).toMatchObject({ origen: 'RECHAZO_ENTREGA', resolucion: 'NOTA_CREDITO', reprogramar: true, lineas: [expect.objectContaining({ aDevolver: 10, motivo: 'NO_ENTREGADO' })] })
+    expect(await screen.findByTestId('caso-creado')).toHaveTextContent('solicitud de ingreso')
+  })
+  it('«Cambio mano a mano» no pide resolución ni dice «canje»', () => {
+    render(<RegistrarDevolucion motivos={[...MOTIVOS_DE_FABRICA]} parametros={PARAMETROS_DE_FABRICA} ahora="2026-12-18T10:00:00Z" />)
+    expect(screen.queryByTestId('form-caso')).toBeNull()
+    fireEvent.click(within(screen.getByTestId('tipo-CAMBIO')).getByRole('radio'))
+    expect(screen.getByTestId('registrar-devolucion')).toHaveTextContent('No lleva nota de crédito')
+    expect(screen.getByTestId('registrar-devolucion').textContent).not.toMatch(/canje/i)
+  })
+  it('sin factura, se escribe y se crea la solicitud de ingreso', async () => {
+    acciones.crearIngresoDevolucionAccion.mockResolvedValue({ ok: true, id: 'sol1' })
+    render(<FormIngresoAMano casoId="c1" motivo="Falta la factura o boleta de origen" />)
+    fireEvent.click(screen.getByTestId('doc-BOLETA'))
+    fireEvent.change(screen.getByTestId('doc-numero'), { target: { value: 'b001-45' } })
+    await act(async () => { fireEvent.click(screen.getByTestId('crear-ingreso')) })
+    expect(acciones.crearIngresoDevolucionAccion).toHaveBeenCalledWith('c1', 'BOLETA', 'b001-45')
+    expect(await screen.findByRole('status')).toHaveTextContent('se creó la solicitud de ingreso')
+  })
+  it('la línea de pasos marca con texto lo hecho y lo de ahora', () => {
+    render(<LineaDePasos pasos={pasosDelCaso(caso({ estado: 'APROBADO', solicitudId: 's', solicitudEstado: 'EN_RECEPCION' }))} />)
+    const ahora = screen.getAllByTestId('paso').find((p) => p.getAttribute('aria-current') === 'step')
+    expect(ahora).toHaveTextContent('Conteo')
+    expect(ahora).toHaveTextContent('(ahora)')
   })
 })

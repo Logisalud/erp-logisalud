@@ -1,3 +1,4 @@
+import type { AvisadaPorConductor } from '@/domain/devoluciones-flujo'
 import type {
   AvisoDevolucion, CasoDevolucion, ConteoLinea, EntradaCanje, EntradaCaso, EnvioCliente, FacturaCandidata, HitoGreen, MotivoDevolucion, ParametrosDevolucion,
   RespuestaEnlaceDevolucion, RespuestaEnvioDevolucion,
@@ -35,6 +36,10 @@ export interface RepositorioDevoluciones {
   registrarConteoDevolucion(id: string, conteo: ConteoLinea[], actor: Actor): Promise<ResultadoAccion>
   verificarConteoDevolucion(id: string, actor: Actor): Promise<ResultadoAccion>
   registrarNotaDevolucion(id: string, nota: NotaDevolucion, actor: Actor): Promise<ResultadoAccion>
+  /** 0092: crea a mano la solicitud de ingreso del caso aprobado escribiendo su factura o boleta de origen. */
+  crearIngresoDeDevolucion(id: string, docTipo: 'FACTURA' | 'BOLETA', docNumero: string, actor: Actor): Promise<ResultadoAccion<{ id: string }>>
+  /** 0092: rechazos y «no se pudo entregar» de Mis rutas que todavía no tienen su devolución registrada. */
+  avisadasPorConductor(actor: Actor): Promise<AvisadaPorConductor[]>
   cerrarTareaBajaGuia(id: string, fecha: string, actor: Actor): Promise<ResultadoAccion>
   /** La bandeja interna: los avisos para los roles de la persona (el Administrador ve todos). */
   avisosDevolucion(actor: Actor): Promise<AvisoDevolucion[]>

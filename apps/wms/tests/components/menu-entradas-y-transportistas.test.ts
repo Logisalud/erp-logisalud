@@ -14,7 +14,7 @@ describe('menú Entradas: las tres listas en tabla (0072)', () => {
     }
   })
   it('el Jefe de Transporte no ve las listas de actas', () => {
-    expect(items(['jefe_transporte'], 'entradas').map((i) => i.href)).toEqual(['/entradas', '/retornos'])
+    expect(items(['jefe_transporte'], 'entradas').map((i) => i.href)).toEqual(['/entradas', '/devoluciones'])
   })
   it('estando en una lista de actas se enciende esa (no «Solicitudes de ingreso»)', () => {
     const h = hrefs(['jefe_almacen'])
