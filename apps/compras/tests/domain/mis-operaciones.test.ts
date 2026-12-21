@@ -8,6 +8,7 @@ import {
   ordenarPorFechaDesc,
   voucherDeOperacion,
   type FilaOperacion,
+  filtrarOperaciones, leerFiltroOperaciones, referenciasDisponibles,
 } from '@/domain/mis-operaciones'
 
 describe('estadoPagoDeObligaciones', () => {
@@ -130,7 +131,7 @@ describe('estadoDeSolicitud', () => {
 describe('ordenarPorFechaDesc', () => {
   it('mezcla los cuatro orígenes por fecha, más reciente primero', () => {
     const fila = (codigo: string, fechaCreacion: string): FilaOperacion => ({
-      id: codigo, tipo: 'os', codigo, fechaCreacion, referencia: null, monto: 0, moneda: 'PEN',
+      id: codigo, tipo: 'os', codigo, fechaCreacion, referencia: null, detalle: null, monto: 0, moneda: 'PEN',
       estadoTexto: 'Aprobada', estadoTono: 'aprobado', motivoCorte: null, proximoPaso: '',
       pagado: 'no', voucher: { tipo: 'ninguno' }, href: '/',
     })
@@ -140,5 +141,36 @@ describe('ordenarPorFechaDesc', () => {
       fila('C', '2026-08-01T10:00:00Z'),
     ])
     expect(ordenadas.map((f) => f.codigo)).toEqual(['A', 'B', 'C'])
+  })
+})
+
+describe('filtro (Arlette, 2026-12-21)', () => {
+  const fila = (codigo: string, referencia: string | null, detalle: string | null): FilaOperacion => ({
+    id: codigo, tipo: 'pago_directo', codigo, fechaCreacion: '2026-12-10T10:00:00Z', referencia, detalle, monto: 0,
+    moneda: 'PEN', estadoTexto: 'Aprobado', estadoTono: 'aprobado', motivoCorte: null, proximoPaso: '',
+    pagado: 'no', voucher: { tipo: 'ninguno' }, href: '/',
+  })
+  const filas = [
+    fila('C-0503', 'Otros gastos autorizados', 'RIVER GRAF S.A.C. — Materiales de oficina'),
+    fila('C-0507', 'Otros gastos autorizados', 'Movilidad de Tesorería'),
+    fila('OC-2026-0095', 'Biosana', null),
+  ]
+
+  it('por proveedor o categoría, la columna tal cual', () => {
+    expect(filtrarOperaciones(filas, { referencia: 'Biosana', busqueda: '' }).map((f) => f.codigo)).toEqual(['OC-2026-0095'])
+  })
+
+  it('el buscador mira también el detalle, sin importar tildes ni mayúsculas', () => {
+    expect(filtrarOperaciones(filas, { referencia: '', busqueda: 'materiales' }).map((f) => f.codigo)).toEqual(['C-0503'])
+    expect(filtrarOperaciones(filas, { referencia: 'Otros gastos autorizados', busqueda: 'tesoreria' }).map((f) => f.codigo))
+      .toEqual(['C-0507'])
+  })
+
+  it('el desplegable lista cada proveedor o categoría una vez', () => {
+    expect(referenciasDisponibles(filas)).toEqual(['Biosana', 'Otros gastos autorizados'])
+  })
+
+  it('sin filtro no esconde nada', () => {
+    expect(filtrarOperaciones(filas, leerFiltroOperaciones({}))).toHaveLength(3)
   })
 })

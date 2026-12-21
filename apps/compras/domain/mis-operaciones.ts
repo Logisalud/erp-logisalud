@@ -72,8 +72,15 @@ export type FilaOperacion = {
   tipo: TipoOperacion
   codigo: string
   fechaCreacion: string
-  /** Proveedor (OC/OS/Pago Directo) o categoría (Anticipo/Reembolso). */
+  /** Proveedor (OC/OS) o categoría (Pago Directo/Anticipo/Reembolso). */
   referencia: string | null
+  /**
+   * Qué se pagó, cuando la categoría sola no lo dice (Arlette, 2026-12-21:
+   * "Otros gastos autorizados" no dice nada). Pago Directo: a quién y la
+   * descripción; anticipo/reembolso: su descripción. Null en OC/OS, donde el
+   * proveedor ya es el dato.
+   */
+  detalle: string | null
   monto: number
   moneda: string
   estadoTexto: string
@@ -176,4 +183,34 @@ export function proximoPasoDeSolicitud(estado: EstadoSolicitud): string {
 /** Más recientes primero — el orden con el que se leen las cuatro fuentes juntas. */
 export function ordenarPorFechaDesc(filas: readonly FilaOperacion[]): FilaOperacion[] {
   return [...filas].sort((a, b) => b.fechaCreacion.localeCompare(a.fechaCreacion))
+}
+
+/**
+ * Filtro de "Mis operaciones" (Arlette, 2026-12-21): por proveedor o
+ * categoría —la columna tal cual— y un buscador que también mira el
+ * detalle y el código. Se filtra sobre lo ya traído: son solo las
+ * operaciones de quien mira, no hace falta ir a la base.
+ */
+export type FiltroOperaciones = { referencia: string; busqueda: string }
+
+export function leerFiltroOperaciones(params: { ref?: string; q?: string }): FiltroOperaciones {
+  return { referencia: (params.ref ?? '').trim(), busqueda: (params.q ?? '').trim() }
+}
+
+/** Las opciones del desplegable: cada proveedor o categoría una vez, en orden alfabético. */
+export function referenciasDisponibles(filas: readonly FilaOperacion[]): string[] {
+  return [...new Set(filas.map((f) => f.referencia).filter((r): r is string => !!r))]
+    .sort((a, b) => a.localeCompare(b, 'es'))
+}
+
+function normalizar(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+}
+
+export function filtrarOperaciones(filas: readonly FilaOperacion[], filtro: FiltroOperaciones): FilaOperacion[] {
+  const q = normalizar(filtro.busqueda)
+  return filas.filter((f) =>
+    (!filtro.referencia || f.referencia === filtro.referencia) &&
+    (!q || [f.codigo, f.referencia, f.detalle].some((v) => normalizar(v ?? '').includes(q)))
+  )
 }
