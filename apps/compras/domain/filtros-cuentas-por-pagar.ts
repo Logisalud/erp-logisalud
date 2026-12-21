@@ -11,7 +11,7 @@
 
 import { ESTADOS_OBLIGACION, type EstadoObligacion } from './obligacion'
 import {
-  CATEGORIAS_ESTADO, estadosDeCategoria, estadosVisiblesPorDefecto,
+  CATEGORIAS_ESTADO, estadosDeCategoria, estadosQueDebenPlata, estadosVisiblesPorDefecto,
   type CategoriaEstado,
 } from './categorias-estado-obligacion'
 
@@ -19,6 +19,8 @@ export type ParamsCuentasPorPagar = {
   estado?: string
   categoria?: string
   listas?: string
+  /** "1" = todo lo que todavía debe plata (todas menos las pagadas). */
+  pendientes?: string
   avanzado?: string
   /** Lo que se escribió en el buscador (proveedor, RUC, código, factura). */
   q?: string
@@ -30,6 +32,8 @@ export type FiltroCuentasPorPagar = {
   /** "Listas para pagar" no es un estado: es estar en una propuesta YA
    * aprobada y sin pagar, así que se resuelve después de traer las filas. */
   soloListas: boolean
+  /** Todas menos las pagadas y las convertidas en cuotas. */
+  soloPendientes: boolean
   verAvanzado: boolean
   /** `undefined` = sin filtro de estado en la consulta (el caso de `soloListas`). */
   estados: EstadoObligacion | readonly EstadoObligacion[] | undefined
@@ -60,11 +64,15 @@ export function resolverFiltroCuentasPorPagar(
     ? (params.categoria as CategoriaEstado)
     : undefined
   const soloListas = params.listas === '1'
+  // "Listas para pagar" manda: es el recorte más chico de los dos y el que
+  // alguien eligió a propósito si llegaron los dos parámetros.
+  const soloPendientes = !soloListas && params.pendientes === '1'
 
   return {
     estadoExacto,
     categoria,
     soloListas,
+    soloPendientes,
     verAvanzado: params.avanzado === '1' || !!estadoExacto,
     estados: soloListas
       ? undefined
@@ -72,8 +80,10 @@ export function resolverFiltroCuentasPorPagar(
         ? estadoExacto
         : categoria
           ? estadosDeCategoria(categoria)
-          : estadosVisiblesPorDefecto(),
-    sinFiltro: !soloListas && !estadoExacto && !categoria,
+          : soloPendientes
+            ? estadosQueDebenPlata()
+            : estadosVisiblesPorDefecto(),
+    sinFiltro: !soloListas && !soloPendientes && !estadoExacto && !categoria,
     busqueda: limpiarBusqueda(params.q),
   }
 }
@@ -82,6 +92,7 @@ export function resolverFiltroCuentasPorPagar(
 export function querystringDeFiltro(filtro: FiltroCuentasPorPagar): string {
   const params = new URLSearchParams()
   if (filtro.soloListas) params.set('listas', '1')
+  else if (filtro.soloPendientes) params.set('pendientes', '1')
   else if (filtro.estadoExacto) params.set('estado', filtro.estadoExacto)
   else if (filtro.categoria) params.set('categoria', filtro.categoria)
   if (filtro.busqueda) params.set('q', filtro.busqueda)
@@ -92,6 +103,7 @@ export function querystringDeFiltro(filtro: FiltroCuentasPorPagar): string {
 /** Cómo se llama el recorte en el nombre del archivo y en el título de la hoja. */
 export function nombreDelRecorte(filtro: FiltroCuentasPorPagar): string {
   if (filtro.soloListas) return 'listas-para-pagar'
+  if (filtro.soloPendientes) return 'sin-pagar'
   if (filtro.estadoExacto) return filtro.estadoExacto
   if (filtro.categoria) return filtro.categoria
   return 'todas'

@@ -50,3 +50,41 @@ describe('buscador (Sebas, 2026-11-04)', () => {
     expect(querystringDeFiltro(resolverFiltroCuentasPorPagar({ q: 'River Graf' }))).toBe('?q=River+Graf')
   })
 })
+
+describe('el recorte "Sin pagar"', () => {
+  it('deja fuera lo pagado y lo convertido en cuotas, y conserva el resto', () => {
+    const f = resolverFiltroCuentasPorPagar({ pendientes: '1' })
+    const estados = f.estados as readonly string[]
+    expect(f.soloPendientes).toBe(true)
+    expect(f.sinFiltro).toBe(false)
+    expect(estados).not.toContain('pagada')
+    expect(estados).not.toContain('cerrada')
+    expect(estados).not.toContain('canjeada_por_letra')
+    expect(estados).toContain('conforme')
+    expect(estados).toContain('pendiente_factura')
+    expect(estados).toContain('observada')
+  })
+
+  it('tampoco trae lo rechazado ni lo anulado, que ya estaban fuera por defecto', () => {
+    const estados = resolverFiltroCuentasPorPagar({ pendientes: '1' }).estados as readonly string[]
+    expect(estados).not.toContain('rechazada')
+    expect(estados).not.toContain('anulada')
+  })
+
+  it('"Listas para pagar" manda si llegan los dos parámetros', () => {
+    const f = resolverFiltroCuentasPorPagar({ pendientes: '1', listas: '1' })
+    expect(f.soloListas).toBe(true)
+    expect(f.soloPendientes).toBe(false)
+  })
+
+  it('el Excel baja el mismo recorte y se llama por su nombre', () => {
+    const f = resolverFiltroCuentasPorPagar({ pendientes: '1' })
+    expect(querystringDeFiltro(f)).toBe('?pendientes=1')
+    expect(nombreDelRecorte(f)).toBe('sin-pagar')
+  })
+
+  it('se combina con la búsqueda, como los demás chips', () => {
+    const f = resolverFiltroCuentasPorPagar({ pendientes: '1', q: 'DIMEXA' })
+    expect(querystringDeFiltro(f)).toBe('?pendientes=1&q=DIMEXA')
+  })
+})

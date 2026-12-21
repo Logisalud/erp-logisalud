@@ -31,12 +31,14 @@ export const dynamic = 'force-dynamic'
 export default async function CuentasPorPagar({
   searchParams,
 }: {
-  searchParams: { estado?: string; categoria?: string; listas?: string; avanzado?: string; q?: string }
+  searchParams: {
+    estado?: string; categoria?: string; listas?: string; pendientes?: string; avanzado?: string; q?: string
+  }
 }) {
   // El filtro se resuelve en el dominio para que la descarga a Excel baje
   // exactamente estas filas y no una reconstrucción parecida.
   const filtro = resolverFiltroCuentasPorPagar(searchParams)
-  const { estadoExacto, categoria, soloListas, verAvanzado, sinFiltro, busqueda } = filtro
+  const { estadoExacto, categoria, soloListas, soloPendientes, verAvanzado, sinFiltro, busqueda } = filtro
   // Los chips conservan lo buscado: "DIMEXA" y después "Pagada" es DIMEXA pagada.
   const conBusqueda = (href: string) =>
     busqueda ? `${href}${href.includes('?') ? '&' : '?'}q=${encodeURIComponent(busqueda)}` : href
@@ -77,6 +79,7 @@ export default async function CuentasPorPagar({
           chip elegido. */}
       <form className="mb-3 flex flex-wrap gap-2">
         {soloListas ? <input type="hidden" name="listas" value="1" /> : null}
+        {soloPendientes ? <input type="hidden" name="pendientes" value="1" /> : null}
         {estadoExacto ? <input type="hidden" name="estado" value={estadoExacto} /> : null}
         {categoria ? <input type="hidden" name="categoria" value={categoria} /> : null}
         <input
@@ -96,6 +99,14 @@ export default async function CuentasPorPagar({
 
       <div className="mb-2 flex flex-wrap gap-2 text-sm">
         <Chip etiqueta="💸 Listas para pagar" activo={soloListas} href={conBusqueda('/cuentas-por-pagar?listas=1')} />
+        {/* Entre "Listas para pagar" y "Todas": es el recorte que más se
+            usa para trabajar y para bajar a Excel — todo lo que todavía
+            debe plata, sin que lo pagado del año lo entierre. */}
+        <Chip
+          etiqueta="Sin pagar"
+          activo={soloPendientes}
+          href={conBusqueda('/cuentas-por-pagar?pendientes=1')}
+        />
         <Chip etiqueta="Todas" activo={sinFiltro} href={conBusqueda('/cuentas-por-pagar')} />
         {CATEGORIAS_ESTADO.map((c) => (
           <Chip
