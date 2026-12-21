@@ -7,6 +7,7 @@ import { Money } from '@/components/money'
 import { TablaObligaciones, type FilaObligacion } from '@/components/tabla-obligaciones'
 import { sumarPorMoneda } from '@/domain/propuesta-permisos'
 import { estaVencida } from '@/domain/categorias-estado-obligacion'
+import { filtrarObligaciones } from '@/domain/buscar-obligaciones'
 import { hoyLima } from '@/domain/fecha'
 
 /**
@@ -33,6 +34,7 @@ type ObligacionConforme = FilaObligacion & {
 export function FormularioPropuesta({ obligaciones }: { obligaciones: ObligacionConforme[] }) {
   const [estado, accion] = useFormState<EstadoFormulario, FormData>(crearPropuestaAction, null)
   const [elegidas, setElegidas] = useState<Set<string>>(new Set())
+  const [busqueda, setBusqueda] = useState('')
 
   const alternar = (id: string) =>
     setElegidas((prev) => {
@@ -42,13 +44,19 @@ export function FormularioPropuesta({ obligaciones }: { obligaciones: Obligacion
     })
 
   const hoy = hoyLima()
-  const filas: FilaObligacion[] = obligaciones.map((o) => ({
+  const todas: FilaObligacion[] = obligaciones.map((o) => ({
     ...o,
     aviso:
       o.notasCreditoSinAplicar > 0
         ? 'Tiene una nota de crédito sin aplicar — el monto de esta propuesta no la descuenta.'
         : null,
   }))
+
+  // El buscador recorta lo que se ve, nunca lo elegido: filtrar es una
+  // forma de mirar, no de deshacer. Las que quedan fuera del filtro siguen
+  // en el lote y viajan en inputs ocultos más abajo — sin eso, buscar el
+  // segundo proveedor borraría en silencio lo que se eligió del primero.
+  const filas = filtrarObligaciones(todas, busqueda)
 
   // Todas son `conforme` (es lo que las hace candidatas), así que acá
   // `estaVencida` se reduce a "venció antes de hoy" — pero se usa la función
@@ -68,6 +76,12 @@ export function FormularioPropuesta({ obligaciones }: { obligaciones: Obligacion
   const totales = sumarPorMoneda(
     obligaciones.filter((o) => elegidas.has(o.id)).map((o) => ({ moneda: o.moneda, monto: o.neto_a_pagar }))
   )
+
+  // Lo elegido que el filtro dejó fuera de la tabla. El checkbox ES el
+  // campo del formulario, así que si la fila no se dibuja su id no se
+  // envía: estos inputs lo sostienen.
+  const visibles = new Set(filas.map((o) => o.id))
+  const elegidasOcultas = Array.from(elegidas).filter((id) => !visibles.has(id))
 
   // "Seleccionar todas" es por SECCIÓN, no global: el caso real de Mariela es
   // "meter todas las vencidas y después elegir a mano entre las que no".
@@ -92,6 +106,35 @@ export function FormularioPropuesta({ obligaciones }: { obligaciones: Obligacion
       {estado?.error ? (
         <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-900">{estado.error}</p>
       ) : null}
+
+      <div className="card">
+        <label htmlFor="buscar-obligacion" className="block text-sm font-medium text-gray-700">
+          Buscar proveedor
+        </label>
+        <input
+          id="buscar-obligacion"
+          type="search"
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          placeholder="Proveedor, beneficiario, código o N° de factura"
+          className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+          autoComplete="off"
+        />
+        {busqueda.trim().length >= 2 ? (
+          <p className="mt-1.5 text-sm text-gray-600">
+            {filas.length === 0
+              ? 'Ninguna obligación coincide. Borrá el texto para ver todas.'
+              : `${filas.length} de ${todas.length} obligaciones.`}
+            {elegidasOcultas.length > 0
+              ? ` ${elegidasOcultas.length} ${elegidasOcultas.length === 1 ? 'elegida sigue' : 'elegidas siguen'} en el lote fuera de esta búsqueda.`
+              : ''}
+          </p>
+        ) : null}
+      </div>
+
+      {elegidasOcultas.map((id) => (
+        <input key={id} type="hidden" name="obligacionId" value={id} />
+      ))}
 
       {vencidas.length > 0 ? (
         <Seccion
