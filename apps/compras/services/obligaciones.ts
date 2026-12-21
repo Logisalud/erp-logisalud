@@ -824,6 +824,15 @@ export type ObligacionDetalle = ObligacionListada & {
   anulada_motivo: string | null
   rechazada_en: string | null
   rechazo_motivo: string | null
+  /**
+   * Lo que escribió quien pidió el reembolso o el anticipo, tal cual.
+   *
+   * Vive en `gastos.solicitudes_gasto.descripcion` y nunca se copió a la
+   * obligación: el dato siempre estuvo entero: lo que faltaba era traerlo.
+   * Sin esto, Contabilidad veía «Beneficiario: Renato Cruz · S/ 8.50» y
+   * tenía que ir al correo para saber de qué gasto se trataba.
+   */
+  solicitud: { codigo: string; motivo: string | null } | null
 }
 
 export async function obtenerObligacion(id: string): Promise<ObligacionDetalle | null> {
@@ -834,7 +843,7 @@ export async function obtenerObligacion(id: string): Promise<ObligacionDetalle |
     .select(`id, codigo, origen, numero_factura, fecha_factura, moneda, total, neto_a_pagar, base_imponible, monto_exonerado, igv,
              tipo_comprobante, monto_retencion_4ta, motivo_retencion_4ta,
              monto_detraccion, estado, fecha_vencimiento_real, observaciones, espera_nota_credito,
-             proveedor_id, proveedor_servicio_id, beneficiario_id,
+             proveedor_id, proveedor_servicio_id, beneficiario_id, solicitud_gasto_id,
              oc_id, recepcion_id, categoria_pago_directo_id, cotizacion_storage_path, factura_storage_path,
              anulada_en, anulada_motivo, rechazada_en, rechazo_motivo, editado_por, editado_en,
              obligaciones_items(id, oc_item_id, cantidad_facturada, precio_facturado)`)
@@ -845,7 +854,7 @@ export async function obtenerObligacion(id: string): Promise<ObligacionDetalle |
   if (!data) return null
 
   const editadoPorId = (data as any).editado_por as string | null
-  const [proveedores, beneficiarios, oc, recepcion, notasCredito, pago, categoriaPagoDirecto, editor] = await Promise.all([
+  const [proveedores, beneficiarios, oc, recepcion, notasCredito, pago, categoriaPagoDirecto, editor, solicitud] = await Promise.all([
     mapaProveedoresBasico(
       data.proveedor_id ? [data.proveedor_id] : [],
       data.proveedor_servicio_id ? [data.proveedor_servicio_id] : []
@@ -857,6 +866,9 @@ export async function obtenerObligacion(id: string): Promise<ObligacionDetalle |
     obtenerPagoDeObligacion(id),
     data.categoria_pago_directo_id ? obtenerCategoriaPagoDirectoBasica(data.categoria_pago_directo_id) : Promise.resolve(null),
     editadoPorId ? nombreDePerfil(editadoPorId) : Promise.resolve(null),
+    (data as any).solicitud_gasto_id
+      ? obtenerSolicitudBasica((data as any).solicitud_gasto_id)
+      : Promise.resolve(null),
   ])
 
   const items: any[] = (data as any).obligaciones_items ?? []
@@ -904,7 +916,30 @@ export async function obtenerObligacion(id: string): Promise<ObligacionDetalle |
     anulada_motivo: (data as any).anulada_motivo,
     rechazada_en: (data as any).rechazada_en,
     rechazo_motivo: (data as any).rechazo_motivo,
+    solicitud,
   }
+}
+
+/**
+ * El código y el motivo de la solicitud que originó la obligación.
+ *
+ * Es una consulta aparte y no un embed porque `gastos` y `cuentas_x_pagar`
+ * son schemas distintos y PostgREST no cruza schemas en un mismo select
+ * (misma razón que `mapaProductos()`).
+ */
+async function obtenerSolicitudBasica(
+  id: string
+): Promise<{ codigo: string; motivo: string | null } | null> {
+  const supabase = crearClienteServidor()
+  const { data } = await supabase
+    .schema('gastos')
+    .from('solicitudes_gasto')
+    .select('codigo, descripcion')
+    .eq('id', id)
+    .maybeSingle()
+  if (!data) return null
+  const motivo = (data.descripcion ?? '').trim()
+  return { codigo: data.codigo as string, motivo: motivo.length > 0 ? motivo : null }
 }
 
 async function obtenerCategoriaPagoDirectoBasica(id: string) {

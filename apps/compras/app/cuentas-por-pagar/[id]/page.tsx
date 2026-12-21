@@ -181,6 +181,24 @@ export default async function DetalleObligacion({ params }: { params: { id: stri
             {puedeAnular ? ' Mientras Contabilidad no lo revise, todavía se puede anular.' : ''}
           </p>
         ) : null}
+        {/*
+          El motivo que escribió quien pidió el reembolso o el anticipo.
+          Hasta ahora solo viajaba en el correo: en la pantalla Contabilidad
+          veía el beneficiario y el monto, y para saber de qué gasto se
+          trataba tenía que salir del ERP. El texto va tal cual se escribió
+          —con sus saltos de línea— porque suele ser el detalle de varios
+          gastos, no una frase.
+        */}
+        {obligacion.solicitud?.motivo ? (
+          <section className="mt-3 rounded-md border border-gray-200 bg-gray-50 px-3 py-2.5">
+            <h3 className="font-heading text-sm text-gray-700">
+              Motivo ({obligacion.solicitud.codigo})
+            </h3>
+            <p className="mt-1 whitespace-pre-line text-sm text-gray-900">
+              {obligacion.solicitud.motivo}
+            </p>
+          </section>
+        ) : null}
         {obligacion.observaciones ? (
           <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
             {obligacion.observaciones}
