@@ -8,7 +8,7 @@ import {
   type NotifyResult,
 } from "./order-notifications";
 import { calculateLineItem, canEditPaymentTerms } from "@/domain/orders";
-import { admitePrecioCero, hayStockParaPedir } from "@/domain/products";
+import { admitePrecioCero, excedeElStock, hayStockParaPedir } from "@/domain/products";
 import { MENSAJE_SIN_DIRECCION } from "@/domain/customers";
 import { evaluarCambioDeCliente, type ConflictoDePrecio } from "@/domain/order-header";
 import {
@@ -287,7 +287,14 @@ export type AddOrderItemResult =
   | { ok: true; itemId: string }
   | {
       ok: false;
-      reason: "NO_PRICE" | "NO_TAX_PROFILE" | "NO_CHANNEL" | "PRODUCTO_INACTIVO" | "SIN_STOCK" | "FUERA_DE_ZONA";
+      reason:
+        | "NO_PRICE"
+        | "NO_TAX_PROFILE"
+        | "NO_CHANNEL"
+        | "PRODUCTO_INACTIVO"
+        | "SIN_STOCK"
+        | "SIN_STOCK_SUFICIENTE"
+        | "FUERA_DE_ZONA";
       /** El texto exacto para mostrar, cuando el motivo lo trae la base. */
       detalle?: string;
     };
@@ -324,17 +331,28 @@ export async function aplicarPromociones(orderId: string): Promise<void> {
  * stock y quedarse en cero con la carga del día siguiente, y despachar eso
  * es prometerle al cliente algo que no existe.
  */
-export async function lineasSinStockDelPedido(orderId: string): Promise<string[]> {
+export type LineaBloqueadaPorStock = {
+  codigo: string;
+  pedido: number;
+  hay: number;
+  esBonificacion: boolean;
+};
+
+export async function lineasBloqueadasPorStock(
+  orderId: string,
+): Promise<LineaBloqueadaPorStock[]> {
   const supabase = createClient();
 
   const { data: items, error: itemsError } = await supabase
     .from("order_items")
-    .select("product_id, product:products(codigo_interno)")
+    .select("product_id, cantidad, es_linea_gratis, product:products(codigo_interno)")
     .eq("order_id", orderId);
   if (itemsError) throw new Error(itemsError.message);
 
   const lineas = (items ?? []) as unknown as Array<{
     product_id: string;
+    cantidad: number | string;
+    es_linea_gratis: boolean;
     product: { codigo_interno: string } | null;
   }>;
   if (lineas.length === 0) return [];
@@ -353,13 +371,33 @@ export async function lineasSinStockDelPedido(orderId: string): Promise<string[]
     disponible.set(n.product_id, (disponible.get(n.product_id) ?? 0) + Number(n.cantidad_disponible));
   }
 
-  return Array.from(
-    new Set(
-      lineas
-        .filter((l) => !hayStockParaPedir(disponible.get(l.product_id) ?? 0))
-        .map((l) => l.product?.codigo_interno ?? "—"),
-    ),
-  );
+  // Varias líneas del mismo producto compiten por el mismo stock: se suman
+  // antes de comparar. Pasa de verdad — hoy hay 105 pedidos con un producto
+  // repetido— y mirarlas por separado dejaría pasar dos de 60 sobre 100.
+  const pedidoPorProducto = new Map<string, number>();
+  for (const l of lineas) {
+    pedidoPorProducto.set(
+      l.product_id,
+      (pedidoPorProducto.get(l.product_id) ?? 0) + Number(l.cantidad),
+    );
+  }
+
+  const vistos = new Set<string>();
+  const bloqueadas: LineaBloqueadaPorStock[] = [];
+  for (const l of lineas) {
+    if (vistos.has(l.product_id)) continue;
+    const pedido = pedidoPorProducto.get(l.product_id) ?? 0;
+    const hay = disponible.get(l.product_id) ?? 0;
+    if (!excedeElStock(pedido, hay)) continue;
+    vistos.add(l.product_id);
+    bloqueadas.push({
+      codigo: l.product?.codigo_interno ?? "—",
+      pedido,
+      hay,
+      esBonificacion: l.es_linea_gratis,
+    });
+  }
+  return bloqueadas;
 }
 
 /**
@@ -434,6 +472,31 @@ export async function addOrderItem(input: {
   const disponible = ((nivel ?? []) as unknown as Array<{ cantidad_disponible: number | string }>)
     .reduce((acc, n) => acc + Number(n.cantidad_disponible), 0);
   if (!hayStockParaPedir(disponible)) return { ok: false, reason: "SIN_STOCK" };
+
+  // Lo que ya está cargado de ese producto cuenta: si el pedido tiene una
+  // línea de 60 y se agrega otra de 60 sobre un stock de 100, la segunda
+  // no entra. Las bonificaciones son otro producto (BOJAM…), así que no
+  // compiten con la línea que las genera.
+  const { data: yaEnElPedido, error: yaError } = await supabase
+    .from("order_items")
+    .select("cantidad")
+    .eq("order_id", input.orderId)
+    .eq("product_id", input.productId);
+  if (yaError) throw new Error(yaError.message);
+  const cargado = ((yaEnElPedido ?? []) as Array<{ cantidad: number | string }>).reduce(
+    (acc, l) => acc + Number(l.cantidad),
+    0,
+  );
+
+  if (excedeElStock(cargado + input.cantidad, disponible)) {
+    return {
+      ok: false,
+      reason: "SIN_STOCK_SUFICIENTE",
+      detalle: cargado > 0
+        ? `No alcanza el stock: hay ${disponible} y el pedido ya lleva ${cargado}. Podés agregar hasta ${Math.max(disponible - cargado, 0)}.`
+        : `No alcanza el stock: estás pidiendo ${input.cantidad} y hay ${disponible}. Bajá la cantidad para poder agregarlo.`,
+    };
+  }
 
   // Territorio del proveedor: hay líneas que no se pueden entregar en el
   // distrito al que va el pedido. Se avisa acá, al agregar, y no recién al
