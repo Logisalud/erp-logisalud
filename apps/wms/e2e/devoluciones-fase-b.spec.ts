@@ -103,7 +103,7 @@ test.describe('devoluciones DEV-01', () => {
   test('4. provincia en el teléfono: el cliente llena el enlace con su RUC y la matriz lo aprueba', async ({ page }, info) => {
     test.skip(info.project.name !== TELEFONO, 'solo en 390x844')
     await entrarComo(page, 'gestor_devoluciones')
-    await page.goto('/wms/devoluciones/nuevo')
+    await page.goto('/wms/devoluciones/nuevo?tipo=RECOJO')
     await page.getByTestId('buscar-orden').fill('TTT1-00090001')
     await page.getByTestId('boton-buscar-orden').click()
     await page.getByTestId('elegir-orden').first().click()
@@ -212,6 +212,13 @@ test.describe('devoluciones DEV-01', () => {
 
     await fila.click()
     await expect(page.getByTestId('linea-de-pasos').locator('[aria-current="step"]')).toContainText('Llega al almacén')
+    // no se entregó nada: primero la baja de la guía (la registra un gestor), luego pide la factura
+    await expect(page.getByTestId('paso-siguiente')).toHaveAttribute('data-accion', 'BAJA_GUIA')
+    const ficha = page.url()
+    await entrarComo(page, 'gestor_devoluciones')
+    await page.goto(ficha)
+    await page.getByTestId('registrar-baja-guia').click()
+    await expect(page.getByTestId('baja-registrada')).toContainText('TTT1-00090002')
     await expect(page.getByTestId('paso-siguiente')).toHaveAttribute('data-accion', 'INGRESO')
     await page.getByTestId('doc-numero').fill('F001')
     await page.getByTestId('crear-ingreso').click()
