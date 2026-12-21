@@ -3,6 +3,8 @@ import { Encabezado } from '@/components/nav'
 import { listarVistaCuentasPorPagar } from '@/services/obligaciones'
 import { TablaObligaciones } from '@/components/tabla-obligaciones'
 import { ChipFiltro as Chip } from '@/components/chip-filtro'
+import { perfilActual } from '@logisalud/auth/server'
+import { ConformidadEnLote } from './conformidad-en-lote'
 import {
   querystringDeFiltro, resolverFiltroCuentasPorPagar, type FiltroCuentasPorPagar,
 } from '@/domain/filtros-cuentas-por-pagar'
@@ -43,6 +45,19 @@ export default async function CuentasPorPagar({
 
   const obligaciones = await listarVistaCuentasPorPagar(filtro)
   const hoy = hoyLima()
+
+  // La conformidad en lote solo se ofrece donde tiene sentido: el chip
+  // «En revisión» son exactamente las registradas y observadas, que son
+  // las únicas que pueden pasar a conforme. En cualquier otro recorte la
+  // tabla va sin checkboxes — ofrecer una acción que después falla fila
+  // por fila es peor que no ofrecerla.
+  //
+  // El permiso se vuelve a mirar en el servidor por cada obligación: esto
+  // decide qué se dibuja, no quién puede aprobar.
+  const perfil = await perfilActual()
+  const puedeDarConformidad =
+    perfil?.area === 'admin' || (perfil?.area === 'contabilidad' && perfil?.rol === 'admin')
+  const enLote = puedeDarConformidad && categoria === 'en_revision' && obligaciones.length > 0
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8">
@@ -148,6 +163,8 @@ export default async function CuentasPorPagar({
               ? 'No hay nada listo para pagar: ninguna obligación está en una propuesta aprobada pendiente de desembolso.'
               : 'No hay obligaciones para este filtro.'}
         </p>
+      ) : enLote ? (
+        <ConformidadEnLote filas={obligaciones} hoy={hoy} />
       ) : (
         <TablaObligaciones filas={obligaciones} hoy={hoy} />
       )}
