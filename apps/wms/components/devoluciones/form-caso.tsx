@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
-import { CheckCircle2, CircleDashed, FileText, Loader2, Search, XCircle } from 'lucide-react'
-import { buscarOrdenDevolucionAccion, crearCasoDevolucionAccion } from '@/app/acciones-devoluciones'
+import { AlertTriangle, CheckCircle2, CircleDashed, FileText, Loader2, Search, XCircle } from 'lucide-react'
+import { buscarOrdenDevolucionAccion, crearCasoDevolucionAccion, ordenesRecientesDevolucionAccion } from '@/app/acciones-devoluciones'
 import {
   ETIQUETA_AMBITO, ETIQUETA_RESOLUCION, esRechazoTotal, evaluarMatriz, motivoPorCodigo, validarCaso,
   type Ambito, type EntradaCaso, type Resolucion, type LineaCaso, type MotivoDevolucion, type OrigenCaso, type ParametrosDevolucion,
@@ -60,6 +60,9 @@ export function FormCaso({ origen, motivos, parametros, ahora, razon, cambio = f
   const [texto, setTexto] = useState(buscarInicial ?? '')
   const [reprogramar, setReprogramar] = useState(false)
   const [resultados, setResultados] = useState<OrdenOrigenDevolucion[] | null>(null)
+  /** Las últimas órdenes que salieron y aún no tienen devolución: se eligen con un toque, sin escribir. */
+  const [recientes, setRecientes] = useState<OrdenOrigenDevolucion[] | null>(null)
+  const [errorRecientes, setErrorRecientes] = useState(false)
   const [orden, setOrden] = useState<OrdenOrigenDevolucion | null>(null)
   const [lineas, setLineas] = useState<EstadoLinea[]>([])
   const [ambito, setAmbito] = useState<Ambito>('LIMA')
@@ -96,6 +99,13 @@ export function FormCaso({ origen, motivos, parametros, ahora, razon, cambio = f
       if (o) elegir(o); else setResultados(rs)
     })
   }, [buscarInicial, salidaInicial])
+  const cargarRecientes = () => {
+    setRecientes(null); setErrorRecientes(false)
+    Promise.resolve().then(() => ordenesRecientesDevolucionAccion())
+      .then((rs) => setRecientes(rs ?? []))
+      .catch(() => { setErrorRecientes(true); setRecientes([]) })
+  }
+  useEffect(() => { if (!buscarInicial) cargarRecientes() }, [buscarInicial])
   const cambiar = (i: number, cambio: Partial<EstadoLinea>) => setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, ...cambio } : l)))
 
   /** Provincia: el cliente llena lo que devuelve desde un enlace (el caso nace «Esperando al cliente»). */
@@ -137,7 +147,7 @@ export function FormCaso({ origen, motivos, parametros, ahora, razon, cambio = f
           {hecho.rechazoTotal && ' Es un rechazo total: queda la tarea «Dar de baja la guía».'}</p>
         <div className="flex flex-wrap gap-2">
           <Link href={`/devoluciones/${hecho.id}`} className="btn-primary" data-testid="ver-caso-creado">Ver el caso</Link>
-          <button type="button" className="btn-secondary" onClick={() => { setHecho(null); setOrden(null); setTexto('') }}>Abrir otro</button>
+          <button type="button" className="btn-secondary" onClick={() => { setHecho(null); setOrden(null); setTexto(''); setResultados(null); cargarRecientes() }}>Abrir otro</button>
         </div>
       </section>
     )
@@ -170,6 +180,29 @@ export function FormCaso({ origen, motivos, parametros, ahora, razon, cambio = f
               ))}
             </ul>
           ))}
+        {!orden && !resultados && !buscarInicial && (
+          <div className="space-y-2" data-testid="ordenes-recientes">
+            <p className="text-sm font-medium text-gray-900">O elige una de las últimas que salieron</p>
+            {recientes === null
+              ? <p className="flex items-center gap-2 text-sm text-gray-700" role="status" data-testid="recientes-cargando"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />Cargando las últimas órdenes…</p>
+              : errorRecientes
+                ? <p className="flex items-center gap-2 text-sm text-red-800" role="alert" data-testid="recientes-error"><AlertTriangle className="h-4 w-4" aria-hidden />No pudimos traer las últimas órdenes. Búscala por guía, pedido u orden.</p>
+                : recientes.length === 0
+                  ? <p className="text-sm text-gray-700" data-testid="recientes-vacio">No hay órdenes recientes sin devolución. Búscala por guía, pedido u orden.</p>
+                  : (
+                    <ul className="max-h-96 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200 bg-white" data-testid="lista-recientes">
+                      {recientes.map((o) => (
+                        <li key={o.salidaId}>
+                          <button type="button" className="flex min-h-12 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-left hover:bg-gray-50" onClick={() => elegir(o)} data-testid="elegir-reciente">
+                            <span className="min-w-0"><span className="font-medium tabular text-gray-900">{o.guia}</span> · <span className="text-gray-700">{o.salidaNumero}{o.pedidoNumero ? ` · ${o.pedidoNumero}` : ''}</span></span>
+                            <span className="min-w-0 text-sm text-gray-700">{o.cliente}{o.entrega ? ` · entregado el ${fechaCorta(o.entrega)}` : ''}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+          </div>
+        )}
         {orden && (
           <p className="rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900" data-testid="orden-elegida">
             Guía <span className="font-medium tabular">{orden.guia}</span> · {orden.salidaNumero}{orden.pedidoNumero ? ` · Pedido ${orden.pedidoNumero}` : ''} · {orden.cliente}{orden.ruc ? ` (RUC ${orden.ruc})` : ''}{orden.entrega ? ` · entregado el ${fechaCorta(orden.entrega)}` : ''}

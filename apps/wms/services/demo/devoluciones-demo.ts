@@ -221,6 +221,13 @@ export class DevolucionesDemo extends FacturacionDemo implements RepositorioDevo
     return (await this.origenes(e)).filter((o) => [o.salidaNumero, o.guia, o.pedidoNumero ?? ''].some((x) => x.toUpperCase().includes(q))).slice(0, 10)
   }
 
+  async ordenesRecientesParaDevolucion(actor: Actor): Promise<OrdenOrigenDevolucion[]> {
+    const e = estadoE(); await this.sembrarDevoluciones(e)
+    if (!puedeRegistrarDevolucion(actor.roles)) return []
+    const conCaso = new Set(dev(e).casos.filter((c) => c.estado !== 'RECHAZADO' && c.salidaId).map((c) => c.salidaId))
+    return (await this.origenes(e)).filter((o) => !conCaso.has(o.salidaId)).sort((a, b) => b.salidaNumero.localeCompare(a.salidaNumero)).slice(0, 20)
+  }
+
   async crearCasoDevolucion(en: EntradaCaso, actor: Actor): Promise<ResultadoAccion<ResultadoCasoNuevo>> {
     const e = estadoE(); await this.sembrarDevoluciones(e)
     if (!puedeRegistrarDevolucion(actor.roles)) return falla('No tienes permiso para abrir casos de devolución')

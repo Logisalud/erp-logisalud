@@ -191,6 +191,8 @@ test.describe('devoluciones DEV-01', () => {
     await expect(page.getByTestId('registrar-devolucion')).not.toContainText(/canje/i)
     await page.getByTestId('tipo-CAMION').click()
     await page.getByTestId('razon-NO_ENTREGADO').check()
+    // paso 2: las últimas órdenes que salieron, para elegir sin escribir
+    await expect(page.getByTestId('lista-recientes').getByTestId('elegir-reciente').first()).toBeVisible()
     await page.getByTestId('buscar-orden').fill('TTT1-00090002')
     await page.getByTestId('boton-buscar-orden').click()
     await page.getByTestId('elegir-orden').first().click()

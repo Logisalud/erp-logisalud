@@ -7,6 +7,7 @@ const acciones = vi.hoisted(() => ({
   buscarOrdenDevolucionAccion: vi.fn(), crearCasoDevolucionAccion: vi.fn(), decidirExcepcionAccion: vi.fn(), registrarConteoAccion: vi.fn(),
   verificarConteoAccion: vi.fn(), registrarNotaAccion: vi.fn(), cerrarBajaGuiaAccion: vi.fn(), marcarAvisoAccion: vi.fn(),
   programarRecojoAccion: vi.fn(), registrarRetiroAccion: vi.fn(), registrarHitoAccion: vi.fn(), registrarCanjeAccion: vi.fn(), crearEnlaceAccion: vi.fn(), crearIngresoDevolucionAccion: vi.fn(),
+  ordenesRecientesDevolucionAccion: vi.fn(),
 }))
 vi.mock('@/app/acciones-devoluciones', () => acciones)
 
@@ -268,6 +269,32 @@ describe('devoluciones en un solo módulo (0092)', () => {
     expect(acciones.crearCasoDevolucionAccion.mock.calls[0][0]).toMatchObject({ origen: 'RECHAZO_ENTREGA', resolucion: 'NOTA_CREDITO', reprogramar: true, lineas: [expect.objectContaining({ aDevolver: 10, motivo: 'NO_ENTREGADO' })] })
     expect(await screen.findByTestId('caso-creado')).toHaveTextContent('solicitud de ingreso')
   })
+  it('paso 2: las últimas órdenes que salieron se eligen con un toque; sin ninguna, lo dice; si falla, se busca', async () => {
+    const reciente: OrdenOrigenDevolucion = {
+      salidaId: 's9', salidaNumero: 'OS-2026-0009', guia: 'TTT1-00000109', pedidoNumero: 'PED-109', cliente: 'Botica Los Olivos', ruc: '20100000037', entrega: '2026-12-19',
+      lineas: [{ productoCodigo: 'P-002', producto: 'Ibuprofeno 400 mg', lote: 'L9', vence: '2028-01-31', cantidad: 6 }],
+    }
+    acciones.ordenesRecientesDevolucionAccion.mockResolvedValue([reciente])
+    await act(async () => { render(<FormCaso origen="RECOJO_POSTERIOR" motivos={[...MOTIVOS_DE_FABRICA]} parametros={PARAMETROS_DE_FABRICA} ahora="2026-12-20T10:00:00Z" numerar={2} />) })
+    const lista = await screen.findByTestId('lista-recientes')
+    expect(lista).toHaveTextContent('TTT1-00000109')
+    expect(lista).toHaveTextContent('Botica Los Olivos')
+    await act(async () => { fireEvent.click(screen.getByTestId('elegir-reciente')) })
+    expect(screen.getByTestId('orden-elegida')).toHaveTextContent('TTT1-00000109')
+    expect(screen.queryByTestId('ordenes-recientes')).not.toBeInTheDocument()
+    expect(screen.getAllByTestId('linea-caso')).toHaveLength(1)
+    cleanup()
+
+    acciones.ordenesRecientesDevolucionAccion.mockResolvedValue([])
+    await act(async () => { render(<FormCaso origen="RECOJO_POSTERIOR" motivos={[...MOTIVOS_DE_FABRICA]} parametros={PARAMETROS_DE_FABRICA} ahora="2026-12-20T10:00:00Z" numerar={2} />) })
+    expect(await screen.findByTestId('recientes-vacio')).toHaveTextContent('Búscala por guía')
+    cleanup()
+
+    acciones.ordenesRecientesDevolucionAccion.mockRejectedValue(new Error('caída'))
+    await act(async () => { render(<FormCaso origen="RECOJO_POSTERIOR" motivos={[...MOTIVOS_DE_FABRICA]} parametros={PARAMETROS_DE_FABRICA} ahora="2026-12-20T10:00:00Z" numerar={2} />) })
+    expect(await screen.findByTestId('recientes-error')).toHaveTextContent('No pudimos traer')
+  })
+
   it('«Cambio mano a mano» no pide resolución ni dice «canje»', () => {
     render(<RegistrarDevolucion motivos={[...MOTIVOS_DE_FABRICA]} parametros={PARAMETROS_DE_FABRICA} ahora="2026-12-18T10:00:00Z" />)
     expect(screen.queryByTestId('form-caso')).toBeNull()
