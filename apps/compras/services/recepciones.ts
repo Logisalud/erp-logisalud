@@ -9,7 +9,7 @@ import {
 } from '@/domain/recepcion-tres-columnas'
 import { puedeCorregirPapeles, validarCorreccionPapel } from '@/domain/correccion-papeles-recepcion'
 import { calcularFechaVencimientoReal, normalizarNumeroFactura } from '@/domain/obligacion'
-import { anioMesStorageLima, hoyLima } from '@/domain/fecha'
+import { anioMesStorageLima } from '@/domain/fecha'
 
 export type OCParaRecibir = {
   id: string
@@ -553,6 +553,7 @@ export async function registrarRecepcionTresColumnas(
     totales,
     storagePathFactura,
     usuarioId: usuario.id,
+    fechaRecepcion: borrador.fechaRecepcion,
   })
 
   return {
@@ -575,6 +576,8 @@ async function crearObligacionDesdeRecepcionTresColumnas(input: {
   totales: TotalesRecepcion
   storagePathFactura: string | null
   usuarioId: string
+  /** La fecha que Almacén escribió al registrar la recepción. */
+  fechaRecepcion: string
 }): Promise<string | null> {
   const supabase = crearClienteServidor()
 
@@ -587,8 +590,18 @@ async function crearObligacionDesdeRecepcionTresColumnas(input: {
 
   const condicionDias = input.oc.condiciones_pago_dias ?? proveedor?.condicion_pago_dias ?? 30
   // Regla de negocio 3: el vencimiento del pago se cuenta desde la
-  // conformidad de la recepción, nunca desde la fecha de la factura.
-  const fechaVencimiento = calcularFechaVencimientoReal(hoyLima(), condicionDias)
+  // recepción de la mercadería, nunca desde la fecha de la OC.
+  //
+  // Se cuenta desde la fecha que Almacén ESCRIBIÓ, no desde hoy. En el
+  // flujo normal son la misma: la mercadería llega y se registra el mismo
+  // día. Se separan al registrar una compra vieja, y ahí usar hoy ignora
+  // en silencio la fecha que la persona acaba de tipear.
+  //
+  // Pasó con C-0523 (Reumasol, factura F002-002192): recepción del
+  // 23-oct-2026 registrada el 22-dic, y el ERP la dio por vencida el
+  // 22-mar-2027 en vez del 22-dic-2026 — cinco meses de más sobre una
+  // factura que vencía ese mismo día.
+  const fechaVencimiento = calcularFechaVencimientoReal(input.fechaRecepcion, condicionDias)
 
   const { data: obligacion, error } = await supabase
     .schema('cuentas_x_pagar')
