@@ -32,6 +32,16 @@ describe('devoluciones (demo)', () => {
     expect(r.map((o) => o.guia)).toEqual(['TTT1-00090002'])
   })
 
+  it('0093: las últimas órdenes que salieron, sin las que ya tienen caso; sin permiso, ninguna', async () => {
+    expect(await repo.ordenesRecientesParaDevolucion(ARLETTE)).toEqual([])
+    const antes = await repo.ordenesRecientesParaDevolucion(MARY)
+    expect(antes.length).toBeGreaterThan(0)
+    const o = antes[0]
+    exito(await repo.crearCasoDevolucion({ origen: 'RECOJO_POSTERIOR', ambito: 'LIMA', resolucion: 'NOTA_CREDITO', cliente: { ruc: o.ruc ?? '', nombre: o.cliente }, salidaId: o.salidaId,
+      lineas: [{ productoCodigo: o.lineas[0].productoCodigo, producto: o.lineas[0].producto, lote: o.lineas[0].lote, vence: o.lineas[0].vence, despachada: o.lineas[0].cantidad, aDevolver: 1, motivo: 'ERROR_PEDIDO' }] }, MARY))
+    expect((await repo.ordenesRecientesParaDevolucion(MARY)).some((x) => x.salidaId === o.salidaId)).toBe(false)
+  })
+
   it('rechazo parcial aprobado solo; vencido va a Natalia; nadie más que un gestor abre casos', async () => {
     expect(error(await repo.crearCasoDevolucion(entrada(O1, { aDevolver: 1, motivo: 'ERROR_DESPACHO' }), NATALIA))).toMatch(/permiso/)
     const a = exito(await repo.crearCasoDevolucion(entrada(O1, { aDevolver: 3, motivo: 'ERROR_DESPACHO' }), MARY))
