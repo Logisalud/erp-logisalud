@@ -91,6 +91,18 @@ describe('0092 · el caso aprobado se recibe como una solicitud de ingreso', () 
     expect((await a.uno(`select leido_en from wms.devolucion_avisos where caso_id = $1 and tipo = 'INGRESO_A_MANO'`, [r.id])).leido_en).not.toBeNull()
   })
 
+  it('0093: las últimas órdenes que salieron, sin las que ya tienen su devolución; sin permiso, no', async () => {
+    const x = await salidaDespachada()
+    const recientes = (quien: string) => base.como(quien, async (q) => (await q.query('select wms.ordenes_recientes_para_devolucion() r')).rows[0].r as { salida_id: string; guia: string; lineas: unknown[] }[])
+    const antes = (await recientes(roberto)).find((o) => o.salida_id === x.salida)
+    expect(antes?.guia).toMatch(/^T001-0007/)
+    expect(Array.isArray(antes?.lineas)).toBe(true)
+    expect((await recientes(gestor)).some((o) => o.salida_id === x.salida)).toBe(true)
+    await crearCaso(roberto, x, { aDevolver: 2 })
+    expect((await recientes(roberto)).some((o) => o.salida_id === x.salida)).toBe(false)
+    expect((await falla(base.como(arlette, (q) => q.query('select wms.ordenes_recientes_para_devolucion()')))).message).toMatch(/permiso/)
+  })
+
   it('las avisadas por el conductor se leen con permiso; sin permiso, no', async () => {
     expect(Array.isArray(await base.como(gestor, async (q) => (await q.query('select wms.devoluciones_avisadas_por_conductor() r')).rows[0].r))).toBe(true)
     expect(Array.isArray(await base.como(roberto, async (q) => (await q.query('select wms.devoluciones_avisadas_por_conductor() r')).rows[0].r))).toBe(true)

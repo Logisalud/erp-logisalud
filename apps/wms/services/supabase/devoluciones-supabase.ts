@@ -20,6 +20,14 @@ const dia = (v: unknown) => String(v ?? '').slice(0, 10)
 const persona = (id: unknown, nombres: Map<string, string>) => ({ id: String(id), nombre: nombres.get(String(id)) ?? 'Usuario' })
 const db = () => crearClienteServidor().schema('wms')
 
+/** Las órdenes que devuelven `orden_para_devolucion` y `ordenes_recientes_para_devolucion` (mismo formato). */
+function aOrdenes(data: unknown): OrdenOrigenDevolucion[] {
+  return ((data ?? []) as Fila[]).map((o) => ({
+    salidaId: String(o.salida_id), salidaNumero: String(o.salida_numero), guia: String(o.guia), pedidoNumero: s(o.pedido_numero), cliente: String(o.cliente ?? ''), ruc: s(o.ruc), entrega: o.entrega ? dia(o.entrega) : null,
+    lineas: ((o.lineas ?? []) as Fila[]).map((l) => ({ productoCodigo: String(l.producto_codigo), producto: String(l.producto), lote: String(l.lote), vence: l.vence ? dia(l.vence) : null, cantidad: Number(l.cantidad) })),
+  }))
+}
+
 function aLinea(f: Fila): LineaCaso {
   return {
     id: String(f.id), productoId: s(f.producto_id), productoCodigo: String(f.producto_codigo), producto: String(f.producto), lote: String(f.lote), vence: f.vence ? dia(f.vence) : null,
@@ -132,10 +140,13 @@ export class DevolucionesSupabase extends FacturacionSupabase implements Reposit
   async ordenesParaDevolucion(texto: string, _actor: Actor): Promise<OrdenOrigenDevolucion[]> {
     const { data, error } = await rpc('orden_para_devolucion', { p_texto: texto })
     if (error) return []
-    return ((data ?? []) as Fila[]).map((o) => ({
-      salidaId: String(o.salida_id), salidaNumero: String(o.salida_numero), guia: String(o.guia), pedidoNumero: s(o.pedido_numero), cliente: String(o.cliente ?? ''), ruc: s(o.ruc), entrega: o.entrega ? dia(o.entrega) : null,
-      lineas: ((o.lineas ?? []) as Fila[]).map((l) => ({ productoCodigo: String(l.producto_codigo), producto: String(l.producto), lote: String(l.lote), vence: l.vence ? dia(l.vence) : null, cantidad: Number(l.cantidad) })),
-    }))
+    return aOrdenes(data)
+  }
+
+  async ordenesRecientesParaDevolucion(_actor: Actor): Promise<OrdenOrigenDevolucion[]> {
+    const { data, error } = await rpc('ordenes_recientes_para_devolucion', {})
+    if (error) return []
+    return aOrdenes(data)
   }
 
   async crearCasoDevolucion(e: EntradaCaso, _actor: Actor): Promise<ResultadoAccion<ResultadoCasoNuevo>> {

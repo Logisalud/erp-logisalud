@@ -14,6 +14,7 @@ async function quien(): Promise<Actor> {
 const refrescar = () => revalidatePath('/devoluciones', 'layout')
 
 export async function buscarOrdenDevolucionAccion(texto: string) { return repositorio().ordenesParaDevolucion(texto, await quien()) }
+export async function ordenesRecientesDevolucionAccion() { return repositorio().ordenesRecientesParaDevolucion(await quien()) }
 export async function crearCasoDevolucionAccion(e: EntradaCaso) { const r = await repositorio().crearCasoDevolucion(e, await quien()); refrescar(); return r }
 export async function decidirExcepcionAccion(id: string, aprobar: boolean, motivo: string) { const r = await repositorio().decidirExcepcionDevolucion(id, aprobar, motivo, await quien()); refrescar(); return r }
 export async function registrarConteoAccion(id: string, conteo: ConteoLinea[]) { const r = await repositorio().registrarConteoDevolucion(id, conteo, await quien()); refrescar(); return r }

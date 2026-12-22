@@ -31,6 +31,8 @@ export interface RepositorioDevoluciones {
   motivosDevolucion(): Promise<MotivoDevolucion[]>
   parametrosDevolucion(): Promise<ParametrosDevolucion>
   ordenesParaDevolucion(texto: string, actor: Actor): Promise<OrdenOrigenDevolucion[]>
+  /** Las últimas órdenes con guía que todavía no tienen su devolución (para elegir sin escribir). */
+  ordenesRecientesParaDevolucion(actor: Actor): Promise<OrdenOrigenDevolucion[]>
   crearCasoDevolucion(e: EntradaCaso, actor: Actor): Promise<ResultadoAccion<ResultadoCasoNuevo>>
   decidirExcepcionDevolucion(id: string, aprobar: boolean, motivo: string, actor: Actor): Promise<ResultadoAccion>
   registrarConteoDevolucion(id: string, conteo: ConteoLinea[], actor: Actor): Promise<ResultadoAccion>
