@@ -369,8 +369,9 @@ export async function getStockResumen(cliente?: ClienteStock): Promise<StockResu
  * Se suma por producto, no por producto+fuente: al vendedor le importa
  * cuánto hay, no en qué almacén está.
  */
-export async function stockDisponiblePorProducto(): Promise<Map<string, number>> {
-  const supabase = createClient();
+export async function stockDisponiblePorProducto(
+  supabase: ClienteStock = createClient(),
+): Promise<Map<string, number>> {
   const disponible = new Map<string, number>();
 
   // Paginado y no un `limit` grande: la vista tiene hoy una fila por
@@ -401,13 +402,15 @@ export async function stockDisponiblePorProducto(): Promise<Map<string, number>>
  * Encendido, lo manda el WMS; si el WMS no responde se vuelve al archivo y
  * queda registrado, para no frenar la toma de pedidos.
  */
-export async function stockParaVender(): Promise<Map<string, { disponible: number; vencePronto: number }>> {
+export async function stockParaVender(
+  supabase?: ClienteStock,
+): Promise<Map<string, { disponible: number; vencePronto: number }>> {
   const { stockDesdeWmsActivo, leerStockWms } = await import("./wms-stock");
   if (stockDesdeWmsActivo()) {
     const r = await leerStockWms();
     if (r.ok) return r.stock;
     console.error("[stock-wms]", r.motivo);
   }
-  const archivo = await stockDisponiblePorProducto();
+  const archivo = await stockDisponiblePorProducto(supabase);
   return new Map(Array.from(archivo).map(([id, n]) => [id, { disponible: n, vencePronto: 0 }]));
 }
