@@ -386,6 +386,8 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     'ordenes_recientes_para_devolucion',
     // 0094: los colores internos del stock (`_rs_bloquea` la usa `validar_movimiento`, que corre con los permisos de la persona; solo dice si / no)
     '_rs_bloquea', 'acceso_colores_stock', 'marcar_color_stock',
+    // 0095: productos de clientes de almacenamiento (`_proveedor_de_cliente` es interna)
+    'crear_productos_cliente',
     // 0094: aprobar el stock que entró por carga inicial (`_aprobacion_de_carga_en_curso` es interna)
     'puede_aprobar_stock_de_carga', 'stock_de_carga_por_aprobar', 'aprobar_stock_de_carga',
     // 0085: facturación desde la pre-guía (`_validar_comprobante` y `_comprobante_inmutable` son internas)

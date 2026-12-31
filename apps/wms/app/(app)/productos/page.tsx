@@ -35,13 +35,16 @@ export default async function PaginaProductos({
           <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">Productos</h1>
           <p className="mt-1 text-gray-600">El maestro es uno solo para todos los propietarios. Aquí se ve su registro sanitario y si Dirección Técnica ya lo validó.</p>
         </div>
+        {puedeCrearProducto(ctx.roles) && (
+          <Link href="/productos/clientes" className="btn-secondary" data-testid="productos-de-clientes"><FilePlus2 className="h-5 w-5" aria-hidden />Productos de clientes</Link>
+        )}
         {!piloto && puedeCrearProducto(ctx.roles) && (
           <Link href="/productos/nuevo" className="btn-primary" data-testid="nuevo-producto"><FilePlus2 className="h-5 w-5" aria-hidden />Dar de alta un producto</Link>
         )}
       </header>
 
       {piloto && (
-        <p className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700" data-testid="productos-en-compras">Durante el piloto los productos se crean en Compras: aparecen aquí solos. El WMS solo completa sus datos regulatorios.</p>
+        <p className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700" data-testid="productos-en-compras">Durante el piloto los productos de Logisalud se crean en Compras: aparecen aquí solos. El WMS solo completa sus datos regulatorios.</p>
       )}
       {porCompletar > 0 && (
         <Link href="/productos/por-completar" className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950 hover:bg-amber-100" data-testid="ir-por-completar">
