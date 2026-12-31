@@ -1,4 +1,4 @@
-// Piloto (0038): banner «PILOTO, datos de prueba» en cada pantalla y la pantalla «Órdenes de compra del piloto». Corre en su propio servidor de la demo
+// Piloto (0038): banner «En paralelo: stock real» en cada pantalla y la pantalla «Órdenes de compra del piloto». Corre en su propio servidor de la demo
 // (WMS_DEMO_MODO_PILOTO=1, puerto +4): ver playwright.config.ts y scripts/e2e-por-viewport.sh.
 import { expect, test } from '@playwright/test'
 import { capturar, entrarComo, sinDesborde } from './ayudas'
@@ -8,7 +8,7 @@ test.describe.configure({ mode: 'serial' })
 test.describe('modo piloto', () => {
   test('el banner está arriba en el login y en cada pantalla, no tapa nada y no desborda', async ({ page }, info) => {
     await page.goto('/wms/login')
-    await expect(page.getByTestId('banner-piloto')).toContainText('PILOTO, datos de prueba')
+    await expect(page.getByTestId('banner-piloto')).toContainText('En paralelo: stock real')
     await sinDesborde(page)
     await entrarComo(page, 'jefe_transporte')
     // P1: el primer ingreso muestra la bienvenida del piloto; «Entendido» lleva al Inicio y ya no vuelve a salir
@@ -23,7 +23,7 @@ test.describe('modo piloto', () => {
       await page.goto(ruta)
       const b = page.getByTestId('banner-piloto')
       await expect(b).toBeVisible()
-      await expect(b).toContainText('PILOTO, datos de prueba')
+      await expect(b).toContainText('En paralelo: stock real')
       const caja = (await b.boundingBox())!
       expect(caja.y).toBeGreaterThanOrEqual(0)
       expect(caja.height).toBeLessThanOrEqual(40)

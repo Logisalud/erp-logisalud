@@ -10,7 +10,7 @@ export async function xlsxInformeCarga(i: InformeCarga): Promise<Buffer> {
   wb.creator = 'WMS LOGISALUD'
   wb.created = new Date()
   const r = wb.addWorksheet('Resumen')
-  r.getCell('A1').value = 'Informe de validación de la carga de ensayo'
+  r.getCell('A1').value = 'Informe de validación de la carga inicial'
   r.getCell('A1').font = { bold: true, size: 14 }
   r.addRow([])
   resumenDeInforme(i).forEach(([k, v]) => { const f = r.addRow([k, v]); f.getCell(1).font = { bold: true } })

@@ -6,8 +6,8 @@ export type ModoPiloto = 'si' | 'no'
 /** Texto de la marca de agua diagonal de todos los PDF del WMS. */
 export const TEXTO_MARCA_PILOTO = 'PILOTO, SIN VALOR'
 /** Texto corto y largo del aviso fijo de cada pantalla. */
-export const TEXTO_BANNER_PILOTO = 'PILOTO, datos de prueba'
-export const DETALLE_BANNER_PILOTO = 'Lo que registres aquí no vale como documento y no se envía a Pedidos ni a SUNAT.'
+export const TEXTO_BANNER_PILOTO = 'En paralelo: stock real'
+export const DETALLE_BANNER_PILOTO = 'Los documentos de aquí todavía no van a SUNAT ni a Pedidos.'
 /** Estado del aviso a Pedidos que no sale: no es entregable (migración 0038). */
 export const ESTADO_EVENTO_RETENIDO = 'RETENIDO_PILOTO'
 
