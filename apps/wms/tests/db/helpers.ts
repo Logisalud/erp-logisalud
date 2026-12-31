@@ -89,6 +89,7 @@ export const SQL = {
   m0091: () => leer('supabase/migrations/0091_wms_registro_sanitario_no_aplica.sql'),
   m0092: () => leer('supabase/migrations/0092_wms_devoluciones_unificadas.sql'),
   m0093: () => leer('supabase/migrations/0093_wms_devoluciones_ordenes_recientes.sql'),
+  m0095: () => leer('supabase/migrations/0095_wms_productos_de_clientes.sql'),
   m0094: () => leer('supabase/migrations/0094_wms_registro_no_frena_y_colores_de_stock.sql'),
   m0068: () => leer('supabase/migrations/0068_wms_seguimiento_estado_de_pagos_del_cliente.sql'),
   m0067: () => leer('supabase/migrations/0067_wms_stock_para_el_cliente_de_almacenamiento.sql'),
@@ -236,7 +237,7 @@ export async function crearBaseDePrueba(opciones: { conSeed?: boolean; sinMigrac
   if (!opciones.sinMigracion0012) await admin.query(SQL.m0091())
   if (!opciones.sinMigracion0012) await admin.query(SQL.m0092())
   if (!opciones.sinMigracion0012) await admin.query(SQL.m0093())
-  if (!opciones.sinMigracion0012) await admin.query(SQL.m0094())
+  if (!opciones.sinMigracion0012) { await admin.query(SQL.m0094()); await admin.query(SQL.m0095()) }
   // La 0094 apaga el freno del registro sanitario (decisión de producción); las pruebas de siempre corren con el freno y las de la 0094 lo apagan a propósito.
   if (!opciones.sinMigracion0012) await admin.query(`update wms.parametros set valor = 'si' where clave = 'registro_sanitario_bloquea'`)
   // La 0061 apaga el embalaje y el escaneo del QR (decisión de producción); las pruebas de siempre corren con el flujo anterior y las de la 0061 los apagan a propósito.

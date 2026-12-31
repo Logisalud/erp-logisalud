@@ -1,3 +1,4 @@
+import { puedeCrearProductosDeCliente, revisarProductosCliente, type ProductoCliente } from '@/domain/productos-cliente'
 import { heredarBonificacion } from '@/domain/bonificacion'
 import { CAMPOS_CATALOGO, CAMPOS_REGULATORIOS, type CambioRegulatorio, type EventoAuditoria, type Regulatorio } from '@/domain/tipos'
 import type { Panorama, ProductoConReg } from '@/domain/panorama'
@@ -53,6 +54,30 @@ export class RepositorioDemo extends EjemplosDemo implements Repositorio {
 
   async auditoria(limite = 100): Promise<EventoAuditoria[]> {
     return estado().auditoria.slice(0, limite)
+  }
+
+  /** 0095: mismas reglas que `wms.crear_productos_cliente`. */
+  async crearProductosCliente(propietarioId: string, productos: ProductoCliente[], actor: Actor): Promise<ResultadoAccion> {
+    if (!puedeCrearProductosDeCliente(actor.roles)) return { ok: false, mensaje: 'Solo Dirección Técnica y su asistente registran productos de clientes.' }
+    const e = estado()
+    const cliente = e.panorama.propietarios.find((o) => o.id === propietarioId)
+    if (!cliente) return { ok: false, mensaje: 'Elige el cliente' }
+    if (cliente.esDuenoAlmacen) return { ok: false, mensaje: `Los productos de ${cliente.razonSocial} se crean en Compras: aquí solo van los de clientes de almacenamiento` }
+    const r = revisarProductosCliente(productos.map((producto, i) => ({ fila: i + 1, producto })), e.panorama.productos.map((p) => p.codigo))
+    if (r.errores.length) return { ok: false, mensaje: r.errores[0].error }
+    if (r.yaExisten.length) return { ok: false, mensaje: `Ya existe un producto con el código ${r.yaExisten[0]}` }
+    if (!r.nuevos.length) return { ok: false, mensaje: 'No hay productos para registrar' }
+    for (const p of r.nuevos) {
+      const id = `prod:${e.panorama.productos.length + 1}`
+      e.panorama.productos.push({
+        id, codigo: p.codigo, descripcion: p.descripcion, presentacion: p.presentacion, marca: p.marca, principioActivo: p.principioActivo, unidadMedida: p.unidadMedida || 'UND', estado: 'activo',
+        proveedorId: `prov:${cliente.id}`, proveedor: cliente.razonSocial,
+        reg: { productoId: id, registroSanitario: p.registroSanitario, rsVence: p.rsVence, fabricante: p.fabricante, formaPresentacion: p.formaPresentacion, concentracion: p.concentracion,
+          condicionAlmacenamiento: p.condicionAlmacenamiento, creadoPor: actor.id, estadoValidacion: puedeValidarProducto(actor.roles) ? 'VALIDADO' : 'PENDIENTE' },
+      })
+      registrar(e, actor, 'producto_de_cliente_creado', 'productos', p.codigo, `Alta de producto de ${cliente.razonSocial}`)
+    }
+    return { ok: true }
   }
 
   async crearProducto(entrada: EntradaProducto, actor: Actor): Promise<ResultadoAccion<{ id: string }>> {

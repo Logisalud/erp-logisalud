@@ -194,7 +194,7 @@ export default async function Inicio() {
       </header>
 
       {piloto && (
-        <p><Link href="/bienvenida" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-amber-900 underline underline-offset-2" data-testid="enlace-bienvenida-piloto"><FlaskConical className="h-4 w-4" aria-hidden />Qué es este piloto (lo oficial sigue siendo el proceso actual)</Link></p>
+        <p><Link href="/bienvenida" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-amber-900 underline underline-offset-2" data-testid="enlace-bienvenida-piloto"><FlaskConical className="h-4 w-4" aria-hidden />Cómo trabajamos en paralelo (lo oficial sigue siendo Odoo y el papel)</Link></p>
       )}
 
       {/* 0073: para Dirección Técnica, sus firmas son el tablero principal (arriba de todo) */}

@@ -21,11 +21,11 @@ beforeEach(() => {
 })
 
 describe('pantalla de la carga de ensayo', () => {
-  it('en el piloto avisa que es una carga de ENSAYO y marca las cargas del piloto', () => {
+  it('en el piloto avisa que el inventario oficial sigue en Odoo y marca las cargas del piloto', () => {
     render(<CargaInicial cargas={[cargaVista({ piloto: true })]} puedeCargar puedeConfirmar piloto />)
-    expect(screen.getByTestId('aviso-carga-ensayo')).toHaveTextContent('1 de diciembre')
+    expect(screen.getByTestId('aviso-carga-ensayo')).toHaveTextContent('súbela una sola vez')
     expect(screen.getByTestId('aviso-carga-ensayo')).toHaveTextContent('Odoo')
-    expect(screen.getByTestId('chip-carga-ensayo')).toHaveTextContent('Ensayo')
+    expect(screen.getByTestId('chip-carga-ensayo')).toHaveTextContent('En paralelo')
   })
   it('fuera del piloto no hay aviso ni marca', () => {
     render(<CargaInicial cargas={[cargaVista()]} puedeCargar puedeConfirmar />)
@@ -45,7 +45,7 @@ describe('pantalla de la carga de ensayo', () => {
     await userEvent.click(screen.getByTestId('armar-informe'))
     await waitFor(() => expect(screen.getByTestId('veredicto')).toHaveAttribute('data-veredicto', 'LISTA'))
     expect(screen.getByTestId('guardar-carga')).toBeEnabled()
-    expect(screen.getByTestId('guardar-carga')).toHaveTextContent('Cargar como ensayo')
+    expect(screen.getByTestId('guardar-carga')).toHaveTextContent('Guardar como borrador')
     // cambia el texto: el informe ya no vale
     await userEvent.type(screen.getByTestId('texto-carga'), '\n')
     expect(screen.queryByTestId('guardar-carga')).toBeNull()

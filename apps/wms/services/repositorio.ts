@@ -57,6 +57,8 @@ export interface Repositorio extends RepositorioInventario, RepositorioOperacion
   coloresStock(actor: Actor): Promise<import('@/domain/colores-stock').ColorDeStock[]>
   /** Pone, cambia o quita (null) el color de un lote en un estado. Es una etiqueta: no mueve ni bloquea stock. */
   marcarColorStock(loteId: string, estado: import('@/domain/tipos').Estado, color: import('@/domain/colores-stock').ColorStock | null, actor: Actor): Promise<ResultadoAccion>
+  /** 0095: productos de un cliente de almacenamiento (no pasan por Compras). Todo o nada. */
+  crearProductosCliente(propietarioId: string, productos: import('@/domain/productos-cliente').ProductoCliente[], actor: Actor): Promise<ResultadoAccion>
   crearProducto(entrada: EntradaProducto, actor: Actor): Promise<ResultadoAccion<{ id: string }>>
   /** D-37: Katia o Sandra editan los datos regulatorios; rige de inmediato y cada cambio queda con su motivo. Devuelve cuántos campos cambiaron. */
   editarRegulatorio(id: string, datos: DatosRegulatorios, motivo: string, actor: Actor): Promise<ResultadoAccion<{ cambios: number }>>

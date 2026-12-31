@@ -35,7 +35,7 @@ export function InformeCarga({ texto, alInforme }: { texto: string; /** Avisa si
       if (!res.ok) throw new Error(await res.text())
       const url = URL.createObjectURL(await res.blob())
       const a = document.createElement('a')
-      a.href = url; a.download = `Informe carga de ensayo.${formato}`; a.click()
+      a.href = url; a.download = `Informe carga inicial.${formato}`; a.click()
       URL.revokeObjectURL(url)
     } catch (e) { setError(e instanceof Error && e.message ? e.message : 'No se pudo descargar el informe.') }
     setBajando(null)

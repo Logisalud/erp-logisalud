@@ -24,16 +24,16 @@ beforeEach(() => {
 })
 
 describe('bienvenida del piloto', () => {
-  it('dice que es un piloto, que lo oficial sigue siendo Odoo y papel, que es de prueba y que se borra el 1 de diciembre', () => {
+  it('dice que se trabaja en paralelo, que lo oficial sigue siendo Odoo y papel, que el stock es real y que nada sale', () => {
     render(<Bienvenida piloto aceptar={async () => {}} />)
     const t = screen.getByTestId('bienvenida-piloto').textContent ?? ''
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Esto es un PILOTO')
-    expect(t).toContain('Lo oficial sigue siendo el proceso actual')
-    expect(t).toContain('Odoo y el papel')
-    expect(t).toContain('de prueba')
-    expect(t).toContain('1 de diciembre')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Trabajamos en paralelo')
+    expect(t).toContain('Lo oficial sigue siendo Odoo y el papel')
+    expect(t).toContain('El stock de aquí es real')
+    expect(t).toContain('Nada sale todavía a SUNAT, a Pedidos ni a los clientes')
+    expect(t).not.toMatch(/se borra|1 de diciembre/)
     expect(t).toContain('PILOTO, SIN VALOR')
-    expect(screen.getAllByTestId(/^bienvenida-punto-/)).toHaveLength(4)
+    expect(screen.getAllByTestId(/^bienvenida-punto-/)).toHaveLength(3)
     expect(screen.getByTestId('bienvenida-entendi')).toHaveTextContent('Entendido')
   })
   it('sin la acción solo se lee (no hay botón); fuera del piloto avisa que ya terminó', () => {

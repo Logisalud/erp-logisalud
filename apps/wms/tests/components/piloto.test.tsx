@@ -15,10 +15,10 @@ const oc = (p: Partial<OcPilotoVista>): OcPilotoVista => ({ ocId: 'o1', codigo: 
 beforeEach(() => acc.sincronizarOcsAccion.mockClear())
 
 describe('banner del piloto', () => {
-  it('dice «PILOTO, datos de prueba» con ícono y texto, y baja debajo del banner DEMO si lo hay', () => {
+  it('dice «En paralelo: stock real» con ícono y texto, y baja debajo del banner DEMO si lo hay', () => {
     const { rerender } = render(<BannerPiloto />)
     const b = screen.getByTestId('banner-piloto')
-    expect(b).toHaveTextContent('PILOTO, datos de prueba')
+    expect(b).toHaveTextContent('En paralelo: stock real')
     expect(b.querySelector('svg')).not.toBeNull()
     expect(b.className).toContain('top-0')
     rerender(<BannerPiloto bajoDemo />)

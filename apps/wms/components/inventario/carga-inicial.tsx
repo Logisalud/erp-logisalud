@@ -110,7 +110,7 @@ export function CargaInicial({ cargas, puedeCargar, puedeConfirmar, piloto = fal
                 <label htmlFor="nota-carga" className="etiqueta">Nota (opcional)</label>
                 <input id="nota-carga" className="campo" value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Por ejemplo: inventario general de octubre" autoComplete="off" />
               </div>
-              <button type="button" className="btn-primary" disabled={pendiente || errores.length > 0 || filas.length === 0 || !informeListo} onClick={() => ejecutar(() => crearCargaInicialAccion(filas, nota.trim() || undefined), { exito: puedeConfirmar ? 'Carga guardada como borrador. Sigue: confírmala abajo para que el stock entre al inventario.' : 'Carga guardada como borrador. Sigue: avisa a Dirección Técnica para que la confirme; hasta entonces no entra stock.', alExito: () => { setTexto(''); setFilas([]); setErrores([]); setRevisado(false); setInformeListo(false) } })} data-testid="guardar-carga">{piloto ? 'Cargar como ensayo (borrador)' : 'Guardar como borrador'}</button>
+              <button type="button" className="btn-primary" disabled={pendiente || errores.length > 0 || filas.length === 0 || !informeListo} onClick={() => ejecutar(() => crearCargaInicialAccion(filas, nota.trim() || undefined), { exito: puedeConfirmar ? 'Carga guardada como borrador. Sigue: confírmala abajo para que el stock entre al inventario.' : 'Carga guardada como borrador. Sigue: avisa a Dirección Técnica para que la confirme; hasta entonces no entra stock.', alExito: () => { setTexto(''); setFilas([]); setErrores([]); setRevisado(false); setInformeListo(false) } })} data-testid="guardar-carga">Guardar como borrador</button>
             </div>
           )}
         </section>
@@ -123,7 +123,7 @@ export function CargaInicial({ cargas, puedeCargar, puedeConfirmar, piloto = fal
             {cargas.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                 <span className="tabular font-heading text-lg font-semibold tracking-wide">{c.numero}</span>
-                {c.piloto && <span className="inline-flex items-center rounded-full border border-amber-400 bg-amber-100 px-2.5 py-1 text-xs font-bold uppercase text-amber-950" data-testid="chip-carga-ensayo">Ensayo · piloto</span>}
+                {c.piloto && <span className="inline-flex items-center rounded-full border border-amber-400 bg-amber-100 px-2.5 py-1 text-xs font-bold uppercase text-amber-950" data-testid="chip-carga-ensayo">En paralelo</span>}
                 <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${c.estado === 'CONFIRMADA' ? CHIP_OK : CHIP_NEUTRO}`}>{c.estado === 'CONFIRMADA' ? 'Confirmada' : c.estado === 'BORRADOR' ? 'Borrador' : 'Anulada'}</span>
                 <span className="min-w-0 flex-1 text-sm text-gray-700">{c.filas} filas · {c.unidades.toLocaleString('es-PE')} unidades ({textoResumen(undefined, c.porEstado)}) · subió {c.creadoPor} · {formatoFechaHora(c.creadoEn)}{c.confirmadoPor && c.confirmadoEn ? ` · confirmó ${c.confirmadoPor} · ${formatoFechaHora(c.confirmadoEn)}` : ''}{c.nota ? ` · ${c.nota}` : ''}</span>
                 {c.estado === 'BORRADOR' && (puedeConfirmar

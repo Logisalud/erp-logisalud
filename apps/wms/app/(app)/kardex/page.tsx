@@ -99,7 +99,7 @@ export default async function PaginaKardex({ searchParams }: { searchParams: Rec
                   <tbody className="divide-y divide-gray-100">
                     {filas.map((f, i) => (
                       <tr key={i} className={f.esSaldoInicial ? 'bg-gray-50 font-medium' : f.esReversa ? 'text-red-800' : ''} data-testid={f.esSaldoInicial ? 'fila-saldo-inicial' : 'fila-kardex'}>
-                        <td className="px-3 py-2">{f.tipoDocumento}{hayCargaEnsayo && f.tipoDocumento === 'Carga inicial' && <span className="ml-2 rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-xs font-bold uppercase text-amber-950" data-testid="kardex-ensayo">Ensayo · piloto</span>}</td>
+                        <td className="px-3 py-2">{f.tipoDocumento}{hayCargaEnsayo && f.tipoDocumento === 'Carga inicial' && <span className="ml-2 rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-xs font-bold uppercase text-amber-950" data-testid="kardex-ensayo">En paralelo</span>}</td>
                         <td className="tabular px-3 py-2">{f.numeroActa ?? '—'}</td>
                         <td className="tabular px-3 py-2">{f.fecha ? formatoFecha(f.fecha.slice(0, 10)) : '—'}</td>
                         <td className="tabular px-3 py-2">{f.lote ?? '—'}</td>

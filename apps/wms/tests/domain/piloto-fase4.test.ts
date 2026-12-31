@@ -9,7 +9,7 @@ describe('bienvenida del piloto', () => {
     expect(debeVerBienvenida(true, 'otra-persona', 'u1')).toBe(true)
     expect(debeVerBienvenida(false, undefined, 'u1')).toBe(false)
     expect(COOKIE_BIENVENIDA_PILOTO).toMatch(/^wms_/)
-    expect(PUNTOS_BIENVENIDA_PILOTO.map((p) => p.clave)).toEqual(['oficial', 'prueba', 'borra', 'nada-sale'])
+    expect(PUNTOS_BIENVENIDA_PILOTO.map((p) => p.clave)).toEqual(['oficial', 'real', 'nada-sale'])
   })
 })
 describe('avisoDePrueba', () => {

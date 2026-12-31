@@ -20,6 +20,8 @@ const EXCEPCIONES_GO_LIVE: Record<string, string[]> = {
   crear_producto: ['insert into catalogo.productos'],
   // 0071: excepción PIL-8 aprobada por Gerencia (27-nov-2026): solo el nombre (descripcion)
   renombrar_producto: ['update catalogo.productos'],
+  // 0095: excepción PIL-8 aprobada por Gerencia (31-dic-2026): productos de clientes de almacenamiento, nunca del dueño del almacén
+  crear_productos_cliente: ['insert into catalogo.productos'],
 }
 const sinComentarios = (sql: string) => sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
 const normalizar = (op: string, esquema: string, tabla: string) => `${op.toLowerCase().replace(/\s+/g, ' ')} ${esquema.toLowerCase()}.${tabla.toLowerCase()}`
@@ -131,8 +133,9 @@ describe('el WMS solo lee Compras (código)', () => {
       for (const e of escrituras(sql)) porFuncion.push(`${f}: ${e}`)
     }
     // 0003/0006 (crear_producto) y 0008 (editar_regulatorio): la excepción PIL-8 del go-live; 0071 (renombrar_producto): la excepción aprobada por Gerencia
-    expect(porFuncion.every((x) => /(0003|0006|0008)_.*: (insert into|update) catalogo\.productos$/.test(x) || /0071_.*: update catalogo\.productos$/.test(x)), porFuncion.join('\n')).toBe(true)
+    expect(porFuncion.every((x) => /(0003|0006|0008)_.*: (insert into|update) catalogo\.productos$/.test(x) || /0071_.*: update catalogo\.productos$/.test(x) || /0095_.*: insert into catalogo\.productos$/.test(x)), porFuncion.join('\n')).toBe(true)
     expect(porFuncion.filter((x) => x.startsWith('0071_'))).toHaveLength(1)
+    expect(porFuncion.filter((x) => x.startsWith('0095_'))).toHaveLength(1)
   })
 
   it('la aplicación (services/, app/) no escribe en compras, almacen ni catalogo por la API', () => {
