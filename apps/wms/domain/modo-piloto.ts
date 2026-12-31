@@ -38,15 +38,14 @@ export const TEXTO_PEDIDOS_RETENIDO = 'Piloto: el aviso a Pedidos quedó retenid
 // ---- P1 (Fase 4): piloto con producción REAL. Lo oficial sigue siendo el proceso actual (Odoo y papel). ----
 
 /** Lo que se le dice a TODO el equipo al entrar por primera vez (y en el enlace del Inicio). Lenguaje llano. */
-export const TITULO_BIENVENIDA_PILOTO = 'Esto es un PILOTO'
+export const TITULO_BIENVENIDA_PILOTO = 'Trabajamos en paralelo'
 export const PUNTOS_BIENVENIDA_PILOTO = [
-  { clave: 'oficial', titulo: 'Lo oficial sigue siendo el proceso actual', texto: 'Odoo y el papel siguen mandando. Lo que hagas aquí no reemplaza nada de lo que haces hoy.' },
-  { clave: 'prueba', titulo: 'Lo que registres aquí es de prueba', texto: 'Las actas, las aprobaciones y las guías de este sistema no valen como documento: llevan la marca «PILOTO, SIN VALOR».' },
-  { clave: 'borra', titulo: 'Todo se borra el 1 de diciembre', texto: 'Ese día se reinicia el sistema y se carga la información definitiva. Nada de lo de prueba pasa a producción.' },
-  { clave: 'nada-sale', titulo: 'Nada sale a Pedidos, a clientes ni a SUNAT', texto: 'No se envía nada a Pedidos ni a SUNAT, no hay correos ni enlaces para clientes y los avisos a vendedores quedan marcados «PRUEBA».' },
+  { clave: 'oficial', titulo: 'Lo oficial sigue siendo Odoo y el papel', texto: 'Los documentos de este sistema llevan la marca «PILOTO, SIN VALOR»: no los uses como oficiales.' },
+  { clave: 'real', titulo: 'El stock de aquí es real', texto: 'Registra todo como en el día a día: ingresos, movimientos y salidas.' },
+  { clave: 'nada-sale', titulo: 'Nada sale todavía a SUNAT, a Pedidos ni a los clientes', texto: 'No hay correos ni enlaces para clientes, y los avisos a vendedores quedan marcados «PRUEBA».' },
 ] as const
-export const COOKIE_BIENVENIDA_PILOTO = 'wms_piloto_bienvenida'
-export const FECHA_REINICIO_PILOTO = '2026-12-01'
+/** Nombre nuevo al pasar a «en paralelo» (ene-2027): quien ya había aceptado la bienvenida anterior ve esta una vez. */
+export const COOKIE_BIENVENIDA_PILOTO = 'wms_paralelo_bienvenida'
 
 /** ¿Hay que mostrar la bienvenida? Solo en piloto, y solo si esta persona todavía no la aceptó en este navegador. */
 export function debeVerBienvenida(piloto: boolean, cookie: string | undefined, usuarioId: string): boolean {

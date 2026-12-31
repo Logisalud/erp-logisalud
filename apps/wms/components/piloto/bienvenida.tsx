@@ -1,5 +1,5 @@
 import { ArrowRight, FlaskConical } from 'lucide-react'
-import { FECHA_REINICIO_PILOTO, PUNTOS_BIENVENIDA_PILOTO, TITULO_BIENVENIDA_PILOTO } from '@/domain/modo-piloto'
+import { PUNTOS_BIENVENIDA_PILOTO, TITULO_BIENVENIDA_PILOTO } from '@/domain/modo-piloto'
 
 /**
  * Pantalla de bienvenida del piloto (se muestra en el primer ingreso y queda en un enlace del Inicio). `aceptar` es la Server Action que recuerda que la persona ya la leyó;
@@ -20,7 +20,7 @@ export function Bienvenida({ piloto, aceptar }: { piloto: boolean; aceptar?: () 
         <FlaskConical className="mt-1 h-8 w-8 shrink-0 text-amber-700" aria-hidden />
         <div>
           <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">{TITULO_BIENVENIDA_PILOTO}</h1>
-          <p className="mt-1 text-gray-700">Léelo con calma, son cuatro ideas. Después puedes empezar.</p>
+          <p className="mt-1 text-gray-700">Léelo con calma, son tres ideas. Después puedes empezar.</p>
         </div>
       </header>
       <ol className="space-y-3">
@@ -34,7 +34,6 @@ export function Bienvenida({ piloto, aceptar }: { piloto: boolean; aceptar?: () 
           </li>
         ))}
       </ol>
-      <p className="text-sm text-gray-700" data-testid="bienvenida-fecha">Fecha del reinicio: <span className="tabular font-medium">1 de diciembre</span> ({FECHA_REINICIO_PILOTO}).</p>
       {aceptar && (
         <form action={aceptar}>
           <button type="submit" className="btn-primary" data-testid="bienvenida-entendi"><ArrowRight className="h-5 w-5" aria-hidden />Entendido, entrar al sistema</button>

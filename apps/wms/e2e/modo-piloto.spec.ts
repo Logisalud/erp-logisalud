@@ -14,8 +14,8 @@ test.describe('modo piloto', () => {
     // P1: el primer ingreso muestra la bienvenida del piloto; «Entendido» lleva al Inicio y ya no vuelve a salir
     await page.goto('/wms')
     await expect(page).toHaveURL(/\/wms\/bienvenida\/?$/)
-    await expect(page.getByTestId('bienvenida-piloto')).toContainText('Lo oficial sigue siendo el proceso actual')
-    await expect(page.getByTestId('bienvenida-piloto')).toContainText('1 de diciembre')
+    await expect(page.getByTestId('bienvenida-piloto')).toContainText('Lo oficial sigue siendo Odoo y el papel')
+    await expect(page.getByTestId('bienvenida-piloto')).toContainText('El stock de aquí es real')
     await page.getByTestId('bienvenida-entendi').click()
     await expect(page).toHaveURL(/\/wms\/?$/)
     await expect(page.getByTestId('enlace-bienvenida-piloto')).toBeVisible()
