@@ -93,3 +93,53 @@ describe('los colores del stock', () => {
     expect((await falla(marcar(P().charlie.id, l, 'ROJO', 'CUARENTENA'))).message).toMatch(/ya no tiene stock/)
   })
 })
+
+describe('aprobar el stock de la carga inicial', () => {
+  const posId = async (c: string) => (await uno('select id from wms.posiciones where codigo = $1', [c])).id as string
+  const aprobar = async (quien: string, lote: string, desde: string, estado: string, cantidad: number, hasta = aprob) => {
+    const v = [await loteId(lote), await posId(desde), estado, await posId(hasta), cantidad]
+    return b.como(quien, (c) => c.query('select wms.aprobar_stock_de_carga($1, $2, $3, $4, $5)', v))
+  }
+  const lista = (quien: string) => b.como(quien, async (c) => (await c.query('select lote, estado, cantidad from wms.stock_de_carga_por_aprobar()')).rows)
+  let cuar: string
+  beforeAll(async () => {
+    cuar = (await uno(`select codigo from wms.posiciones where tipo_area = 'CUARENTENA' and activa order by codigo limit 1`)).codigo
+    await cargar([f({ lote: 'A-1', estado: 'CUARENTENA', posicion: cuar }), f({ lote: 'A-2', estado: 'CUARENTENA', posicion: cuar }), f({ lote: 'A-3', vence: '2020-01-31', estado: 'CUARENTENA', posicion: cuar })])
+  })
+
+  it('Katia aprueba una parte de una Devolución y el resto sigue esperando; el libro cuadra', async () => {
+    await aprobar(P().katia.id, 'D-1', devol, 'DEVOLUCIONES', 2)
+    const s = (await b.admin.query(`select s.estado, p.codigo pos, s.cantidad from wms.saldos s join wms.lotes l on l.id = s.lote_id join wms.posiciones p on p.id = s.posicion_id where l.codigo = 'D-1' and s.cantidad > 0 order by s.estado`)).rows
+    expect(s).toEqual([{ estado: 'APROBADO', pos: aprob, cantidad: 2 }, { estado: 'DEVOLUCIONES', pos: devol, cantidad: 3 }])
+    expect((await b.admin.query('select * from wms.verificar_saldos()')).rows).toEqual([])
+    expect(await lista(P().katia.id)).toContainEqual({ lote: 'D-1', estado: 'DEVOLUCIONES', cantidad: 3 })
+  })
+
+  it('Charlie (Jefe de Almacén) también, solo hasta la fecha del parámetro; los demás no', async () => {
+    await b.admin.query(`update wms.parametros set valor = '2999-12-31' where clave = 'carga_inicial_almacen_aprueba_hasta'`)
+    await aprobar(P().charlie.id, 'A-1', cuar, 'CUARENTENA', 5)
+    for (const p of [P().sandra, P().aux, P().sinRol]) { expect((await falla(aprobar(p.id, 'A-2', cuar, 'CUARENTENA', 5))).code).toBe('42501'); expect(await lista(p.id)).toEqual([]) }
+    for (const v of ['2020-01-01', 'cualquiera']) {
+      await b.admin.query(`update wms.parametros set valor = $1 where clave = 'carga_inicial_almacen_aprueba_hasta'`, [v])
+      expect((await falla(aprobar(P().charlie.id, 'A-2', cuar, 'CUARENTENA', 5))).code).toBe('42501')
+    }
+    expect((await uno(`select aprobado_por from wms.carga_aprobaciones a join wms.lotes l on l.id = a.lote_id where l.codigo = 'A-1'`)).aprobado_por).toBe(P().charlie.id)
+  })
+
+  it('no abre otra puerta: Charlie sigue sin poder cambiar estados por su cuenta', async () => {
+    await b.admin.query(`update wms.parametros set valor = '2999-12-31' where clave = 'carga_inicial_almacen_aprueba_hasta'`)
+    const id = (await uno('select id from wms.carga_aprobaciones limit 1')).id
+    const l = await uno(`select l.id, l.producto_id, l.propietario_id, s.procedencia_id, s.posicion_id from wms.lotes l join wms.saldos s on s.lote_id = l.id where l.codigo = 'A-2'`)
+    const p = (estado: string, delta: number) => ({ posicion_id: l.posicion_id, producto_id: l.producto_id, lote_id: l.id, propietario_id: l.propietario_id, procedencia_id: l.procedencia_id, origen: 'CARGA_INICIAL', estado, delta })
+    expect((await falla(b.como(P().charlie.id, async (c) => {
+      await c.query(`select set_config('wms.aprobacion_carga_ctx', $1, true)`, [id])
+      await c.query(`select wms.postear_movimiento('CAMBIO_ESTADO', 'x', $1::jsonb, 'x', 'x', 'x', 'x')`, [JSON.stringify([p('CUARENTENA', -5), p('APROBADO', 5)])])
+    }))).code).toBe('42501')
+  })
+
+  it('explica por qué no: más unidades de las que hay, lote vencido o rack que no es de Aprobados', async () => {
+    expect((await falla(aprobar(P().katia.id, 'A-2', cuar, 'CUARENTENA', 6))).message).toMatch(/quedan 5 disponibles/)
+    expect((await falla(aprobar(P().katia.id, 'A-3', cuar, 'CUARENTENA', 5))).message).toMatch(/está vencido/)
+    expect((await falla(aprobar(P().katia.id, 'A-2', cuar, 'CUARENTENA', 5, devol))).message).toMatch(/rack de Aprobados/)
+  })
+})

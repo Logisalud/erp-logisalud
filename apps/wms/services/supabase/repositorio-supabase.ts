@@ -15,6 +15,7 @@ import { procesarFirmaPng } from '../firma-imagen'
 import type { RegistroTareaTraslado } from '@/domain/traslado'
 import type { FirmaGuardada } from '@/domain/firmas-pendientes'
 import { DevolucionesSupabase } from './devoluciones-supabase'
+import type { AprobarStockDeCarga, StockPorAprobar } from '@/domain/stock-de-carga'
 import type { AccesoColores, ColorDeStock, ColorStock } from '@/domain/colores-stock'
 import type { Estado } from '@/domain/tipos'
 import { hoyLima } from '@/lib/hoy-lima'
@@ -103,6 +104,23 @@ export class RepositorioSupabase extends DevolucionesSupabase implements Reposit
   }
   async marcarColorStock(loteId: string, estado: Estado, color: ColorStock | null, _actor: Actor): Promise<ResultadoAccion> {
     const { error } = await rpc('marcar_color_stock', { p_lote: loteId, p_estado: estado, p_color: color })
+    return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true }
+  }
+
+  // ── 0094: aprobar el stock que entró por carga inicial ──────────────────────────────────────────────
+  async stockDeCargaPorAprobar(_actor: Actor): Promise<{ puede: boolean; filas: StockPorAprobar[] }> {
+    const { data: puede, error: e1 } = await rpc('puede_aprobar_stock_de_carga', {})
+    if (e1) throw new Error(e1.message)
+    if (puede !== true) return { puede: false, filas: [] }
+    const { data, error } = await rpc('stock_de_carga_por_aprobar', {})
+    if (error) throw new Error(error.message)
+    return { puede: true, filas: ((data ?? []) as Fila[]).map((r) => ({
+      loteId: String(r.lote_id), posicionId: String(r.posicion_id), estado: r.estado as StockPorAprobar['estado'], codigo: String(r.producto_codigo), producto: String(r.producto),
+      lote: String(r.lote), vence: s(r.vence), propietarioId: String(r.propietario_id), propietario: String(r.propietario), posicion: String(r.posicion), cantidad: Number(r.cantidad),
+    })) }
+  }
+  async aprobarStockDeCarga(d: AprobarStockDeCarga, _actor: Actor): Promise<ResultadoAccion> {
+    const { error } = await rpc('aprobar_stock_de_carga', { p_lote: d.loteId, p_desde: d.desdeId, p_estado: d.estado, p_hasta: d.hastaId, p_cantidad: d.cantidad, p_nota: d.nota ?? null })
     return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true }
   }
 

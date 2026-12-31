@@ -386,6 +386,8 @@ describe('P0: ninguna función interna es llamable por cualquiera', () => {
     'ordenes_recientes_para_devolucion',
     // 0094: los colores internos del stock (`_rs_bloquea` la usa `validar_movimiento`, que corre con los permisos de la persona; solo dice si / no)
     '_rs_bloquea', 'acceso_colores_stock', 'marcar_color_stock',
+    // 0094: aprobar el stock que entró por carga inicial (`_aprobacion_de_carga_en_curso` es interna)
+    'puede_aprobar_stock_de_carga', 'stock_de_carga_por_aprobar', 'aprobar_stock_de_carga',
     // 0085: facturación desde la pre-guía (`_validar_comprobante` y `_comprobante_inmutable` son internas)
     'ordenes_por_facturar', 'contexto_factura', 'crear_factura', 'crear_nota_credito', 'crear_factura_sin_pedido', 'crear_nota_credito_externa', 'reservar_numero_comprobante', 'registrar_emision_comprobante', 'devolver_numero_comprobante', 'descartar_comprobante',
     // 0084: el stock sale al emitir la guía; `_descontar_stock_por_guia`, `_reponer_stock_de_guia` y `_tr_guia_mueve_stock` son internas (no se conceden)

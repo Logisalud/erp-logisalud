@@ -48,6 +48,9 @@ export interface RepositorioInventario {
   cerrarConteo(id: string, causa: string | undefined, accion: string | undefined, actor: Actor): Promise<ResultadoAccion>
   listarAjustes(): Promise<AjusteVista[]>
 
+  /** 0094: lo que entró por carga inicial en Cuarentena o Devoluciones y espera decisión. `puede` es falso si la persona no aprueba (o ya venció el permiso del almacén). */
+  stockDeCargaPorAprobar(actor: Actor): Promise<{ puede: boolean; filas: import('@/domain/stock-de-carga').StockPorAprobar[] }>
+  aprobarStockDeCarga(d: import('@/domain/stock-de-carga').AprobarStockDeCarga, actor: Actor): Promise<ResultadoAccion>
   // ── Carga inicial ───────────────────────────────────────────────────────
   /** OS-7 (D-110): cambio de sistema. Administración sube y revisa; Dirección Técnica valida con UNA sola confirmación (ya no hay un estado que decidir aparte). */
   validarCargaInicial(filas: FilaCargaInicial[], actor: Actor): Promise<ErrorFilaCarga[]>

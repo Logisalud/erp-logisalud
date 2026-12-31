@@ -1,3 +1,4 @@
+import { puedeVerStockPorAprobar } from './stock-de-carga'
 import type { Rol } from './tipos'
 import { esPersonal, puede } from './permisos'
 import { puedeVerBandeja } from './pedidos-despacho'
@@ -123,6 +124,7 @@ export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embala
   ponerSi('almacen', true, { href: '/almacen', etiqueta: 'Mapa del almacén', icono: 'almacen', corta: 'Almacén' })
   ponerSi('almacen', true, { href: '/productos', etiqueta: 'Productos', icono: 'productos' })
   ponerSi('almacen', roles.some((r) => r === 'direccion_tecnica' || r === 'asistente_dt' || r === 'admin_wms'), { href: '/productos/por-completar', etiqueta: 'Productos por completar', icono: 'productos', corta: 'Por completar' })
+  ponerSi('almacen', puedeVerStockPorAprobar(roles), { href: '/stock-por-aprobar', etiqueta: 'Stock por aprobar', icono: 'calidad', corta: 'Por aprobar' })
   ponerSi('almacen', veColores, COLORES)
   ponerSi('almacen', !soloAutoriza, { href: '/movimientos', etiqueta: 'Movimientos', icono: 'movimientos' })
   ponerSi('almacen', !soloAutoriza, { href: '/conteos', etiqueta: 'Conteos', icono: 'conteos' })
