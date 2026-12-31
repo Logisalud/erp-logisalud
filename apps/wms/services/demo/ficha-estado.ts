@@ -8,5 +8,5 @@ export interface FichaDemoEstado { camposObligatorios: CampoFicha[]; cambiosNomb
 
 export function ficha(e: EstadoDemo): FichaDemoEstado {
   const x = e as EstadoDemo & { ficha?: FichaDemoEstado }
-  return (x.ficha ??= { camposObligatorios: [...CAMPOS_FICHA_POR_DEFECTO], cambiosNombre: [], rsBloquea: true, colores: [] })
+  return (x.ficha ??= { camposObligatorios: [...CAMPOS_FICHA_POR_DEFECTO], cambiosNombre: [], rsBloquea: process.env.WMS_DEMO_RS_BLOQUEA !== '0', colores: [] })
 }

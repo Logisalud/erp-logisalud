@@ -18,7 +18,7 @@ export default async function PaginaCargaInicial() {
     <div className="mx-auto max-w-5xl space-y-5">
       <header>
         <h1 className="font-heading text-3xl font-semibold uppercase tracking-wide text-gray-900">Carga inicial</h1>
-        <p className="mt-1 text-gray-600">El inventario general de Odoo entra una sola vez al libro mayor. Administración lo sube y lo revisa; Dirección Técnica lo valida con una sola confirmación. Mientras el WMS opera en paralelo a Odoo, esto se hace con datos de prueba.</p>
+        <p className="mt-1 text-gray-600">El inventario general de Odoo entra una sola vez al libro mayor. Administración lo sube y lo revisa; Dirección Técnica lo valida con una sola confirmación. Mientras los dos sistemas corren en paralelo, el inventario oficial sigue en Odoo.</p>
       </header>
       <CargaInicial cargas={cargas} puedeCargar={puedeCargar} puedeConfirmar={puedeConfirmar} piloto={await modoPilotoActivo()} />
     </div>

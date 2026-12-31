@@ -16,6 +16,7 @@ import type { RegistroTareaTraslado } from '@/domain/traslado'
 import type { FirmaGuardada } from '@/domain/firmas-pendientes'
 import { DevolucionesSupabase } from './devoluciones-supabase'
 import type { AprobarStockDeCarga, StockPorAprobar } from '@/domain/stock-de-carga'
+import type { ProductoCliente } from '@/domain/productos-cliente'
 import type { AccesoColores, ColorDeStock, ColorStock } from '@/domain/colores-stock'
 import type { Estado } from '@/domain/tipos'
 import { hoyLima } from '@/lib/hoy-lima'
@@ -169,6 +170,15 @@ export class RepositorioSupabase extends DevolucionesSupabase implements Reposit
     let parametro
     try { parametro = await this.modoPiloto() } catch { parametro = undefined }
     return resolverModoPiloto(parametro, { WMS_MODO_PILOTO: process.env.WMS_MODO_PILOTO, WMS_GO_LIVE: process.env.WMS_GO_LIVE })
+  }
+
+  /** 0095: excepción a PIL-8 aprobada por Gerencia, solo para clientes de almacenamiento (la base lo vuelve a comprobar). */
+  async crearProductosCliente(propietarioId: string, productos: ProductoCliente[], _actor: Actor): Promise<ResultadoAccion> {
+    const { error } = await rpc('crear_productos_cliente', { p_propietario: propietarioId, p_productos: productos.map((p) => ({
+      codigo: p.codigo, descripcion: p.descripcion, presentacion: p.presentacion, marca: p.marca, principio_activo: p.principioActivo, unidad_medida: p.unidadMedida,
+      registro_sanitario: p.registroSanitario, rs_vence: p.rsVence, fabricante: p.fabricante, forma_presentacion: p.formaPresentacion, concentracion: p.concentracion, condicion_almacenamiento: p.condicionAlmacenamiento,
+    })) })
+    return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true }
   }
 
   async crearProducto(entrada: EntradaProducto, _actor: Actor): Promise<ResultadoAccion<{ id: string }>> {
