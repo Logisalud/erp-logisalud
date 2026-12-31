@@ -15,8 +15,10 @@ import { procesarFirmaPng } from '../firma-imagen'
 import type { RegistroTareaTraslado } from '@/domain/traslado'
 import type { FirmaGuardada } from '@/domain/firmas-pendientes'
 import { DevolucionesSupabase } from './devoluciones-supabase'
+import type { AccesoColores, ColorDeStock, ColorStock } from '@/domain/colores-stock'
+import type { Estado } from '@/domain/tipos'
 import { hoyLima } from '@/lib/hoy-lima'
-import { camposFichaATexto, camposFichaDesdeTexto, type CampoFicha } from '@/domain/regulatorio'
+import { camposFichaATexto, camposFichaDesdeTexto, rsBloqueaDesdeTexto, type CampoFicha } from '@/domain/regulatorio'
 
 export function mapearPosicion(r: Fila): Posicion {
   return {
@@ -46,10 +48,11 @@ export class RepositorioSupabase extends DevolucionesSupabase implements Reposit
       traerTodo('producto_regulatorio', 'wms'),
       traerTodo('lotes', 'wms'),
       traerTodo('saldos', 'wms'),
-      crearClienteServidor().schema('wms').from('parametros').select('valor').eq('clave', 'ficha_campos_obligatorios').maybeSingle(),
+      crearClienteServidor().schema('wms').from('parametros').select('clave, valor').in('clave', ['ficha_campos_obligatorios', 'registro_sanitario_bloquea']),
       // El nombre del proveedor sale de Compras (solo lectura). Si la vista no está, la lista sigue sin proveedor.
       traerTodo('v_proveedores', 'wms', 'proveedor_id, nombre').catch(() => [] as Record<string, unknown>[]),
     ])
+    const param = new Map(((ficha as { data: Fila[] | null }).data ?? []).map((r) => [String(r.clave), s(r.valor)]))
     const provPorId = new Map(provs.map((r) => [String(r.proveedor_id), String(r.nombre)]))
     const regPorProducto = new Map(regs.map((r) => [String(r.producto_id), mapearRegulatorio(r)]))
     const productos: ProductoConReg[] = prods.map((r) => ({
@@ -84,8 +87,23 @@ export class RepositorioSupabase extends DevolucionesSupabase implements Reposit
         propietarioId: String(r.propietario_id), estado: r.estado as Saldo['estado'],
         procedenciaId: String(r.procedencia_id), cantidad: Number(r.cantidad), desde: s(r.actualizado_en),
       })),
-      camposFichaObligatorios: camposFichaDesdeTexto(s((ficha as { data: Fila | null }).data?.valor)),
+      camposFichaObligatorios: camposFichaDesdeTexto(param.get('ficha_campos_obligatorios')),
+      rsBloquea: rsBloqueaDesdeTexto(param.get('registro_sanitario_bloquea')),
     }
+  }
+
+  // ── 0094: colores internos del stock (RLS: solo los lee quien tiene acceso) ─────────────────────────
+  async accesoColoresStock(_actor: Actor): Promise<AccesoColores> {
+    // Falla cerrada: si no se puede preguntar (por ejemplo, antes de aplicar la 0094), nadie ve los colores.
+    const { data, error } = await rpc('acceso_colores_stock', {})
+    return !error && (data === 'VER' || data === 'CAMBIAR') ? data : 'NO'
+  }
+  async coloresStock(_actor: Actor): Promise<ColorDeStock[]> {
+    return (await traerTodo('stock_colores', 'wms', 'lote_id, estado, color', ['lote_id', 'estado'])).map((r) => ({ loteId: String(r.lote_id), estado: r.estado as Estado, color: r.color as ColorStock }))
+  }
+  async marcarColorStock(loteId: string, estado: Estado, color: ColorStock | null, _actor: Actor): Promise<ResultadoAccion> {
+    const { error } = await rpc('marcar_color_stock', { p_lote: loteId, p_estado: estado, p_color: color })
+    return error ? { ok: false, mensaje: mensajeHumano(error) } : { ok: true }
   }
 
   // ── 0073: traslado a Aprobados y firma guardada ─────────────────────────

@@ -193,8 +193,8 @@ describe('carga inicial como cambio de sistema (OS-7, D-110)', () => {
   })
 
   it('un estado que no viene de Odoo (Retenido, etc.) no se carga', async () => {
-    const e = await repo.validarCargaInicial([fila({ estado: 'DEVOLUCIONES' })], ADMIN)
-    expect(e[0].error).toMatch(/no se carga/)
+    const e = await repo.validarCargaInicial([fila({ estado: 'RETENIDO' })], ADMIN)
+    expect(e[0].error).toMatch(/no se carga|no existe/)
   })
 
   it('solo Dirección Técnica confirma, con una sola confirmación (sin decidir el estado aparte)', async () => {

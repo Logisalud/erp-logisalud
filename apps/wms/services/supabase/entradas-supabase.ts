@@ -22,7 +22,7 @@ import type { DictamenClienteVista, ObservacionVista } from '@/domain/liberacion
 import type { ResultadoBusqueda } from '@/domain/panorama'
 import type { Actor, ResultadoAccion } from '../repositorio'
 import { mensajeHumano, num, rpc, s, traerTodo, type Fila } from './util'
-import { CAMPOS_FICHA_POR_DEFECTO, camposFichaDesdeTexto, datosFaltantes, productoCompleto, type CampoFicha } from '@/domain/regulatorio'
+import { CAMPOS_FICHA_POR_DEFECTO, camposFichaDesdeTexto, datosFaltantes, fichaPermiteAprobar, rsBloqueaDesdeTexto, type CampoFicha } from '@/domain/regulatorio'
 import type { DestinoSugerido } from '@/domain/entradas'
 
 // ESTE ADAPTADOR NO SE EJECUTÓ CONTRA UNA BASE REAL (no hay base de pruebas: ver gate-0.md §G.1).
@@ -171,7 +171,7 @@ const fichaDe = (rg: Fila | undefined) => (rg ? {
   formaPresentacion: s(rg.forma_presentacion), concentracion: s(rg.concentracion), condicionAlmacenamiento: s(rg.condicion_almacenamiento),
 } : undefined)
 
-function armarOrganolepticas(c: Carga, campos: readonly CampoFicha[] = CAMPOS_FICHA_POR_DEFECTO): OrganolepticaVista[] {
+function armarOrganolepticas(c: Carga, campos: readonly CampoFicha[] = CAMPOS_FICHA_POR_DEFECTO, rsBloquea = true): OrganolepticaVista[] {
   const prod = new Map(c.productos.map((r) => [String(r.id), r]))
   const reg = new Map(c.regulatorio.map((r) => [String(r.producto_id), r]))
   const il = new Map(c.lotesIngreso.map((r) => [String(r.id), r]))
@@ -195,7 +195,7 @@ function armarOrganolepticas(c: Carga, campos: readonly CampoFicha[] = CAMPOS_FI
       registroSanitario: s(rg?.registro_sanitario), rsVence: s(rg?.rs_vence), fabricante: s(rg?.fabricante),
       formaPresentacion: s(rg?.forma_presentacion) ?? s(p?.presentacion), lote: String(l?.codigo ?? x?.lote_codigo ?? ''), vence: String(l?.vence ?? x?.vence ?? ''), venceTexto: s(l?.vence_texto_original ?? x?.vence_texto_original),
       formatoVersion: Number(o.formato_version ?? 1), sinMaterialEnvase: rg?.sin_material_envase === true,
-      productoCompleto: productoCompleto(fichaDe(rg), campos), faltanFicha: datosFaltantes(fichaDe(rg), campos),
+      productoCompleto: fichaPermiteAprobar(fichaDe(rg), campos, rsBloquea), rsBloquea, faltanFicha: datosFaltantes(fichaDe(rg), campos),
       materialEnvaseOculto: ocultaMaterialEnvase(Number(o.formato_version ?? 1), rg?.sin_material_envase === true),
       propietario: String(prop.get(String(i?.propietario_id))?.razon_social ?? ''), cantidadLote: Number(o.cantidad_lote),
       cantidadMuestra: Number(o.cantidad_muestra), regimenMuestreo: (o.regimen_muestreo ?? undefined) as OrganolepticaVista['regimenMuestreo'], tablaMuestreo: s(o.tabla_muestreo),
@@ -568,8 +568,9 @@ export class EntradasSupabase {
   }
 
   async obtenerOrganoleptica(id: string): Promise<OrganolepticaVista | null> {
-    const [c, { data: ficha }] = await Promise.all([cargar(), crearClienteServidor().schema('wms').from('parametros').select('valor').eq('clave', 'ficha_campos_obligatorios').maybeSingle()])
-    return armarOrganolepticas(c, camposFichaDesdeTexto(s(ficha?.valor))).find((o) => o.id === id) ?? null
+    const [c, { data: ficha }] = await Promise.all([cargar(), crearClienteServidor().schema('wms').from('parametros').select('clave, valor').in('clave', ['ficha_campos_obligatorios', 'registro_sanitario_bloquea'])])
+    const param = new Map(((ficha ?? []) as Fila[]).map((r) => [String(r.clave), s(r.valor)]))
+    return armarOrganolepticas(c, camposFichaDesdeTexto(param.get('ficha_campos_obligatorios')), rsBloqueaDesdeTexto(param.get('registro_sanitario_bloquea'))).find((o) => o.id === id) ?? null
   }
 
   async guardarOrganoleptica(id: string, d: DatosOrganolepticaGuardar, enviar: boolean, _actor: Actor): Promise<ResultadoAccion> {

@@ -46,7 +46,7 @@ export default async function PaginaProductos({
       {porCompletar > 0 && (
         <Link href="/productos/por-completar" className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950 hover:bg-amber-100" data-testid="ir-por-completar">
           <ClipboardList className="h-5 w-5 shrink-0" aria-hidden />
-          <span><strong>{porCompletar} {porCompletar === 1 ? 'producto por completar' : 'productos por completar'}.</strong> Están pendientes de Dirección Técnica: no se aprueban lotes suyos hasta completar sus datos.{puedeEditarRegulatorio(ctx.roles) ? ' Toca para verlos.' : ''}</span>
+          <span><strong>{porCompletar} {porCompletar === 1 ? 'producto por completar' : 'productos por completar'}.</strong> {p.rsBloquea === false ? 'Faltan datos de su registro sanitario. No frenan la operación.' : 'Están pendientes de Dirección Técnica: no se aprueban lotes suyos hasta completar sus datos.'}{puedeEditarRegulatorio(ctx.roles) ? ' Toca para verlos.' : ''}</span>
         </Link>
       )}
 

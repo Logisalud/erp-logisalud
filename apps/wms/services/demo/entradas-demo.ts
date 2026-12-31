@@ -24,7 +24,7 @@ import type {
 import { hoyEnLima, parsearVencimiento } from '@/domain/fechas'
 import { avisosDeVencimiento, validarCorreccionVencimiento, VIDA_UTIL_MINIMA_MESES, ROLES_CORRIGEN_VENCIMIENTO, type AvisoVencimiento, type CambioVencimientoLote } from '@/domain/vencimiento'
 import { ocultaMaterialEnvase, versionVigente, type FormatoControlado, type VersionFormatoVista } from '@/domain/formatos'
-import { datosFaltantes, productoCompleto } from '@/domain/regulatorio'
+import { datosFaltantes, fichaPermiteAprobar } from '@/domain/regulatorio'
 import type { DestinoSugerido } from '@/domain/entradas'
 import { ficha } from './ficha-estado'
 import { archivosEnMemoria } from '../archivos-memoria'
@@ -611,7 +611,7 @@ function revisarRS(e: EstadoDemo, s: SolicitudDemo) {
     const p = producto(e, l.productoId)
     if (p?.reg?.rsVence && p.reg.rsVence < e.panorama.hoy) {
       alertar(e, 'RS_VENCIDO', 'direccion_tecnica',
-        `El registro sanitario de ${p.descripcion} venció el ${p.reg.rsVence.split('-').reverse().join('/')}. Su lote no se puede aprobar hasta que lo resuelvas.`,
+        `El registro sanitario de ${p.descripcion} venció el ${p.reg.rsVence.split('-').reverse().join('/')}. Confirma su vencimiento en la ficha del producto.`,
         `rs:${p.id}`, s.id, p.id)
     }
   }
@@ -697,7 +697,8 @@ export function vistaOrganoleptica(e: EstadoDemo, o: OrganolepticaVista): Organo
   const sinMaterialEnvase = !!producto(e, o.productoId)?.reg?.sinMaterialEnvase
   const prod = producto(e, o.productoId)
   const campos = ficha(e).camposObligatorios
-  const completo = productoCompleto(prod?.reg, campos)
+  const rsBloquea = ficha(e).rsBloquea
+  const completo = fichaPermiteAprobar(prod?.reg, campos, rsBloquea)
   const formatoVersion = o.formatoVersion ?? 1
   // 0071: mientras no esté firmada, el acta muestra la ficha y el nombre vigentes (se completan o corrigen desde el acta); firmada, conserva lo que se firmó.
   const vigente = o.estado === 'FIRMADA' || !prod ? {} : {
@@ -705,7 +706,7 @@ export function vistaOrganoleptica(e: EstadoDemo, o: OrganolepticaVista): Organo
     formaPresentacion: prod.reg?.formaPresentacion ?? prod.presentacion,
   }
   const doc = s ? { ocCodigo: s.ocCodigo, guiaProveedor: s.guiaNumero, proveedor: s.contraparteNombre } : {}
-  return structuredClone({ ...o, ...vigente, ...doc, faltanFicha: datosFaltantes(prod?.reg, campos), formatoVersion, sinMaterialEnvase, productoCompleto: completo, materialEnvaseOculto: ocultaMaterialEnvase(formatoVersion, sinMaterialEnvase), esDeCliente: !!s && s.propietarioId !== dueno, pendienteDecision: o.estado === 'FIRMADA' ? 0 : pendiente, observaciones: o.observaciones ?? [], dictamenes: o.dictamenes ?? [] })
+  return structuredClone({ ...o, ...vigente, ...doc, faltanFicha: datosFaltantes(prod?.reg, campos), formatoVersion, sinMaterialEnvase, productoCompleto: completo, rsBloquea, materialEnvaseOculto: ocultaMaterialEnvase(formatoVersion, sinMaterialEnvase), esDeCliente: !!s && s.propietarioId !== dueno, pendienteDecision: o.estado === 'FIRMADA' ? 0 : pendiente, observaciones: o.observaciones ?? [], dictamenes: o.dictamenes ?? [] })
 }
 
 export const esActaObservada = (o: OrganolepticaVista) => (o.observaciones ?? []).some(observacionVigente)
@@ -1300,7 +1301,7 @@ export class MotorEntradas {
     if (o.estado !== 'PENDIENTE_DT') return falla('El acta todavía no está completa: falta que la envíen a Dirección Técnica')
     if (vistaOrganoleptica(e, o).esDeCliente) return falla('Este producto es de un cliente de almacenamiento: lo libera el DT del cliente, no Dirección Técnica de Logissa. Registra su dictamen y confirma el cambio de estado.')
     const p = producto(e, o.productoId)
-    const v = validarDecision(decision, o.datos.conclusion, p?.reg?.rsVence, e.panorama.hoy, p?.reg?.estadoValidacion !== 'PENDIENTE' && p?.reg?.estadoValidacion !== 'OBSERVADO', productoCompleto(p?.reg, ficha(e).camposObligatorios))
+    const v = validarDecision(decision, o.datos.conclusion, ficha(e).rsBloquea ? p?.reg?.rsVence : undefined, e.panorama.hoy, !ficha(e).rsBloquea || (p?.reg?.estadoValidacion !== 'PENDIENTE' && p?.reg?.estadoValidacion !== 'OBSERVADO'), fichaPermiteAprobar(p?.reg, ficha(e).camposObligatorios, ficha(e).rsBloquea))
     if (!v.ok) return falla(v.mensaje)
     // Solo las unidades de ESTA entrega que siguen esperando su decisión (la aprobación no se hereda).
     const desde = ESTADO_INICIAL[o.ingresoTipo]

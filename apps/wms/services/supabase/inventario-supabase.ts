@@ -254,7 +254,7 @@ export class InventarioSupabase extends EntradasSupabase {
     return cs.map((c) => {
       const l = porCarga.get(String(c.id)) ?? []
       const suma = (est: string) => l.filter((x) => String(x.estado) === est).reduce((n, x) => n + Number(x.cantidad), 0)
-      return { id: String(c.id), numero: String(c.numero), estado: c.estado as CargaInicialVista['estado'], nota: s(c.nota), creadoPor: nombres.get(String(c.creado_por)) ?? 'Usuario', creadoEn: String(c.creado_en), confirmadoEn: s(c.confirmado_en), confirmadoPor: c.confirmado_por ? nombres.get(String(c.confirmado_por)) : undefined, filas: l.length, unidades: l.reduce((n, x) => n + Number(x.cantidad), 0), porEstado: { aprobado: suma('APROBADO'), cuarentena: suma('CUARENTENA'), bajas: suma('BAJAS_RECHAZADOS') }, piloto: c.piloto === true }
+      return { id: String(c.id), numero: String(c.numero), estado: c.estado as CargaInicialVista['estado'], nota: s(c.nota), creadoPor: nombres.get(String(c.creado_por)) ?? 'Usuario', creadoEn: String(c.creado_en), confirmadoEn: s(c.confirmado_en), confirmadoPor: c.confirmado_por ? nombres.get(String(c.confirmado_por)) : undefined, filas: l.length, unidades: l.reduce((n, x) => n + Number(x.cantidad), 0), porEstado: { aprobado: suma('APROBADO'), cuarentena: suma('CUARENTENA'), bajas: suma('BAJAS_RECHAZADOS'), devoluciones: suma('DEVOLUCIONES') }, piloto: c.piloto === true }
     })
   }
 }

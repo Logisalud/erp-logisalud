@@ -66,6 +66,13 @@ export function datosVacios(reg: Regulatorio | undefined | null): string[] {
 }
 export const productoCompleto = (reg: Regulatorio | undefined | null, obligatorios: readonly CampoFicha[] = CAMPOS_FICHA_POR_DEFECTO): boolean => datosFaltantes(reg, obligatorios).length === 0
 
+/** 0094: el valor del parámetro `registro_sanitario_bloquea`. Solo un «no» explícito quita el freno. */
+export const rsBloqueaDesdeTexto = (valor: string | undefined | null): boolean => (valor ?? '').trim().toLowerCase() !== 'no'
+/** 0094: ¿la ficha deja aprobar lotes? Sin el freno del registro, solo cuentan los demás datos que Dirección Técnica marcó como obligatorios. */
+export const fichaPermiteAprobar = (reg: Regulatorio | undefined | null, obligatorios: readonly CampoFicha[] = CAMPOS_FICHA_POR_DEFECTO, rsBloquea = true): boolean =>
+  rsBloquea ? productoCompleto(reg, obligatorios)
+    : DATOS_PARA_COMPLETAR.every((d) => CAMPOS_FICHA_SIEMPRE.includes(d.campo) || !obligatorios.includes(d.campo) || !!String(reg?.[d.clave] ?? '').trim())
+
 export const MENSAJE_PENDIENTE_DT = 'El producto está pendiente de Dirección Técnica: faltan sus datos regulatorios. Complétalos en su ficha antes de aprobar sus lotes.'
 
 export type BloqueoAprobacion =

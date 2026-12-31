@@ -13,6 +13,7 @@ export const CONSERVAR = [
   'transportistas', 'transportista_vehiculos', 'transportista_conductores', 'transportista_proveedores', // maestro de transportistas de proveedores (0072): es configuración
   'devolucion_motivos', // 0088: lista cerrada de motivos de devolución (configuración)
   'oc_sincronizacion', // solo dice cuándo se sincronizó con Compras por última vez: se conserva
+  'stock_colores_acceso', // 0094: quién ve y cambia los colores del stock (configuración)
   'reinicios',      // el registro de reinicios queda FUERA de lo que se borra
 ]
 /** Lo que se BORRA: todo lo transaccional, incluidas las copias de pedidos y de OC, la carga de ensayo «piloto», las firmas dibujadas (están en `acta_firmas` y en el bucket) y las fotos de entrega. */
@@ -29,6 +30,7 @@ export const BORRAR = [
   'tareas_traslado', // 0073: tareas «Mover a su ubicación definitiva»: se van con los lotes y las actas
   'comprobantes', 'comprobante_correlativos', // 0085: facturas y notas de crédito del piloto (solo Nubefact DEMO): se van y la numeración vuelve a empezar
   'devolucion_casos', 'devolucion_lineas', 'devolucion_eventos', 'devolucion_tareas', 'devolucion_avisos', 'devolucion_hitos', 'devolucion_enlaces', 'devolucion_correlativos', // 0088: casos de devolución del piloto: se van y la numeración DEV vuelve a empezar
+  'stock_colores', // 0094: el color de cada lote se va con los lotes
   'firmas_usuario', // 0073: firma guardada en el perfil; su imagen está en `firmas/` del bucket, que el reinicio borra: cada persona la vuelve a dibujar
 ]
 /** Se REINICIAN (decisión de Sebas, 7-nov): la fila se conserva, el contador vuelve a su base. `correlativos` (actas, órdenes, movimientos…) vuelve a 0. `guia_correlativos` NO vuelve a 0: la serie TTT1 es la REAL

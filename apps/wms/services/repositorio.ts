@@ -52,6 +52,11 @@ export interface ConteoAlertas { direccion_tecnica: number; jefe_almacen: number
 export interface Repositorio extends RepositorioInventario, RepositorioOperacion, RepositorioPedidos, RepositorioRutas, RepositorioPicking, RepositorioReservas, RepositorioDocumentos, RepositorioDocumentacion, RepositorioEmbalaje, RepositorioCarga, RepositorioBajas, RepositorioCierreRuta, RepositorioLiberacion, RepositorioSalidaManual, RepositorioCambioPedido, RepositorioPiloto, RepositorioMisRutas, RepositorioSeguimiento, RepositorioInspecciones, RepositorioStockCliente, RepositorioTransportistas, RepositorioFacturacion, RepositorioDevoluciones {
   panorama(): Promise<Panorama>
   auditoria(limite?: number): Promise<EventoAuditoria[]>
+  /** 0094: ¿la persona ve o cambia los colores internos del stock? */
+  accesoColoresStock(actor: Actor): Promise<import('@/domain/colores-stock').AccesoColores>
+  coloresStock(actor: Actor): Promise<import('@/domain/colores-stock').ColorDeStock[]>
+  /** Pone, cambia o quita (null) el color de un lote en un estado. Es una etiqueta: no mueve ni bloquea stock. */
+  marcarColorStock(loteId: string, estado: import('@/domain/tipos').Estado, color: import('@/domain/colores-stock').ColorStock | null, actor: Actor): Promise<ResultadoAccion>
   crearProducto(entrada: EntradaProducto, actor: Actor): Promise<ResultadoAccion<{ id: string }>>
   /** D-37: Katia o Sandra editan los datos regulatorios; rige de inmediato y cada cambio queda con su motivo. Devuelve cuántos campos cambiaron. */
   editarRegulatorio(id: string, datos: DatosRegulatorios, motivo: string, actor: Actor): Promise<ResultadoAccion<{ cambios: number }>>

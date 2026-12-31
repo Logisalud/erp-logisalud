@@ -117,7 +117,7 @@ function avisosPara(roles: Rol[], p: Panorama, e: DatosEntradas): Aviso[] {
   const docsPorConfirmar = p.documentos.filter((d) => d.estadoConfirmacion === 'POR_CONFIRMAR')
 
   if ((puedeEditarRegulatorio(roles)) && a.vencidos.length > 0) {
-    avisos.push({ clave: 'rs-vencido', Icono: ShieldAlert, texto: 'Registros sanitarios vencidos', detalle: 'Sus lotes no se pueden aprobar hasta resolverlo.', cantidad: a.vencidos.length, unidad: pl(a.vencidos.length, 'producto', 'productos'), href: '/productos?rs=VENCIDO', tono: 'atencion' })
+    avisos.push({ clave: 'rs-vencido', Icono: ShieldAlert, texto: 'Registros sanitarios vencidos', detalle: p.rsBloquea === false ? 'No frenan la operación. Confirma su vencimiento.' : 'Sus lotes no se pueden aprobar hasta resolverlo.', cantidad: a.vencidos.length, unidad: pl(a.vencidos.length, 'producto', 'productos'), href: p.rsBloquea === false ? '/productos/por-completar' : '/productos?rs=VENCIDO', tono: 'atencion' })
   }
   if ((puedeEditarRegulatorio(roles)) && a.porVencer.length > 0) {
     avisos.push({ clave: 'rs-por-vencer', Icono: Clock, texto: 'Registros sanitarios por vencer (90 días)', cantidad: a.porVencer.length, unidad: pl(a.porVencer.length, 'producto', 'productos'), href: '/productos?rs=POR_VENCER', tono: 'info' })
@@ -127,7 +127,7 @@ function avisosPara(roles: Rol[], p: Panorama, e: DatosEntradas): Aviso[] {
   }
   const porValidar = p.productos.filter((x) => x.reg?.estadoValidacion === 'PENDIENTE' || x.reg?.estadoValidacion === 'OBSERVADO').length
   if (porValidar > 0 && roles.some((r) => ['direccion_tecnica', 'asistente_dt', 'admin_wms'].includes(r))) {
-    avisos.push({ clave: 'por-validar', Icono: ShieldAlert, texto: 'Productos por validar', detalle: 'Hasta que Dirección Técnica los valide, sus lotes no se pueden aprobar.', cantidad: porValidar, unidad: pl(porValidar, 'producto', 'productos'), href: '/productos', tono: 'atencion' })
+    avisos.push({ clave: 'por-validar', Icono: ShieldAlert, texto: 'Productos por validar', detalle: p.rsBloquea === false ? 'No frenan la operación. Dirección Técnica debe validarlos.' : 'Hasta que Dirección Técnica los valide, sus lotes no se pueden aprobar.', cantidad: porValidar, unidad: pl(porValidar, 'producto', 'productos'), href: '/productos', tono: 'atencion' })
   }
   if (roles.some((r) => ['jefe_almacen', 'auxiliar', 'direccion_tecnica'].includes(r)) && trasladar > 0) {
     avisos.push({ clave: 'trasladar', Icono: ShieldCheck, texto: 'Aprobados esperando su traslado a un rack', detalle: 'Siguen en la zona de Cuarentena.', cantidad: trasladar, unidad: pl(trasladar, 'unidad', 'unidades'), href: '/almacen?capa=estado', tono: 'atencion' })

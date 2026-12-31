@@ -65,6 +65,7 @@ export const CLAVES_UNICAS: Readonly<Record<string, readonly string[]>> = {
   'wms.bultos': ['id'],
   'wms.carga_bultos': ['id'],
   'wms.reservas_lote': ['id'],
+  'wms.stock_colores': ['lote_id', 'estado'],
   'wms.carga_exclusiones': ['id'],
   'wms.bulto_contenido': ['bulto_id', 'linea_id', 'lote_id'],
   'wms.importaciones_pedidos': ['id'],

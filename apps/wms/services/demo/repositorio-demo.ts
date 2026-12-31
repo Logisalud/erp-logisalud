@@ -15,6 +15,8 @@ import { modoEjemplos } from '@/lib/demo'
 import { EjemplosDemo } from './ejemplos-demo'
 import { guardarMiFirmaDemo, miFirmaDemo, tareasTrasladoDemo } from './traslado-firmas-demo'
 import { sembrarInventario } from './inventario-demo'
+import { accesoColoresPorRol, type ColorStock } from '@/domain/colores-stock'
+import type { Estado } from '@/domain/tipos'
 import type { Actor, Repositorio, ResultadoAccion } from '../repositorio'
 
 export class RepositorioDemo extends EjemplosDemo implements Repositorio {
@@ -26,7 +28,22 @@ export class RepositorioDemo extends EjemplosDemo implements Repositorio {
     const panorama = structuredClone(estado().panorama)
     panorama.productos = heredarBonificacion(panorama.productos)
     panorama.camposFichaObligatorios = [...ficha(estado()).camposObligatorios]
+    panorama.rsBloquea = ficha(estado()).rsBloquea
     return panorama
+  }
+
+  // 0094: colores internos del stock. La demostración no tiene la lista por persona: usa los roles de quienes la tienen en producción.
+  async accesoColoresStock(actor: Actor) { return accesoColoresPorRol(actor.roles) }
+  async coloresStock(actor: Actor) { return accesoColoresPorRol(actor.roles) === 'NO' ? [] : structuredClone(ficha(estado()).colores) }
+  async marcarColorStock(loteId: string, est: Estado, color: ColorStock | null, actor: Actor): Promise<ResultadoAccion> {
+    if (accesoColoresPorRol(actor.roles) !== 'CAMBIAR') return { ok: false, mensaje: 'No tienes permiso para cambiar los colores del stock' }
+    const e = estado()
+    if (!e.panorama.saldos.some((x) => x.loteId === loteId && x.estado === est && x.cantidad > 0)) return { ok: false, mensaje: 'Ese lote ya no tiene stock en ese estado. Actualiza la pantalla' }
+    const f = ficha(e)
+    f.colores = f.colores.filter((c) => !(c.loteId === loteId && c.estado === est))
+    if (color) f.colores.push({ loteId, estado: est, color })
+    registrar(e, actor, 'color_stock_cambiado', 'lotes', loteId, color ?? 'sin color')
+    return { ok: true }
   }
 
   // 0073: traslado a Aprobados y firma guardada
