@@ -1,7 +1,7 @@
 // S5: salidas por pedido en los 4 viewports: lista, edición libre de lotes (tabla en PC, hoja inferior en teléfono), orden de picking, picking en celular y conformidad por otra persona.
 import { expect, test, type Page } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
-import { capturar, elegirProductoKardex, entrarComo, esTelefono, sinDesborde } from './ayudas'
+import { capturar, elegirProductoKardex, entrarComo, hoyDeLima, esTelefono, sinDesborde } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -295,7 +295,7 @@ test.describe('salidas, picking y conformidad (S5)', () => {
     await expect(page.getByTestId('cola-carga')).toBeVisible()
     await sinDesborde(page)
     await capturar(page, info, 'carga-cola')
-    await page.getByTestId('ruta-carga').filter({ hasText: 'RUT-2026-00001' }).click()
+    await page.getByTestId('ruta-carga').filter({ hasText: /RUT-\d{4}-00001/ }).click()
     await expect(page.getByTestId('panel-carga')).toBeVisible()
     await expect(page.getByTestId('motivos-no-liberar')).toContainText('Falta el checklist del vehículo')
     await expect(page.getByTestId('liberar-unidad')).toBeDisabled()
@@ -315,9 +315,9 @@ test.describe('salidas, picking y conformidad (S5)', () => {
     await page.getByTestId('codigo-bulto').fill('SAL-9999-99999-B1')
     await page.getByTestId('cargar-bulto').click()
     await expect(page.getByText('No encontramos el bulto SAL-9999-99999-B1')).toBeVisible()
-    await page.getByTestId('codigo-bulto').fill('os-2026-00001-b2')
+    await page.getByTestId('codigo-bulto').fill(`os-${hoyDeLima().slice(0, 4)}-00001-b2`)
     await page.getByTestId('codigo-bulto').press('Enter')
-    await expect(page.getByTestId('aviso-escaneo')).toContainText('OS-2026-00001-B2 cargado')
+    await expect(page.getByTestId('aviso-escaneo')).toContainText(/OS-\d{4}-00001-B2 cargado/)
     await expect(page.getByTestId('motivos-no-liberar')).toContainText('Faltan 1 bulto por cargar')
     await expect(page.getByTestId('liberar-unidad')).toBeDisabled()
     await sinDesborde(page)
@@ -337,7 +337,7 @@ test.describe('salidas, picking y conformidad (S5)', () => {
     // confirmar la salida: ahora sí
     await entrarComo(page, 'jefe_transporte')
     await page.goto('/wms/carga')
-    await page.getByTestId('ruta-carga').filter({ hasText: 'RUT-2026-00001' }).click()
+    await page.getByTestId('ruta-carga').filter({ hasText: /RUT-\d{4}-00001/ }).click()
     await page.getByTestId('confirmar-salida').click()
     await page.getByTestId('confirmar-salida-si').click()
     await expect(page.getByTestId('salida-confirmada')).toBeVisible()

@@ -193,8 +193,8 @@ describe('carga inicial como cambio de sistema (OS-7, D-110)', () => {
   })
 
   it('un estado que no viene de Odoo (Retenido, etc.) no se carga', async () => {
-    const e = await repo.validarCargaInicial([fila({ estado: 'DEVOLUCIONES' })], ADMIN)
-    expect(e[0].error).toMatch(/no se carga/)
+    const e = await repo.validarCargaInicial([fila({ estado: 'RETENIDO' })], ADMIN)
+    expect(e[0].error).toMatch(/no se carga|no existe/)
   })
 
   it('solo Dirección Técnica confirma, con una sola confirmación (sin decidir el estado aparte)', async () => {
@@ -215,6 +215,22 @@ describe('carga inicial como cambio de sistema (OS-7, D-110)', () => {
     expect(saldos).toHaveLength(1)
     expect(saldos[0]).toMatchObject({ estado: 'CUARENTENA', cantidad: 10 })
     expect((await repo.historiaLote(lote.id)).map((h) => h.tipo)).toEqual(['CARGA_INICIAL'])
+  })
+
+  it('0094: lo que entró en Cuarentena se aprueba por lote y pasa al rack elegido; el resto sigue esperando', async () => {
+    const u = await ubicaciones()
+    const c = exito(await crearConInforme(repo, [fila({ lote: 'CI-P' })], undefined, ADMIN))
+    exito(await repo.confirmarCargaInicial(c.id, KATIA))
+    const f = (await repo.stockDeCargaPorAprobar(KATIA)).filas.find((x) => x.lote === 'CI-P')!
+    expect(f).toMatchObject({ estado: 'CUARENTENA', cantidad: 10 })
+    const d = { loteId: f.loteId, desdeId: f.posicionId, estado: f.estado, hastaId: u.aprobados!.id, cantidad: 4 }
+    expect(await repo.aprobarStockDeCarga(d, AUX)).toMatchObject({ ok: false })
+    expect(await repo.aprobarStockDeCarga({ ...d, cantidad: 11 }, JEFE)).toMatchObject({ ok: false, mensaje: 'Solo hay 10 unidades.' })
+    expect(await repo.aprobarStockDeCarga({ ...d, hastaId: f.posicionId }, KATIA)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/rack de Aprobados/) })
+    exito(await repo.aprobarStockDeCarga(d, JEFE))
+    const { lote, saldos } = await saldoDe('CI-P')
+    expect(saldos.map((x) => [x.estado, x.cantidad, x.posicionId]).sort()).toEqual([['APROBADO', 4, u.aprobados!.id], ['CUARENTENA', 6, f.posicionId]])
+    expect((await repo.historiaLote(lote.id)).map((h) => h.tipo)).toEqual(expect.arrayContaining(['CARGA_INICIAL', 'CAMBIO_ESTADO', 'MOVIMIENTO']))
   })
 
   it('Aprobados y Bajas entran por Cuarentena, se liberan (o se dan de baja) y terminan en su ubicación, sin acta organoléptica', async () => {

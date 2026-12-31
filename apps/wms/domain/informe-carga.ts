@@ -24,7 +24,7 @@ const COMO_SE_CORRIGE: Record<CategoriaProblema, string> = {
   cantidad: 'Escribe la cantidad como un número entero mayor que cero, sin letras.',
   ubicacion: 'Revisa el código de la ubicación y que acepte al propietario y el estado indicado (mira el mapa del almacén).',
   propietario: 'Revisa el código del propietario (por ejemplo LOGISSA).',
-  estado: 'Usa solo Aprobado, Cuarentena o Bajas/Rechazados.',
+  estado: 'Usa solo Aprobado, Cuarentena, Devoluciones o Bajas/Rechazados.',
   archivo: 'Revisa que el archivo tenga las columnas producto, lote, vence, propietario, posicion, estado y cantidad.',
   otro: 'Revisa la fila con Administración.',
 }
@@ -150,7 +150,7 @@ export function resumenDeInforme(i: InformeCarga): [string, string | number][] {
     ['Veredicto', i.veredicto === 'LISTA' ? 'LISTA PARA CARGAR' : 'NO LISTA PARA CARGAR'],
     ['Detalle', i.veredictoTexto],
     ['Líneas', i.totales.total], ['Listas', i.totales.listas], ['Con advertencia', i.totales.conAdvertencia], ['Con error', i.totales.conError],
-    ['Unidades aprobadas', i.unidades.aprobado], ['Unidades en cuarentena', i.unidades.cuarentena], ['Unidades a bajas', i.unidades.bajas], ['Unidades en total', i.unidades.total],
+    ['Unidades aprobadas', i.unidades.aprobado], ['Unidades en cuarentena', i.unidades.cuarentena], ['Unidades en devoluciones', i.unidades.devoluciones ?? 0], ['Unidades a bajas', i.unidades.bajas], ['Unidades en total', i.unidades.total],
   ]
 }
 

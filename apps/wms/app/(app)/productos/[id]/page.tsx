@@ -11,7 +11,7 @@ import { formatoFecha, formatoFechaHora } from '@/domain/fechas'
 import { ChipEnRecepcion, ChipEstado, ChipPorTrasladar, ChipRS } from '@/components/chips'
 import { enRecepcionVencido, textoEnRecepcion } from '@/domain/recepcion'
 import { modoPilotoActivo } from '@/lib/modo-piloto'
-import { datosFaltantes, productoCompleto } from '@/domain/regulatorio'
+import { datosFaltantes, fichaPermiteAprobar, productoCompleto } from '@/domain/regulatorio'
 import { FormRegulatorio } from '@/components/form-regulatorio'
 import { vinculosBonificacion } from '@/domain/bonificacion'
 import { PanelValidarProducto } from '@/components/panel-validar-producto'
@@ -71,11 +71,11 @@ export default async function DetalleProducto({ params, searchParams }: { params
       {!productoCompleto(reg, campos) && !base && (
         <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" data-testid="producto-pendiente-dt">
           <p className="font-medium">Pendiente de Dirección Técnica</p>
-          <p className="mt-1">Para aprobar sus lotes falta: {datosFaltantes(reg, campos).join(', ')}. Hasta completarlos no se aprueban lotes de este producto.{puedeEditar ? ' Complétalos abajo, en «Editar los datos regulatorios».' : ''}</p>
+          <p className="mt-1">{fichaPermiteAprobar(reg, campos, p.rsBloquea) ? `Falta completar: ${datosFaltantes(reg, campos).join(', ')}. No frena la operación.` : `Para aprobar sus lotes falta: ${datosFaltantes(reg, campos).join(', ')}. Hasta completarlos no se aprueban lotes de este producto.`}{puedeEditar ? ' Complétalos abajo, en «Editar los datos regulatorios».' : ''}</p>
         </div>
       )}
 
-      {!base && (reg?.estadoValidacion === 'PENDIENTE' || reg?.estadoValidacion === 'OBSERVADO') && <PanelValidarProducto productoId={prod.id} puedeValidar={puedeValidarProducto(ctx.roles)} />}
+      {!base && (reg?.estadoValidacion === 'PENDIENTE' || reg?.estadoValidacion === 'OBSERVADO') && <PanelValidarProducto productoId={prod.id} puedeValidar={puedeValidarProducto(ctx.roles)} frena={p.rsBloquea !== false} />}
 
       <header>
         <p className="text-sm text-gray-600">{prod.codigo}</p>
@@ -89,7 +89,7 @@ export default async function DetalleProducto({ params, searchParams }: { params
       {sit === 'VENCIDO' && reg?.rsVence && (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
           <p className="font-medium">El registro sanitario venció hace {Math.abs(diasHasta(reg.rsVence, p.hoy))} días</p>
-          <p className="mt-1">Sus lotes no se pueden aprobar hasta que Dirección Técnica lo resuelva. Se avisó a Dirección Técnica.</p>
+          <p className="mt-1">{p.rsBloquea === false ? 'No frena la operación. Dirección Técnica debe confirmar el vencimiento y corregir la ficha.' : 'Sus lotes no se pueden aprobar hasta que Dirección Técnica lo resuelva. Se avisó a Dirección Técnica.'}</p>
         </div>
       )}
 

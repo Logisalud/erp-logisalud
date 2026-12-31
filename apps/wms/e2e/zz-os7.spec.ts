@@ -96,7 +96,8 @@ test.describe('carga inicial como cambio de sistema (OS-7)', () => {
 
 async function abrirRutaEnCurso(page: Page, info: TestInfo) {
   await page.goto('/wms/rutas')
-  const fila = page.getByTestId(esTelefono(info) ? 'fila-ruta-movil' : 'fila-ruta').filter({ hasText: 'RUT-2026-00001' })
+  // En los últimos días del año hay una ruta 00001 por cada año: la que interesa es la que ya salió.
+  const fila = page.getByTestId(esTelefono(info) ? 'fila-ruta-movil' : 'fila-ruta').filter({ hasText: /RUT-\d{4}-00001/ }).filter({ hasText: 'En ruta' })
   await (esTelefono(info) ? fila : fila.getByRole('link', { name: /^Abrir/ })).click()
   await expect(page.getByTestId('lsfr-panel')).toBeVisible()
 }

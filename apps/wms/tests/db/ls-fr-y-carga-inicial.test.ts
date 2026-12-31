@@ -288,7 +288,7 @@ describe('carga inicial: cambio de sistema', () => {
     expect(por(1)).toBe('')
     expect(por(2)).toMatch(/no existe en el catálogo/)
     expect(por(3)).toMatch(/no admite unidades en estado APROBADO/)
-    expect(por(4)).toMatch(/no se carga: usa Aprobado, Cuarentena o Bajas/)
+    expect(por(4)).toMatch(/no admite unidades en estado DEVOLUCIONES/)   // 0094: se carga, pero solo en su zona
     expect(por(5)).toMatch(/registro sanitario .* vencido/)
     expect(por(6)).toMatch(/cantidad/)
     expect(por(7)).toMatch(/ya está en la fila 1/)

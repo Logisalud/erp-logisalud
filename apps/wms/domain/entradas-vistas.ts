@@ -257,6 +257,8 @@ export interface OrganolepticaVista {
   destinoFinal?: DestinoSugerido
   /** 0071: datos de la ficha que faltan y bloquean aprobar (según el parámetro `ficha_campos_obligatorios`). */
   faltanFicha?: string[]
+  /** 0094: con `false`, el registro sanitario vencido o sin cargar avisa pero no impide aprobar. */
+  rsBloquea?: boolean
   /** El producto es de un cliente de almacenamiento: lo libera el DT del cliente (LS-POE.04.05), no Dirección Técnica de Logissa. */
   esDeCliente?: boolean
   /** Unidades de este lote que siguen esperando decisión. */

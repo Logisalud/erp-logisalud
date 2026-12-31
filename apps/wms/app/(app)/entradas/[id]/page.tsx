@@ -140,7 +140,7 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
             ))}
           </ul>
           {sol.organolepticas.some((o) => (o.rsVence ?? '9999') < panorama.hoy && !o.decision) && (
-            <div className="mt-3"><Aviso tipo="atencion"><span className="flex items-center gap-1.5 font-medium"><ShieldAlert className="h-4 w-4" aria-hidden />Hay un registro sanitario vencido</span>Ese lote se puede rechazar, pero no aprobar, hasta que Dirección Técnica resuelva el registro.</Aviso></div>
+            <div className="mt-3"><Aviso tipo="atencion"><span className="flex items-center gap-1.5 font-medium"><ShieldAlert className="h-4 w-4" aria-hidden />Hay un registro sanitario vencido</span>{panorama.rsBloquea === false ? 'No frena la operación. Dirección Técnica debe confirmar el vencimiento.' : 'Ese lote se puede rechazar, pero no aprobar, hasta que Dirección Técnica resuelva el registro.'}</Aviso></div>
           )}
         </section>
       )}

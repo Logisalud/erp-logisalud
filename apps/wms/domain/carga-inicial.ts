@@ -6,8 +6,8 @@ import type { Estado, Rol } from './tipos'
 import type { FilaCargaInicial, FilaHistoriaLote } from './inventario'
 
 /** Estados con los que entra el stock de Odoo. Los demás (Retenido, Reservado, etc.) no vienen de una carga: nacen de procesos del WMS. */
-export const ESTADOS_CARGA: readonly Estado[] = ['APROBADO', 'CUARENTENA', 'BAJAS_RECHAZADOS']
-export const ETIQUETA_ESTADO_CARGA: Record<string, string> = { APROBADO: 'Aprobado', CUARENTENA: 'Cuarentena', BAJAS_RECHAZADOS: 'Bajas / Rechazados' }
+export const ESTADOS_CARGA: readonly Estado[] = ['APROBADO', 'CUARENTENA', 'BAJAS_RECHAZADOS', 'DEVOLUCIONES']
+export const ETIQUETA_ESTADO_CARGA: Record<string, string> = { APROBADO: 'Aprobado', CUARENTENA: 'Cuarentena', BAJAS_RECHAZADOS: 'Bajas / Rechazados', DEVOLUCIONES: 'Devoluciones' }
 
 /** Administración (y Dirección Técnica) suben y revisan la carga; solo Dirección Técnica la valida con su confirmación. */
 export const puedeSubirCargaInicial = (roles: readonly Rol[]) => roles.includes('admin_wms') || roles.includes('direccion_tecnica')
@@ -18,6 +18,7 @@ export function estadoDeArchivo(texto: string): string {
   const t = texto.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toUpperCase().replace(/[\s/]+/g, '_')
   const alias: Record<string, string> = {
     APROBADO: 'APROBADO', APROBADOS: 'APROBADO', CUARENTENA: 'CUARENTENA', BAJAS: 'BAJAS_RECHAZADOS', BAJA: 'BAJAS_RECHAZADOS', BAJAS_RECHAZADOS: 'BAJAS_RECHAZADOS', RECHAZADO: 'BAJAS_RECHAZADOS', RECHAZADOS: 'BAJAS_RECHAZADOS',
+    DEVOLUCION: 'DEVOLUCIONES', DEVOLUCIONES: 'DEVOLUCIONES',
   }
   return alias[t] ?? t
 }
@@ -26,6 +27,7 @@ export function estadoDeArchivo(texto: string): string {
 export function recorridoCarga(estado: string): string[] {
   if (estado === 'APROBADO') return ['Ingreso por carga inicial en Cuarentena', 'Liberación a Aprobado (sin acta organoléptica)', 'Ubicación final']
   if (estado === 'BAJAS_RECHAZADOS') return ['Ingreso por carga inicial en Cuarentena', 'Baja a Bajas / Rechazados (sin acta organoléptica)', 'Ubicación final en Bajas']
+  if (estado === 'DEVOLUCIONES') return ['Ingreso por carga inicial en Devoluciones']
   return ['Ingreso por carga inicial en Cuarentena']
 }
 
@@ -36,11 +38,11 @@ export function erroresDeFilaCarga(f: FilaCargaInicial): string[] {
   if (!f.vence.trim()) e.push('Falta la fecha de vencimiento: todo lote necesita código de lote y fecha de vencimiento')
   else if (!/^\d{4}-\d{2}-\d{2}$/.test(f.vence) || Number.isNaN(Date.parse(f.vence))) e.push('La fecha de vencimiento no es válida')
   const est = f.estado.trim().toUpperCase()
-  if (est && !ESTADOS_CARGA.includes(est as Estado)) e.push(`El estado «${f.estado}» no se carga: usa Aprobado, Cuarentena o Bajas/Rechazados`)
+  if (est && !ESTADOS_CARGA.includes(est as Estado)) e.push(`El estado «${f.estado}» no se carga: usa Aprobado, Cuarentena, Devoluciones o Bajas/Rechazados`)
   return e
 }
 
-export interface ResumenCarga { aprobado: number; cuarentena: number; bajas: number; total: number }
+export interface ResumenCarga { aprobado: number; cuarentena: number; bajas: number; total: number; /** 0094: solo si el archivo trae stock en Devoluciones. */ devoluciones?: number }
 
 /** Unidades por estado final de la carga (para decirle a Dirección Técnica qué va a validar). */
 export function resumenCarga(filas: readonly Pick<FilaCargaInicial, 'estado' | 'cantidad'>[]): ResumenCarga {
@@ -48,7 +50,7 @@ export function resumenCarga(filas: readonly Pick<FilaCargaInicial, 'estado' | '
   for (const f of filas) {
     const n = Number(f.cantidad) || 0
     const e = f.estado.trim().toUpperCase()
-    if (e === 'APROBADO') r.aprobado += n; else if (e === 'BAJAS_RECHAZADOS') r.bajas += n; else r.cuarentena += n
+    if (e === 'APROBADO') r.aprobado += n; else if (e === 'BAJAS_RECHAZADOS') r.bajas += n; else if (e === 'DEVOLUCIONES') r.devoluciones = (r.devoluciones ?? 0) + n; else r.cuarentena += n
     r.total += n
   }
   return r

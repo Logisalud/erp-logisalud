@@ -68,7 +68,7 @@ export function InformeCarga({ texto, alInforme }: { texto: string; /** Avisa si
               return <li key={k} className={`flex items-center gap-3 rounded-lg border p-3 ${e.cls}`} data-testid={`total-${k.toLowerCase()}`}><e.I className="h-5 w-5 shrink-0" aria-hidden /><span><strong className="tabular text-xl">{n.toLocaleString('es-PE')}</strong> <span className="text-sm">{k === 'LISTA' ? (n === 1 ? 'línea lista' : 'líneas listas') : k === 'ADVERTENCIA' ? (n === 1 ? 'con advertencia' : 'con advertencia') : (n === 1 ? 'con error' : 'con error')}</span></span></li>
             })}
           </ul>
-          <p className="text-sm text-gray-700">{informe.totales.total.toLocaleString('es-PE')} líneas · {informe.unidades.total.toLocaleString('es-PE')} unidades: {informe.unidades.aprobado.toLocaleString('es-PE')} aprobadas, {informe.unidades.cuarentena.toLocaleString('es-PE')} en cuarentena, {informe.unidades.bajas.toLocaleString('es-PE')} a bajas.</p>
+          <p className="text-sm text-gray-700">{informe.totales.total.toLocaleString('es-PE')} líneas · {informe.unidades.total.toLocaleString('es-PE')} unidades: {informe.unidades.aprobado.toLocaleString('es-PE')} aprobadas, {informe.unidades.cuarentena.toLocaleString('es-PE')} en cuarentena, {informe.unidades.devoluciones ? `${informe.unidades.devoluciones.toLocaleString('es-PE')} en devoluciones, ` : ''}{informe.unidades.bajas.toLocaleString('es-PE')} a bajas.</p>
 
           {informe.porCategoria.length > 0 && (
             <div data-testid="por-tema">

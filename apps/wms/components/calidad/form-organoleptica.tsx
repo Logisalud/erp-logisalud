@@ -60,7 +60,7 @@ export function FormOrganoleptica({ acta, puedeEditar, puedeDecidir, hoy, base, 
   const faltan = useMemo(() => faltantesParaEnviar(datos), [checklist, cert, destino, conclusion]) // eslint-disable-line react-hooks/exhaustive-deps
   const noConformes = itemsNoConformes(checklist)
   const rsVencido = !!acta.rsVence && acta.rsVence < hoy
-  const rotaAprobar = validarDecision('APROBADO', conclusion, acta.rsVence, hoy, true, acta.productoCompleto !== false)
+  const rotaAprobar = validarDecision('APROBADO', conclusion, acta.rsBloquea === false ? undefined : acta.rsVence, hoy, true, acta.productoCompleto !== false)
 
   function responder(id: string, r: Respuesta) {
     const nuevo = { ...checklist, [id]: r }
@@ -106,12 +106,12 @@ export function FormOrganoleptica({ acta, puedeEditar, puedeDecidir, hoy, base, 
               : (acta.guiaDam || '—')}</dd>
           </div>
         </dl>
-        {acta.faltanFicha && acta.faltanFicha.length > 0 && !bloqueada && <div className="mt-3"><Aviso tipo="atencion" testid="falta-ficha">Para aprobar falta en la ficha: <strong>{acta.faltanFicha.join(', ')}</strong>.{fichaEditable ? ' Complétalo aquí mismo.' : ''}</Aviso></div>}
+        {acta.faltanFicha && acta.faltanFicha.length > 0 && !bloqueada && <div className="mt-3"><Aviso tipo="atencion" testid="falta-ficha">{acta.productoCompleto ? 'Puedes aprobar, pero falta completar en la ficha:' : 'Para aprobar falta en la ficha:'} <strong>{acta.faltanFicha.join(', ')}</strong>.{fichaEditable ? ' Complétalo aquí mismo.' : ''}</Aviso></div>}
         {fichaEditable && <FichaEnActa key={`${acta.registroSanitario}-${acta.rsVence}-${acta.fabricante}`} productoId={acta.productoId} registroSanitario={acta.registroSanitario} rsVence={acta.rsVence} fabricante={acta.fabricante} abiertoAlInicio={(acta.faltanFicha?.length ?? 0) > 0} />}
         <p className="mt-2 text-xs text-gray-600" data-testid="version-formato">Formato {CODIGO_FORMATO.ACTA_ORGANOLEPTICA} · versión {acta.formatoVersion ?? 1}</p>
         <p className="mt-3 rounded-md bg-teal-50 p-3 text-sm text-teal-950" data-testid="muestra"><strong>{textoMuestra(acta.cantidadMuestra, acta.regimenMuestreo, acta.tablaMuestreo, acta.cantidadLote)}</strong>{acta.regimenMuestreo ? ` ${explicarRegimen(acta.regimenMuestreo)}` : ''} La muestra vuelve completa a su caja: no descuenta stock.</p>
         {acta.regimenMuestreo && <p className="mt-1 text-xs text-gray-600" data-testid="regimen-muestreo">{ETIQUETA_REGIMEN[acta.regimenMuestreo]} · tabla {acta.tablaMuestreo}. La tabla es un parámetro: Dirección Técnica la cambia sin tocar el sistema.</p>}
-        {rsVencido && <div className="mt-3"><Aviso tipo="error" testid="aviso-rs-vencido"><strong>El registro sanitario está vencido.</strong> Este lote se puede rechazar, pero no aprobar, hasta que Dirección Técnica resuelva el registro.</Aviso></div>}
+        {rsVencido && <div className="mt-3"><Aviso tipo={acta.rsBloquea === false ? 'atencion' : 'error'} testid="aviso-rs-vencido"><strong>El registro sanitario está vencido.</strong> {acta.rsBloquea === false ? 'Puedes aprobar el lote, pero confirma el vencimiento del registro y corrige la ficha.' : 'Este lote se puede rechazar, pero no aprobar, hasta que Dirección Técnica resuelva el registro.'}</Aviso></div>}
       </section>
 
       {!bloqueada && editable && (

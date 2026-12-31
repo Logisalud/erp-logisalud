@@ -1,3 +1,4 @@
+import { puedeVerStockPorAprobar } from './stock-de-carga'
 import type { Rol } from './tipos'
 import { esPersonal, puede } from './permisos'
 import { puedeVerBandeja } from './pedidos-despacho'
@@ -21,7 +22,7 @@ import { puedeVerDevoluciones } from './devoluciones'
 export type IconoNav =
   | 'inicio' | 'almacen' | 'entradas' | 'productos' | 'calidad' | 'alertas' | 'expedientes' | 'propietarios' | 'auditoria' | 'movimientos'
   | 'conteos' | 'kardex' | 'vencimientos' | 'carga' | 'revision' | 'reportes' | 'pedidos' | 'rutas' | 'documentos' | 'salidas' | 'nuevasalida' | 'guias' | 'ranking'
-  | 'picking' | 'conformidad' | 'embalaje' | 'cargaunidad' | 'bajas' | 'retornos' | 'inspeccion' | 'rotulo' | 'facturacion'
+  | 'picking' | 'conformidad' | 'embalaje' | 'cargaunidad' | 'bajas' | 'retornos' | 'inspeccion' | 'rotulo' | 'facturacion' | 'color'
 
 export interface ItemMenu {
   href: string
@@ -61,7 +62,10 @@ export const puedeCrearSalida = (roles: readonly Rol[]) => puedePrepararSalidas(
 /** Quién ve «Calidad», «Documentos regulatorios» y «Expedientes» (el auxiliar y los roles de una sola tarea no los usan). */
 const veCalidadYDocumentos = (roles: readonly Rol[]) => gestion(roles)
 
-export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embalajeActivo = true): SeccionMenu[] {
+/** 0094: lo ve solo quien tiene acceso a los colores (persona por persona, no por rol). */
+const COLORES: ItemMenu = { href: '/stock-colores', etiqueta: 'Stock por color', icono: 'color', corta: 'Colores' }
+
+export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embalajeActivo = true, veColores = false): SeccionMenu[] {
   const inicio: ItemMenu = { href: '/', etiqueta: 'Inicio', icono: 'inicio' }
   // Quien no es personal (conductor, usuario de cliente) no lee el inventario: solo ve el Inicio.
   // Quien solo conduce o ayuda en la ruta (S9 y S10) ve su Inicio y «Mis rutas».
@@ -95,6 +99,7 @@ export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embala
   if (roles.length > 0 && roles.every((r) => soloOficina.includes(r))) {
     const oficina: SeccionMenu[] = [{ id: 'inicio', titulo: null, items: [inicio] }]
     if (roles.includes('facturacion')) oficina.push({ id: 'salidas', titulo: TITULO_SECCION.salidas, items: [{ href: '/facturacion', etiqueta: 'Facturación', icono: 'facturacion', destacado: true }, { href: '/guias', etiqueta: SALIDAS_NOMBRES[4], icono: 'guias' }] })
+    if (veColores) oficina.push({ id: 'almacen', titulo: TITULO_SECCION.almacen, items: [COLORES] })
     if (casosDevolucion.length) oficina.push({ id: 'control', titulo: TITULO_SECCION.control, items: casosDevolucion })
     return oficina.sort((a, b) => ORDEN_SECCIONES.indexOf(a.id) - ORDEN_SECCIONES.indexOf(b.id))
   }
@@ -119,6 +124,8 @@ export function construirMenu(roles: readonly Rol[], alertasAbiertas = 0, embala
   ponerSi('almacen', true, { href: '/almacen', etiqueta: 'Mapa del almacén', icono: 'almacen', corta: 'Almacén' })
   ponerSi('almacen', true, { href: '/productos', etiqueta: 'Productos', icono: 'productos' })
   ponerSi('almacen', roles.some((r) => r === 'direccion_tecnica' || r === 'asistente_dt' || r === 'admin_wms'), { href: '/productos/por-completar', etiqueta: 'Productos por completar', icono: 'productos', corta: 'Por completar' })
+  ponerSi('almacen', puedeVerStockPorAprobar(roles), { href: '/stock-por-aprobar', etiqueta: 'Stock por aprobar', icono: 'calidad', corta: 'Por aprobar' })
+  ponerSi('almacen', veColores, COLORES)
   ponerSi('almacen', !soloAutoriza, { href: '/movimientos', etiqueta: 'Movimientos', icono: 'movimientos' })
   ponerSi('almacen', !soloAutoriza, { href: '/conteos', etiqueta: 'Conteos', icono: 'conteos' })
   ponerSi('almacen', !soloAutoriza, { href: '/revision-diaria', etiqueta: 'Revisión diaria', icono: 'revision' })

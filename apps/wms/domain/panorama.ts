@@ -22,6 +22,8 @@ export interface Panorama {
   saldos: Saldo[]
   /** 0071: datos de la ficha que bloquean aprobar un lote (parámetro `ficha_campos_obligatorios`; sin dato = registro sanitario y su vencimiento). */
   camposFichaObligatorios?: import('./regulatorio').CampoFicha[]
+  /** 0094: con `false`, la falta o el vencimiento del registro sanitario avisa pero no frena (parámetro `registro_sanitario_bloquea`). */
+  rsBloquea?: boolean
 }
 
 export interface FilaStock {

@@ -16,9 +16,9 @@ const EJEMPLO = 'producto;lote;vence;propietario;posicion;estado;cantidad\nDEMO-
 
 const nUnidades = (n: number) => n.toLocaleString('es-PE')
 /** «120 aprobadas, 40 en cuarentena, 5 a bajas» (solo lo que tiene unidades). */
-function textoResumen(filas?: FilaCargaInicial[], p?: { aprobado: number; cuarentena: number; bajas: number }): string {
+function textoResumen(filas?: FilaCargaInicial[], p?: { aprobado: number; cuarentena: number; bajas: number; devoluciones?: number }): string {
   const r = p ?? resumenCarga(filas ?? [])
-  const partes = [r.aprobado && `${nUnidades(r.aprobado)} aprobadas`, r.cuarentena && `${nUnidades(r.cuarentena)} en cuarentena`, r.bajas && `${nUnidades(r.bajas)} a bajas`].filter(Boolean)
+  const partes = [r.aprobado && `${nUnidades(r.aprobado)} aprobadas`, r.cuarentena && `${nUnidades(r.cuarentena)} en cuarentena`, r.devoluciones && `${nUnidades(r.devoluciones)} en devoluciones`, r.bajas && `${nUnidades(r.bajas)} a bajas`].filter(Boolean)
   return partes.join(', ') || 'sin unidades'
 }
 

@@ -1,5 +1,7 @@
 // Motor del inventario en el modo demostración (Batch 3). Aplica las mismas reglas que la migración 0007:
 // Kardex, movimientos internos con D-15, conteos ciegos, ajustes autorizados por Dirección Técnica y carga inicial con D-09.
+import { errorDeAprobacion, puedeVerStockPorAprobar, racksPara, type AprobarStockDeCarga, type StockPorAprobar } from '@/domain/stock-de-carga'
+import { ficha } from './ficha-estado'
 import { MENSAJE_DESTINO_SALIDA_CUARENTENA, MENSAJE_ORIGEN_SALIDA_CUARENTENA, razonDestinoPorMotivo, razonOrigenPorMotivo } from '@/domain/regla-motivo'
 import {
   clasificarReconteo, construirKardex, puedeDecidirAjuste, puedeEjecutarMovimiento, puedeProgramarConteo,
@@ -632,10 +634,10 @@ export class InventarioDemo extends EntradasDemo {
       if (!Number.isInteger(cant) || cant <= 0) out.push({ fila, error: 'La cantidad debe ser un entero mayor que cero' })
       const est = f.estado.trim().toUpperCase() as Estado
       if (!ESTADOS.includes(est)) out.push({ fila, error: `El estado «${f.estado}» no existe` })
-      else if (ESTADOS_CARGA.includes(est) && pos && (AREAS_SOLO_DEL_ACTA.has(pos.tipoArea) || !areaAdmite(pos.tipoArea, est, 'CARGA_INICIAL'))) out.push({ fila, error: `La zona ${pos.tipoArea} no admite unidades en estado ${est}` })
+      else if (ESTADOS_CARGA.includes(est) && pos && (AREAS_SOLO_DEL_ACTA.has(pos.tipoArea) || !areaAdmite(pos.tipoArea, est, est === 'DEVOLUCIONES' ? 'DEVOLUCION' : 'CARGA_INICIAL'))) out.push({ fila, error: `La zona ${pos.tipoArea} no admite unidades en estado ${est}` })
       if (pos && prop && !posicionAcepta(pos, prop.id, e.panorama.asignaciones, e.panorama.hoy)) out.push({ fila, error: `La ubicación ${f.posicion} no acepta stock de ese propietario` })
-      if (prop && est !== 'CUARENTENA' && ESTADOS_CARGA.includes(est) && !this.posicionCuarentena(e, prop.id)) out.push({ fila, error: `No hay una ubicación de Cuarentena para el propietario ${f.propietario}: la carga ingresa primero por Cuarentena` })
-      if (prod && est === 'APROBADO') {
+      if (prop && est !== 'CUARENTENA' && est !== 'DEVOLUCIONES' && ESTADOS_CARGA.includes(est) && !this.posicionCuarentena(e, prop.id)) out.push({ fila, error: `No hay una ubicación de Cuarentena para el propietario ${f.propietario}: la carga ingresa primero por Cuarentena` })
+      if (prod && est === 'APROBADO' && ficha(e).rsBloquea) {
         const reg = prod.reg
         if (!reg?.registroSanitario?.trim() || !reg.rsVence) out.push({ fila, error: `El producto ${f.producto} no tiene su registro sanitario y su vencimiento cargados: Dirección Técnica debe cargarlos antes de dejarlo Aprobado` })
         else if (reg.rsVence < e.panorama.hoy) out.push({ fila, error: `El registro sanitario del producto ${f.producto} está vencido: no se puede dejar Aprobado hasta que Dirección Técnica lo resuelva` })
@@ -699,7 +701,7 @@ export class InventarioDemo extends EntradasDemo {
     // Se vuelve a validar al confirmar: entre la vista previa y hoy pudo cambiar el catálogo, el registro sanitario o las ubicaciones.
     const errores = this.erroresCarga(e, c.filas)
     if (errores.length) return falla(`La carga tiene ${new Set(errores.map((x) => x.fila)).size} filas con errores: vuelve a la vista previa y corrígelas`)
-    type P = { posicionId: string; productoId: string; loteId: string; propietarioId: string; estado: Estado; procedenciaId: string; delta: number; origen: 'CARGA_INICIAL' }
+    type P = { posicionId: string; productoId: string; loteId: string; propietarioId: string; estado: Estado; procedenciaId: string; delta: number; origen: 'CARGA_INICIAL' | 'DEVOLUCION' }
     const ingreso = { APROBADO: [] as P[], BAJAS_RECHAZADOS: [] as P[], CUARENTENA: [] as P[] }
     const cambio = { APROBADO: [] as P[], BAJAS_RECHAZADOS: [] as P[] }
     const ubicacion: P[] = []
@@ -708,12 +710,13 @@ export class InventarioDemo extends EntradasDemo {
       const prod = e.panorama.productos.find((p) => p.codigo === f.producto.trim())!
       const prop = e.panorama.propietarios.find((p) => p.codigo === f.propietario.trim())!
       const pos = e.panorama.posiciones.find((p) => p.codigo === f.posicion.trim())!
-      const est = f.estado.trim().toUpperCase() as 'APROBADO' | 'CUARENTENA' | 'BAJAS_RECHAZADOS'
+      const est = f.estado.trim().toUpperCase() as 'APROBADO' | 'CUARENTENA' | 'BAJAS_RECHAZADOS' | 'DEVOLUCIONES'
       let lote = e.panorama.lotes.find((l) => l.productoId === prod.id && l.codigo === f.lote.trim() && l.propietarioId === prop.id)
       if (!lote) { lote = { id: nuevoId(), productoId: prod.id, codigo: f.lote.trim(), vence: f.vence, propietarioId: prop.id }; nuevosLotes.push(lote) }
       const base = { productoId: prod.id, loteId: lote.id, propietarioId: prop.id, procedenciaId: nuevoId(), origen: 'CARGA_INICIAL' as const }
       const cant = Number(f.cantidad)
       if (est === 'CUARENTENA') { ingreso.CUARENTENA.push({ ...base, posicionId: pos.id, estado: 'CUARENTENA', delta: cant }); continue }
+      if (est === 'DEVOLUCIONES') { ingreso.CUARENTENA.push({ ...base, origen: 'DEVOLUCION', posicionId: pos.id, estado: 'DEVOLUCIONES', delta: cant }); continue }
       const cuar = this.posicionCuarentena(e, prop.id)!
       ingreso[est].push({ ...base, posicionId: cuar.id, estado: 'CUARENTENA', delta: cant })
       cambio[est].push({ ...base, posicionId: cuar.id, estado: 'CUARENTENA', delta: -cant }, { ...base, posicionId: cuar.id, estado: est, delta: cant })
@@ -730,7 +733,7 @@ export class InventarioDemo extends EntradasDemo {
     const mov = (clave: string, tipo: 'CARGA_INICIAL' | 'CAMBIO_ESTADO' | 'MOVIMIENTO', motivo: string, ps: P[]) => { if (!ps.length) return; sumar(ps); anotar(e.inv, `mov-ci-${n}-${clave}`, tipo, ts, { ...comunes, motivo }, ps) }
     mov('ing-a', 'CARGA_INICIAL', `Carga inicial ${n}: ingreso en Cuarentena → liberación → ubicación final (cambio de sistema, sin acta organoléptica)`, ingreso.APROBADO)
     mov('ing-b', 'CARGA_INICIAL', `Carga inicial ${n}: ingreso en Cuarentena → baja → ubicación en Bajas (cambio de sistema, sin acta organoléptica)`, ingreso.BAJAS_RECHAZADOS)
-    mov('ing-c', 'CARGA_INICIAL', `Carga inicial ${n}: ingreso en Cuarentena (se queda en Cuarentena hasta que Dirección Técnica decida)`, ingreso.CUARENTENA)
+    mov('ing-c', 'CARGA_INICIAL', `Carga inicial ${n}: ${ingreso.CUARENTENA.some((x) => x.estado === 'DEVOLUCIONES') ? 'ingreso en Cuarentena o en Devoluciones (se queda ahí' : 'ingreso en Cuarentena (se queda en Cuarentena'} hasta que Dirección Técnica decida)`, ingreso.CUARENTENA)
     mov('lib', 'CAMBIO_ESTADO', `Liberación por carga inicial ${n} (el stock ya estaba aprobado en Odoo: sin acta organoléptica)`, cambio.APROBADO)
     mov('baja', 'CAMBIO_ESTADO', `Baja por carga inicial ${n} (el stock ya estaba dado de baja en Odoo: sin acta organoléptica)`, cambio.BAJAS_RECHAZADOS)
     mov('ubic', 'MOVIMIENTO', `Ubicación final por carga inicial ${n} (la ubicación que tenía en Odoo)`, ubicacion)
@@ -739,12 +742,63 @@ export class InventarioDemo extends EntradasDemo {
     return { ok: true }
   }
 
+  // 0094: aprobar por lote lo que entró por carga inicial en Cuarentena o Devoluciones (mismas reglas que `wms.aprobar_stock_de_carga`).
+  private deCarga(e: EstadoDemo) {
+    const procs = new Set(e.inv.ledger.filter((p) => p.tipo === 'CARGA_INICIAL').map((p) => p.procedenciaId))
+    const dueno = e.panorama.propietarios.find((p) => p.esDuenoAlmacen)?.id
+    return e.panorama.saldos.filter((x) => procs.has(x.procedenciaId) && x.propietarioId === dueno && x.cantidad > 0 && (x.estado === 'CUARENTENA' || x.estado === 'DEVOLUCIONES'))
+  }
+
+  async stockDeCargaPorAprobar(actor: Actor): Promise<{ puede: boolean; filas: StockPorAprobar[] }> {
+    if (!puedeVerStockPorAprobar(actor.roles)) return { puede: false, filas: [] }
+    const e = estadoE()
+    const filas = new Map<string, StockPorAprobar>()
+    for (const x of this.deCarga(e)) {
+      const k = `${x.loteId}|${x.posicionId}|${x.estado}`
+      const prod = e.panorama.productos.find((p) => p.id === x.productoId)!; const lote = e.panorama.lotes.find((l) => l.id === x.loteId)!
+      const f = filas.get(k)
+      if (f) f.cantidad += x.cantidad
+      else filas.set(k, { loteId: x.loteId, posicionId: x.posicionId, estado: x.estado as StockPorAprobar['estado'], codigo: prod.codigo, producto: prod.descripcion, lote: lote.codigo, vence: lote.vence, propietarioId: x.propietarioId,
+        propietario: e.panorama.propietarios.find((p) => p.id === x.propietarioId)!.codigo, posicion: e.panorama.posiciones.find((p) => p.id === x.posicionId)!.codigo, cantidad: x.cantidad })
+    }
+    return { puede: true, filas: [...filas.values()].sort((a, b) => a.producto.localeCompare(b.producto, 'es') || a.lote.localeCompare(b.lote)) }
+  }
+
+  async aprobarStockDeCarga(d: AprobarStockDeCarga, actor: Actor): Promise<ResultadoAccion> {
+    if (!puedeVerStockPorAprobar(actor.roles)) return falla('Solo Dirección Técnica (y el Jefe de Almacén mientras dure la carga inicial) aprueba este stock')
+    const e = estadoE()
+    const saldos = this.deCarga(e).filter((x) => x.loteId === d.loteId && x.posicionId === d.desdeId && x.estado === d.estado)
+    const lote = e.panorama.lotes.find((l) => l.id === d.loteId)
+    if (!lote || !saldos.length) return falla('Ese stock ya no está esperando decisión. Actualiza la pantalla')
+    const error = errorDeAprobacion({ cantidad: saldos.reduce((t, x) => t + x.cantidad, 0), vence: lote.vence }, d.hastaId, d.cantidad, e.panorama.hoy)
+    if (error) return falla(error)
+    if (!racksPara(e.panorama, [lote.propietarioId], await this.posicionesBloqueadas())[lote.propietarioId].some((r) => r.id === d.hastaId)) return falla('Elige un rack de Aprobados que sea de ese propietario')
+    const ts = ahora(); const id = nuevoId(); let falta = d.cantidad
+    for (const x of saldos) {
+      const n = Math.min(falta, x.cantidad); if (n <= 0) break
+      falta -= n
+      const base = { productoId: x.productoId, loteId: x.loteId, propietarioId: x.propietarioId, procedenciaId: x.procedenciaId, origen: origenDe(e, x.loteId, x.procedenciaId) }
+      const comunes = { ejecutorId: actor.id, referenciaTipo: 'carga_aprobacion', referenciaId: id }
+      anotar(e.inv, `mov-ca-${id}-estado`, 'CAMBIO_ESTADO', ts, { ...comunes, motivo: 'Aprobación de stock de la carga inicial (sin acta organoléptica)' },
+        [{ ...base, posicionId: x.posicionId, estado: d.estado, delta: -n }, { ...base, posicionId: x.posicionId, estado: 'APROBADO', delta: n }])
+      anotar(e.inv, `mov-ca-${id}-ubic`, 'MOVIMIENTO', ts, { ...comunes, motivo: 'A su rack, tras aprobar stock de la carga inicial' },
+        [{ ...base, posicionId: x.posicionId, estado: 'APROBADO', delta: -n }, { ...base, posicionId: d.hastaId, estado: 'APROBADO', delta: n }])
+      x.cantidad -= n
+      const destino = e.panorama.saldos.find((q) => mismaCelda(q, d.hastaId, x.loteId, 'APROBADO', x.procedenciaId))
+      if (destino) destino.cantidad += n
+      else e.panorama.saldos.push({ ...x, posicionId: d.hastaId, estado: 'APROBADO', cantidad: n })
+    }
+    e.panorama.saldos = e.panorama.saldos.filter((x) => x.cantidad > 0)
+    registrar(e, actor, 'stock_de_carga_aprobado', 'carga_aprobaciones', id, `${d.cantidad} u del lote ${lote.codigo}`, d.nota)
+    return { ok: true }
+  }
+
   async listarCargasIniciales(): Promise<CargaInicialVista[]> {
     return [...estadoE().inv.cargas].reverse().map((c) => {
       const r = resumenCarga(c.filas)
       return {
         id: c.id, numero: c.numero, estado: c.estado, nota: c.nota, creadoPor: c.creadoPor, creadoEn: c.creadoEn, confirmadoEn: c.confirmadoEn, confirmadoPor: c.confirmadoPor,
-        filas: c.filas.length, unidades: r.total, porEstado: { aprobado: r.aprobado, cuarentena: r.cuarentena, bajas: r.bajas }, piloto: c.piloto === true,
+        filas: c.filas.length, unidades: r.total, porEstado: { aprobado: r.aprobado, cuarentena: r.cuarentena, bajas: r.bajas, ...(r.devoluciones ? { devoluciones: r.devoluciones } : {}) }, piloto: c.piloto === true,
       }
     })
   }
